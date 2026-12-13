@@ -6,16 +6,24 @@ import type {
   DecodedVinSpecs,
   PackageName,
   PartBrandPreferenceSelections,
+  PartSupplySource,
+  QuoteLineItems,
   SmartSuggestion,
 } from '../types/booking';
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_BRAND_PREFERENCE,
   HOURLY_TIME_FRAMES,
+  INVOICE_AIR_FILTER_BRAND_OPTIONS,
+  INVOICE_OIL_BRAND_OPTIONS,
+  INVOICE_OIL_FILTER_BRAND_OPTIONS,
+  INVOICE_WIPER_BLADE_BRAND_OPTIONS,
   LOCKED_SLOT_STATUSES,
   OIL_TYPES,
+  OTHER_BRAND_OPTION,
   PARTS_OPTIONS,
   SERVICE_PACKAGES,
+  ZERO_LABOR_ADDONS,
 } from './constants';
 
 export function normalizePhone(phone: string): string {
@@ -178,13 +186,31 @@ export function isMechanicProvidingParts(partsOption: string): boolean {
   return !String(partsOption || '').toLowerCase().includes('providing my own');
 }
 
+export function resolveAddonSupply(
+  supply: PartSupplySource | undefined,
+  partsOption: string
+): PartSupplySource {
+  if (supply === 'mechanic' || supply === 'customer') return supply;
+  return isMechanicProvidingParts(partsOption) ? 'mechanic' : 'customer';
+}
+
 export function formatPartBrandPreferences(params: {
   partsOption: string;
   airFilterSelected: boolean;
   wipersSelected: boolean;
+  airFilterSupply?: PartSupplySource;
+  wiperSupply?: PartSupplySource;
   selections: PartBrandPreferenceSelections;
 }): string {
-  if (!isMechanicProvidingParts(params.partsOption)) {
+  const mechanicOilAndFilter = isMechanicProvidingParts(params.partsOption);
+  const mechanicAirFilter =
+    params.airFilterSelected &&
+    resolveAddonSupply(params.airFilterSupply, params.partsOption) === 'mechanic';
+  const mechanicWipers =
+    params.wipersSelected &&
+    resolveAddonSupply(params.wiperSupply, params.partsOption) === 'mechanic';
+
+  if (!mechanicOilAndFilter && !mechanicAirFilter && !mechanicWipers) {
     return '';
   }
 
@@ -193,24 +219,26 @@ export function formatPartBrandPreferences(params: {
     parts.push('OEM Parts Preferred');
   }
 
-  const oil = params.selections.oilBrand.trim();
-  if (oil && oil !== DEFAULT_BRAND_PREFERENCE) {
-    parts.push(`Oil: ${oil}`);
+  if (mechanicOilAndFilter) {
+    const oil = params.selections.oilBrand.trim();
+    if (oil && oil !== DEFAULT_BRAND_PREFERENCE) {
+      parts.push(`Oil: ${oil}`);
+    }
+
+    const oilFilter = params.selections.oilFilterBrand.trim();
+    if (oilFilter && oilFilter !== DEFAULT_BRAND_PREFERENCE) {
+      parts.push(`Oil Filter: ${oilFilter}`);
+    }
   }
 
-  const oilFilter = params.selections.oilFilterBrand.trim();
-  if (oilFilter && oilFilter !== DEFAULT_BRAND_PREFERENCE) {
-    parts.push(`Oil Filter: ${oilFilter}`);
-  }
-
-  if (params.airFilterSelected) {
+  if (mechanicAirFilter) {
     const airFilter = params.selections.airFilterBrand.trim();
     if (airFilter && airFilter !== DEFAULT_BRAND_PREFERENCE) {
       parts.push(`Air Filter: ${airFilter}`);
     }
   }
 
-  if (params.wipersSelected) {
+  if (mechanicWipers) {
     const wipers = params.selections.wiperBrand.trim();
     if (wipers && wipers !== DEFAULT_BRAND_PREFERENCE) {
       parts.push(`Wipers: ${wipers}`);
@@ -225,14 +253,45 @@ export function calculateEstimateSummary(params: {
   packageType: PackageName;
   partsOption: string;
   selectedAddons: string[];
+  airFilterSupply?: PartSupplySource;
+  wiperSupply?: PartSupplySource;
 }) {
   const pkg = SERVICE_PACKAGES[params.packageType] || SERVICE_PACKAGES['Full Service Package'];
   const laborFormatted = `$${pkg.laborPrice.toFixed(2)}`;
-  const isCustomerSupplied = !isMechanicProvidingParts(params.partsOption);
-  const partsBadge = isCustomerSupplied ? '$0.00 Customer-Supplied' : 'Quoted after review';
-  const partsNote = isCustomerSupplied
-    ? 'Providing your own oil & filter — paying flat Labor/Travel only ($0.00 add-on labor)'
-    : 'Itemized oil & parts quote sent for your approval before confirming';
+  const isOilCustomerSupplied = !isMechanicProvidingParts(params.partsOption);
+  const airFilterVal = ZERO_LABOR_ADDONS[0].value;
+  const wiperVal = ZERO_LABOR_ADDONS[1].value;
+  const airFilterSelected = params.selectedAddons.includes(airFilterVal);
+  const wipersSelected = params.selectedAddons.includes(wiperVal);
+
+  const mechanicQuotedAddons: string[] = [];
+  if (
+    airFilterSelected &&
+    resolveAddonSupply(params.airFilterSupply, params.partsOption) === 'mechanic'
+  ) {
+    mechanicQuotedAddons.push('Air Filter');
+  }
+  if (
+    wipersSelected &&
+    resolveAddonSupply(params.wiperSupply, params.partsOption) === 'mechanic'
+  ) {
+    mechanicQuotedAddons.push('Wiper Blades');
+  }
+
+  let partsBadge: string;
+  let partsNote: string;
+
+  if (!isOilCustomerSupplied) {
+    partsBadge = 'Quoted after review';
+    partsNote = 'Itemized oil & parts quote sent for your approval before confirming';
+  } else if (mechanicQuotedAddons.length > 0) {
+    partsBadge = `${mechanicQuotedAddons.join(' & ')} quoted`;
+    partsNote = `Providing your own oil & filter — we'll quote ${mechanicQuotedAddons.join(' & ').toLowerCase()} for approval before confirming`;
+  } else {
+    partsBadge = '$0.00 Customer-Supplied';
+    partsNote = 'Providing your own parts — paying flat Labor/Travel only ($0.00 add-on labor)';
+  }
+
   const addonsText = params.selectedAddons.length
     ? `${pkg.perks} · Selected: ${params.selectedAddons.length} FREE-labor add-on(s)`
     : pkg.perks;
@@ -246,6 +305,356 @@ export function calculateEstimateSummary(params: {
     partsNote,
     addonsText,
   };
+}
+
+export function resolveInvoiceBrand(brand: string, customBrand?: string): string {
+  const b = String(brand || '').trim();
+  if (b === OTHER_BRAND_OPTION) {
+    return String(customBrand || '').trim() || 'Other Brand';
+  }
+  return b || 'Mechanic Choice';
+}
+
+function matchPreferredBrand(
+  prefsText: string | undefined,
+  prefix: string,
+  allowedOptions: readonly string[]
+): { brand: string; customBrand: string } {
+  const defaultBrand = allowedOptions[0] || '';
+  if (!prefsText) return { brand: defaultBrand, customBrand: '' };
+  const segments = prefsText.split('·').map((s) => s.trim());
+  const match = segments.find((seg) => seg.toLowerCase().startsWith(`${prefix.toLowerCase()}:`));
+  if (!match) return { brand: defaultBrand, customBrand: '' };
+  const val = match.slice(prefix.length + 1).trim();
+  if (!val) return { brand: defaultBrand, customBrand: '' };
+  const exact = allowedOptions.find((opt) => opt.toLowerCase() === val.toLowerCase());
+  if (exact) return { brand: exact, customBrand: '' };
+  return { brand: OTHER_BRAND_OPTION, customBrand: val.slice(0, 60) };
+}
+
+export function createDefaultQuoteLineItems(appt: Appointment): QuoteLineItems {
+  if (appt.quoteLineItems) {
+    const sanitized = sanitizeQuoteLineItems(appt.quoteLineItems);
+    if (sanitized) return sanitized;
+  }
+
+  const mechanicOil = isMechanicProvidingParts(appt.partsOption);
+  const airSelected = appt.addons.includes(ZERO_LABOR_ADDONS[0].value);
+  const wipersSelected = appt.addons.includes(ZERO_LABOR_ADDONS[1].value);
+  const mechanicAir =
+    airSelected && resolveAddonSupply(appt.airFilterSupply, appt.partsOption) === 'mechanic';
+  const mechanicWipers =
+    wipersSelected && resolveAddonSupply(appt.wiperSupply, appt.partsOption) === 'mechanic';
+
+  const oilPref = matchPreferredBrand(appt.partBrandPreferences, 'Oil', INVOICE_OIL_BRAND_OPTIONS);
+  const oilFilterPref = matchPreferredBrand(
+    appt.partBrandPreferences,
+    'Oil Filter',
+    INVOICE_OIL_FILTER_BRAND_OPTIONS
+  );
+  const airFilterPref = matchPreferredBrand(
+    appt.partBrandPreferences,
+    'Air Filter',
+    INVOICE_AIR_FILTER_BRAND_OPTIONS
+  );
+  const wiperPref = matchPreferredBrand(
+    appt.partBrandPreferences,
+    'Wipers',
+    INVOICE_WIPER_BLADE_BRAND_OPTIONS
+  );
+
+  return {
+    oil: {
+      included: mechanicOil,
+      quarts: '',
+      viscosity: '',
+      brand: oilPref.brand,
+      customBrand: oilPref.customBrand,
+      cost: 0,
+    },
+    oilFilter: {
+      included: mechanicOil,
+      brand: oilFilterPref.brand,
+      customBrand: oilFilterPref.customBrand,
+      partNumber: '',
+      cost: 0,
+    },
+    airFilter: {
+      included: mechanicAir,
+      brand: airFilterPref.brand,
+      customBrand: airFilterPref.customBrand,
+      partNumber: '',
+      cost: 0,
+    },
+    wiperLeft: {
+      included: mechanicWipers,
+      size: '',
+      brand: wiperPref.brand,
+      customBrand: wiperPref.customBrand,
+      partNumber: '',
+      cost: 0,
+    },
+    wiperRight: {
+      included: mechanicWipers,
+      size: '',
+      brand: wiperPref.brand,
+      customBrand: wiperPref.customBrand,
+      partNumber: '',
+      cost: 0,
+    },
+  };
+}
+
+function clampMoney(val: unknown, max = 1000): number {
+  const num = typeof val === 'number' ? val : parseFloat(String(val ?? ''));
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Number(Math.min(num, max).toFixed(2));
+}
+
+export function sanitizeQuoteLineItems(
+  raw: QuoteLineItems | null | undefined
+): QuoteLineItems | null {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const oil = raw.oil || ({} as QuoteLineItems['oil']);
+  const oilFilter = raw.oilFilter || ({} as QuoteLineItems['oilFilter']);
+  const airFilter = raw.airFilter || ({} as QuoteLineItems['airFilter']);
+  const wiperLeft = raw.wiperLeft || ({} as QuoteLineItems['wiperLeft']);
+  const wiperRight = raw.wiperRight || ({} as QuoteLineItems['wiperRight']);
+
+  return {
+    oil: {
+      included: Boolean(oil.included),
+      quarts: String(oil.quarts ?? '').trim().slice(0, 16),
+      viscosity: String(oil.viscosity ?? '').trim().slice(0, 24),
+      brand: String(oil.brand ?? INVOICE_OIL_BRAND_OPTIONS[0]).trim().slice(0, 60),
+      customBrand: String(oil.customBrand ?? '').trim().slice(0, 60),
+      cost: clampMoney(oil.cost, 500),
+    },
+    oilFilter: {
+      included: Boolean(oilFilter.included),
+      brand: String(oilFilter.brand ?? INVOICE_OIL_FILTER_BRAND_OPTIONS[0]).trim().slice(0, 60),
+      customBrand: String(oilFilter.customBrand ?? '').trim().slice(0, 60),
+      partNumber: String(oilFilter.partNumber ?? '').trim().slice(0, 40),
+      cost: clampMoney(oilFilter.cost, 300),
+    },
+    airFilter: {
+      included: Boolean(airFilter.included),
+      brand: String(airFilter.brand ?? INVOICE_AIR_FILTER_BRAND_OPTIONS[0]).trim().slice(0, 60),
+      customBrand: String(airFilter.customBrand ?? '').trim().slice(0, 60),
+      partNumber: String(airFilter.partNumber ?? '').trim().slice(0, 40),
+      cost: clampMoney(airFilter.cost, 300),
+    },
+    wiperLeft: {
+      included: Boolean(wiperLeft.included),
+      size: String(wiperLeft.size ?? '').trim().slice(0, 16),
+      brand: String(wiperLeft.brand ?? INVOICE_WIPER_BLADE_BRAND_OPTIONS[0]).trim().slice(0, 60),
+      customBrand: String(wiperLeft.customBrand ?? '').trim().slice(0, 60),
+      partNumber: String(wiperLeft.partNumber ?? '').trim().slice(0, 40),
+      cost: clampMoney(wiperLeft.cost, 200),
+    },
+    wiperRight: {
+      included: Boolean(wiperRight.included),
+      size: String(wiperRight.size ?? '').trim().slice(0, 16),
+      brand: String(wiperRight.brand ?? INVOICE_WIPER_BLADE_BRAND_OPTIONS[0]).trim().slice(0, 60),
+      customBrand: String(wiperRight.customBrand ?? '').trim().slice(0, 60),
+      partNumber: String(wiperRight.partNumber ?? '').trim().slice(0, 40),
+      cost: clampMoney(wiperRight.cost, 200),
+    },
+  };
+}
+
+export function computeItemizedPartsTotal(items: QuoteLineItems | null | undefined): number {
+  if (!items) return 0;
+  let sum = 0;
+  if (items.oil?.included) sum += clampMoney(items.oil.cost, 500);
+  if (items.oilFilter?.included) sum += clampMoney(items.oilFilter.cost, 300);
+  if (items.airFilter?.included) sum += clampMoney(items.airFilter.cost, 300);
+  if (items.wiperLeft?.included) sum += clampMoney(items.wiperLeft.cost, 200);
+  if (items.wiperRight?.included) sum += clampMoney(items.wiperRight.cost, 200);
+  return Number(Math.min(2000, sum).toFixed(2));
+}
+
+export interface FormattedInvoiceRow {
+  id: string;
+  label: string;
+  detail: string;
+  amount: number;
+  isCustomerSupplied?: boolean;
+  isFreeLabor?: boolean;
+}
+
+export function buildFormattedInvoiceRows(params: {
+  packageType: string;
+  laborPrice: number;
+  oilType?: string;
+  partsOption?: string;
+  addons?: string[];
+  airFilterSupply?: PartSupplySource;
+  wiperSupply?: PartSupplySource;
+  partsQuote: number | null;
+  quoteLineItems?: QuoteLineItems | null;
+}): FormattedInvoiceRow[] {
+  const rows: FormattedInvoiceRow[] = [
+    {
+      id: 'labor',
+      label: 'Flat-Rate Mobile Labor & Travel',
+      detail: params.packageType || 'Mobile Oil Change Service',
+      amount: clampMoney(params.laborPrice, 500),
+    },
+  ];
+
+  const items = sanitizeQuoteLineItems(params.quoteLineItems);
+  const addons = params.addons || [];
+  const airSelected = addons.includes(ZERO_LABOR_ADDONS[0].value);
+  const wipersSelected = addons.includes(ZERO_LABOR_ADDONS[1].value);
+
+  if (items) {
+    const anyIncluded =
+      items.oil.included ||
+      items.oilFilter.included ||
+      items.airFilter.included ||
+      items.wiperLeft.included ||
+      items.wiperRight.included;
+
+    if (items.oil.included) {
+      const oilBrand = resolveInvoiceBrand(items.oil.brand, items.oil.customBrand);
+      const specBits = [
+        items.oil.quarts ? `${items.oil.quarts} qt` : '',
+        items.oil.viscosity || '',
+        oilBrand,
+      ].filter(Boolean);
+      rows.push({
+        id: 'oil',
+        label: 'Motor Oil',
+        detail: specBits.join(' · ') || params.oilType || 'Engine Motor Oil',
+        amount: items.oil.cost,
+      });
+    } else if (!isMechanicProvidingParts(params.partsOption || '')) {
+      rows.push({
+        id: 'oil-customer',
+        label: 'Motor Oil & Oil Filter',
+        detail: 'Customer-Supplied',
+        amount: 0,
+        isCustomerSupplied: true,
+      });
+    }
+
+    if (items.oilFilter.included) {
+      const filterBrand = resolveInvoiceBrand(items.oilFilter.brand, items.oilFilter.customBrand);
+      const detailBits = [
+        filterBrand,
+        items.oilFilter.partNumber ? `Part #${items.oilFilter.partNumber}` : '',
+      ].filter(Boolean);
+      rows.push({
+        id: 'oil-filter',
+        label: 'Oil Filter',
+        detail: detailBits.join(' · '),
+        amount: items.oilFilter.cost,
+      });
+    }
+
+    if (items.airFilter.included) {
+      const airBrand = resolveInvoiceBrand(items.airFilter.brand, items.airFilter.customBrand);
+      const detailBits = [
+        airBrand,
+        items.airFilter.partNumber ? `Part #${items.airFilter.partNumber}` : '',
+        '$0.00 FREE Install Labor',
+      ].filter(Boolean);
+      rows.push({
+        id: 'air-filter',
+        label: 'Engine Air Filter',
+        detail: detailBits.join(' · '),
+        amount: items.airFilter.cost,
+      });
+    } else if (airSelected) {
+      rows.push({
+        id: 'air-filter-customer',
+        label: 'Engine Air Filter Replacement',
+        detail: 'Customer-Supplied Part · $0.00 FREE Install Labor',
+        amount: 0,
+        isCustomerSupplied: true,
+      });
+    }
+
+    if (items.wiperLeft.included) {
+      const leftBrand = resolveInvoiceBrand(items.wiperLeft.brand, items.wiperLeft.customBrand);
+      const sizeStr = items.wiperLeft.size
+        ? items.wiperLeft.size.endsWith('"')
+          ? items.wiperLeft.size
+          : `${items.wiperLeft.size}"`
+        : '';
+      const detailBits = [
+        sizeStr ? `Size ${sizeStr}` : '',
+        leftBrand,
+        items.wiperLeft.partNumber ? `Part #${items.wiperLeft.partNumber}` : '',
+      ].filter(Boolean);
+      rows.push({
+        id: 'wiper-left',
+        label: 'Wiper Blade — Left (Driver Side)',
+        detail: detailBits.join(' · ') || 'Driver Side Blade',
+        amount: items.wiperLeft.cost,
+      });
+    }
+
+    if (items.wiperRight.included) {
+      const rightBrand = resolveInvoiceBrand(items.wiperRight.brand, items.wiperRight.customBrand);
+      const sizeStr = items.wiperRight.size
+        ? items.wiperRight.size.endsWith('"')
+          ? items.wiperRight.size
+          : `${items.wiperRight.size}"`
+        : '';
+      const detailBits = [
+        sizeStr ? `Size ${sizeStr}` : '',
+        rightBrand,
+        items.wiperRight.partNumber ? `Part #${items.wiperRight.partNumber}` : '',
+      ].filter(Boolean);
+      rows.push({
+        id: 'wiper-right',
+        label: 'Wiper Blade — Right (Passenger Side)',
+        detail: detailBits.join(' · ') || 'Passenger Side Blade',
+        amount: items.wiperRight.cost,
+      });
+    }
+
+    if (!items.wiperLeft.included && !items.wiperRight.included && wipersSelected) {
+      rows.push({
+        id: 'wipers-customer',
+        label: 'Wiper Blade Replacement',
+        detail: 'Customer-Supplied Blades · $0.00 FREE Install Labor',
+        amount: 0,
+        isCustomerSupplied: true,
+      });
+    }
+
+    if (!anyIncluded && params.partsQuote !== null && params.partsQuote > 0) {
+      rows.push({
+        id: 'parts-misc',
+        label: 'Oil, Filter & Parts',
+        detail: params.partsOption || 'Parts total',
+        amount: clampMoney(params.partsQuote, 2000),
+      });
+    }
+  } else {
+    rows.push({
+      id: 'parts-flat',
+      label: 'Oil, Filter & Requested Parts',
+      detail: params.partsOption || 'Vehicle-specific parts',
+      amount: clampMoney(params.partsQuote ?? 0, 2000),
+    });
+  }
+
+  if (addons.length > 0) {
+    rows.push({
+      id: 'addon-labor',
+      label: 'Add-On Installation Labor',
+      detail: addons.join(', '),
+      amount: 0,
+      isFreeLabor: true,
+    });
+  }
+
+  return rows;
 }
 
 export function computeSmartSuggestions(params: {
@@ -403,11 +812,20 @@ export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<A
     mileage: parseMileageValue(input.mileage),
     oilType: input.oilType.trim().slice(0, BLUEPRINT_LIMITS.oilTypeMax),
     partsOption: input.partsOption.trim().slice(0, BLUEPRINT_LIMITS.partsOptionMax),
+    airFilterSupply:
+      input.airFilterSupply === 'customer' || input.airFilterSupply === 'mechanic'
+        ? input.airFilterSupply
+        : undefined,
+    wiperSupply:
+      input.wiperSupply === 'customer' || input.wiperSupply === 'mechanic'
+        ? input.wiperSupply
+        : undefined,
     partBrandPreferences: String(input.partBrandPreferences || '')
       .trim()
       .slice(0, BLUEPRINT_LIMITS.partBrandPreferencesMax),
     addons: input.addons.slice(0, BLUEPRINT_LIMITS.maxAddons),
     notes: input.notes.trim().slice(0, BLUEPRINT_LIMITS.notesMax),
+    quoteLineItems: sanitizeQuoteLineItems(input.quoteLineItems),
     mechanicNote: input.mechanicNote.trim().slice(0, BLUEPRINT_LIMITS.mechanicNoteMax),
     customerDeclineNote: input.customerDeclineNote
       .trim()
@@ -437,6 +855,8 @@ export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {
     oilType: OIL_TYPES[0].value,
     partsOption: PARTS_OPTIONS[0].value,
     selectedAddons: [],
+    airFilterSupply: 'mechanic',
+    wiperSupply: 'mechanic',
     preferOemParts: false,
     oilBrandPref: DEFAULT_BRAND_PREFERENCE,
     oilFilterBrandPref: DEFAULT_BRAND_PREFERENCE,
@@ -451,6 +871,8 @@ export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {
     notes: '',
     notifySms: true,
     notifyEmail: false,
+    saveVehicleToGarage: true,
+    pendingReferralCode: '',
   };
 }
 
@@ -509,6 +931,14 @@ export function sanitizeBookingDraft(
     selectedAddons: Array.isArray(src.selectedAddons)
       ? src.selectedAddons.filter((a): a is string => typeof a === 'string')
       : base.selectedAddons,
+    airFilterSupply:
+      src.airFilterSupply === 'customer' || src.airFilterSupply === 'mechanic'
+        ? src.airFilterSupply
+        : base.airFilterSupply,
+    wiperSupply:
+      src.wiperSupply === 'customer' || src.wiperSupply === 'mechanic'
+        ? src.wiperSupply
+        : base.wiperSupply,
     preferOemParts: Boolean(src.preferOemParts),
     oilBrandPref:
       typeof src.oilBrandPref === 'string' && src.oilBrandPref
@@ -536,5 +966,13 @@ export function sanitizeBookingDraft(
     notes: typeof src.notes === 'string' ? src.notes : base.notes,
     notifySms: typeof src.notifySms === 'boolean' ? src.notifySms : base.notifySms,
     notifyEmail: typeof src.notifyEmail === 'boolean' ? src.notifyEmail : base.notifyEmail,
+    saveVehicleToGarage:
+      typeof src.saveVehicleToGarage === 'boolean'
+        ? src.saveVehicleToGarage
+        : base.saveVehicleToGarage,
+    pendingReferralCode:
+      typeof src.pendingReferralCode === 'string'
+        ? src.pendingReferralCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16)
+        : '',
   };
 }

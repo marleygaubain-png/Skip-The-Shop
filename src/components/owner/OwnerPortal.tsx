@@ -18,6 +18,7 @@ import type {
   BookedSlot,
   LoyaltyMember,
   OwnerTabKey,
+  QuoteLineItems,
   SiteBranding,
   ToastMessage,
 } from '../../types/booking';
@@ -53,6 +54,7 @@ interface OwnerPortalProps {
     laborPrice: number;
     partsQuote: number;
     totalQuote: number;
+    quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
   }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;

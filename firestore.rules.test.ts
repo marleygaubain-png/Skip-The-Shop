@@ -78,3 +78,25 @@ test('Driveway Rewards Anti-Abuse & PII Isolation: loyaltyMembers & referralCode
   assert.match(rules, /data\.referrerUid != request\.auth\.uid/);
   assert.match(rules, /get\(\/databases\/\$\(database\)\/documents\/referralCodes\/\$\(data\.referralCodeUsed\)\)\.data\.ownerUid != request\.auth\.uid/);
 });
+
+test('Itemized Invoice & Per-Add-On Supply Validation: quoteLineItems, airFilterSupply, wiperSupply', () => {
+  assert.match(rules, /function isValidSupplySource\(val\)/);
+  assert.match(rules, /function isValidQuoteLineItems\(q\)/);
+  assert.match(rules, /function isValidQuoteOilLine\(item\)/);
+  assert.match(rules, /function isValidQuotePartLine\(item\)/);
+  assert.match(rules, /function isValidQuoteWiperLine\(item\)/);
+  assert.match(rules, /\(!\('quoteLineItems' in data\) \|\| data\.quoteLineItems == null\)/);
+  assert.match(rules, /'totalQuote', 'quoteLineItems',/);
+});
+
+test('My Garage Subcollection: Master Gate, field validation, and owner isolation', () => {
+  const garageProps = Object.keys(blueprint.entities.GarageVehicle.properties);
+  for (const field of garageProps) {
+    assert.ok(rules.includes(`'${field}'`), `Expected garage vehicle field '${field}' in firestore.rules`);
+  }
+  assert.match(rules, /function isValidGarageVehicle\(data\)/);
+  assert.match(rules, /match \/garage\/\{vehicleId\}/);
+  assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/loyaltyMembers\/\$\(memberId\)\)/);
+});
+
+

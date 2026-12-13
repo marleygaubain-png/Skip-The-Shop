@@ -156,6 +156,58 @@ export const WIPER_BLADE_BRAND_OPTIONS = [
   'PIAA',
 ] as const;
 
+export const OTHER_BRAND_OPTION = 'Other (Specify Brand)';
+
+export const INVOICE_OIL_BRAND_OPTIONS = [
+  ...OIL_BRAND_OPTIONS.filter((b) => b !== DEFAULT_BRAND_PREFERENCE),
+  OTHER_BRAND_OPTION,
+] as const;
+
+export const INVOICE_OIL_FILTER_BRAND_OPTIONS = [
+  ...OIL_FILTER_BRAND_OPTIONS.filter((b) => b !== DEFAULT_BRAND_PREFERENCE),
+  OTHER_BRAND_OPTION,
+] as const;
+
+export const INVOICE_AIR_FILTER_BRAND_OPTIONS = [
+  ...AIR_FILTER_BRAND_OPTIONS.filter((b) => b !== DEFAULT_BRAND_PREFERENCE),
+  OTHER_BRAND_OPTION,
+] as const;
+
+export const INVOICE_WIPER_BLADE_BRAND_OPTIONS = [
+  ...WIPER_BLADE_BRAND_OPTIONS.filter((b) => b !== DEFAULT_BRAND_PREFERENCE),
+  OTHER_BRAND_OPTION,
+] as const;
+
+export const OIL_VISCOSITY_SUGGESTIONS = [
+  '0W-16',
+  '0W-20',
+  '0W-30',
+  '0W-40',
+  '5W-20',
+  '5W-30',
+  '5W-40',
+  '10W-30',
+  '15W-40',
+] as const;
+
+export const WIPER_SIZE_OPTIONS = [
+  '12"',
+  '13"',
+  '14"',
+  '15"',
+  '16"',
+  '17"',
+  '18"',
+  '19"',
+  '20"',
+  '21"',
+  '22"',
+  '24"',
+  '26"',
+  '28"',
+  '30"',
+] as const;
+
 export const ZERO_LABOR_ADDONS = [
   {
     id: 'addonAirFilter',

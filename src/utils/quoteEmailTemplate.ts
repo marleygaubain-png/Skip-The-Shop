@@ -1,4 +1,5 @@
-import { formatCurrency } from './bookingLogic';
+import type { PartSupplySource, QuoteLineItems } from '../types/booking';
+import { buildFormattedInvoiceRows, formatCurrency } from './bookingLogic';
 import {
   BRAND_LOGO_URL,
   BUSINESS_PHONE_DISPLAY,
@@ -19,10 +20,13 @@ export interface QuoteEmailParams {
   packageType?: string;
   oilType?: string;
   partsOption?: string;
+  airFilterSupply?: PartSupplySource;
+  wiperSupply?: PartSupplySource;
   partBrandPreferences?: string;
   addons?: string[];
   laborPrice: number;
   partsQuote: number;
+  quoteLineItems?: QuoteLineItems | null;
   mechanicNote?: string;
   ownerName?: string;
   logoUrl?: string;
@@ -85,7 +89,6 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
   const safeTime = escapeHtml(params.timeFrame || 'TBD');
   const safePackage = escapeHtml(params.packageType || 'Mobile Oil Change Service');
   const safeOilType = escapeHtml(params.oilType || '');
-  const safePartsOption = escapeHtml(params.partsOption || '');
   const safeBrandPrefs = escapeHtml((params.partBrandPreferences || '').trim());
   const safeNote = escapeHtml((params.mechanicNote || '').trim());
   const safeOwnerName = escapeHtml(ownerName);
@@ -95,17 +98,40 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
   const safeSiteDisplay = escapeHtml(siteDisplay);
 
   const addons = (params.addons || []).filter((a) => a.trim().length > 0);
-  const addonsHtml =
-    addons.length > 0
-      ? `<tr>
-          <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:13px;color:#475569;vertical-align:top;">
-            <strong style="color:#1B2A4A;">Free-Labor Add-Ons</strong>
-          </td>
-          <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;text-align:right;vertical-align:top;">
-            ${addons.map((a) => escapeHtml(a)).join('<br/>')}
-          </td>
-        </tr>`
-      : '';
+  const invoiceRows = buildFormattedInvoiceRows({
+    packageType: params.packageType || 'Mobile Oil Change Service',
+    laborPrice: params.laborPrice,
+    oilType: params.oilType,
+    partsOption: params.partsOption,
+    addons,
+    airFilterSupply: params.airFilterSupply,
+    wiperSupply: params.wiperSupply,
+    partsQuote: params.partsQuote,
+    quoteLineItems: params.quoteLineItems ?? null,
+  });
+
+  const itemizedRowsHtml = invoiceRows
+    .map((row) => {
+      const amountDisplay = row.isFreeLabor
+        ? '<span style="color:#047857;font-weight:800;">$0.00 FREE</span>'
+        : row.isCustomerSupplied
+          ? '<span style="color:#475569;font-weight:700;">$0.00</span>'
+          : `$${formatCurrency(row.amount)}`;
+      return `<tr>
+        <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:14px;color:#334155;vertical-align:top;">
+          <strong style="color:#1B2A4A;">${escapeHtml(row.label)}</strong>
+          ${
+            row.detail
+              ? `<div style="font-size:12px;color:#64748B;margin-top:2px;">${escapeHtml(row.detail)}</div>`
+              : ''
+          }
+        </td>
+        <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:15px;font-weight:700;color:#1B2A4A;text-align:right;white-space:nowrap;vertical-align:top;">
+          ${amountDisplay}
+        </td>
+      </tr>`;
+    })
+    .join('\n');
 
   const brandPrefsHtml = safeBrandPrefs
     ? `<tr>
@@ -272,29 +298,7 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
                   <td colspan="2" style="padding:14px 20px 18px 20px;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                       ${brandPrefsHtml}
-                      <tr>
-                        <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:14px;color:#334155;">
-                          <strong style="color:#1B2A4A;">Flat-Rate Mobile Labor &amp; Travel</strong>
-                          <div style="font-size:12px;color:#64748B;margin-top:2px;">${safePackage}</div>
-                        </td>
-                        <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:15px;font-weight:700;color:#1B2A4A;text-align:right;white-space:nowrap;">
-                          $${formatCurrency(params.laborPrice)}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:14px;color:#334155;">
-                          <strong style="color:#1B2A4A;">Oil, Filter &amp; Parts</strong>
-                          ${
-                            safePartsOption
-                              ? `<div style="font-size:12px;color:#64748B;margin-top:2px;">${safePartsOption}</div>`
-                              : ''
-                          }
-                        </td>
-                        <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:15px;font-weight:700;color:#1B2A4A;text-align:right;white-space:nowrap;">
-                          $${formatCurrency(params.partsQuote)}
-                        </td>
-                      </tr>
-                      ${addonsHtml}
+                      ${itemizedRowsHtml}
                       <tr>
                         <td style="padding:16px 0 2px 0;font-size:16px;font-weight:900;color:#1B2A4A;">
                           Estimated Total
@@ -375,6 +379,17 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     ? `\nMechanic Note:\n${params.mechanicNote.trim()}\n`
     : '';
 
+  const itemizedPlainLines = invoiceRows
+    .map((row) => {
+      const amt = row.isFreeLabor
+        ? '$0.00 FREE'
+        : row.isCustomerSupplied
+          ? '$0.00 (Customer-Supplied)'
+          : `$${formatCurrency(row.amount)}`;
+      return `  ${row.label}${row.detail ? ` (${row.detail})` : ''}: ${amt}`;
+    })
+    .join('\n');
+
   const plainText =
     `Hi ${firstName},\n\n` +
     `Thank you for contacting Skip The Shop L.L.C.! Your itemized mobile oil change quote is ready:\n\n` +
@@ -389,8 +404,7 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     brandPrefsText +
     addonsText +
     `\nITEMIZED PRICING\n` +
-    `  Labor / Travel:        $${formatCurrency(params.laborPrice)}\n` +
-    `  Oil / Filter / Parts:  $${formatCurrency(params.partsQuote)}\n` +
+    `${itemizedPlainLines}\n` +
     `  ------------------------------------\n` +
     `  ESTIMATED TOTAL:       $${formatCurrency(total)}\n` +
     `${noteBlock}\n` +

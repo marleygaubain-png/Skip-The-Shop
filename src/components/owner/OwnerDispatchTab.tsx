@@ -25,14 +25,21 @@ import type {
   AppointmentStatus,
   LoyaltyMember,
   OwnerStatusFilter,
+  QuoteLineItems,
   SiteBranding,
+  VinPartsLookupResult,
 } from '../../types/booking';
 import {
+  computeItemizedPartsTotal,
+  createDefaultQuoteLineItems,
   formatCurrency,
   formatNumberWithCommas,
   normalizePhone,
   normalizeStatus,
+  resolveAddonSupply,
+  sanitizeQuoteLineItems,
 } from '../../utils/bookingLogic';
+import { WIPER_SIZE_OPTIONS, ZERO_LABOR_ADDONS } from '../../utils/constants';
 import {
   computeLoyaltyDiscounts,
   findMemberForAppointment,
@@ -44,7 +51,16 @@ import {
   computeQuoteTotal,
   filterOwnerAppointments,
 } from '../../utils/ownerLogic';
+import { ItemizedInvoiceBuilder } from './ItemizedInvoiceBuilder';
 import { QuoteEmailModal, type QuoteEmailModalPayload } from './QuoteEmailModal';
+import { VinPartsDecoderPanel } from './VinPartsDecoderPanel';
+
+function normalizeWiperSizeToOption(raw: string): string {
+  const match = String(raw || '').match(/\d{2}/);
+  if (!match) return '';
+  const candidate = `${match[0]}"`;
+  return (WIPER_SIZE_OPTIONS as readonly string[]).includes(candidate) ? candidate : candidate;
+}
 
 interface OwnerDispatchTabProps {
   appointments: Appointment[];
@@ -56,6 +72,7 @@ interface OwnerDispatchTabProps {
     laborPrice: number;
     partsQuote: number;
     totalQuote: number;
+    quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
   }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;
@@ -131,12 +148,8 @@ function DispatchBookingCard({
   const [laborInput, setLaborInput] = useState<string>(() =>
     String(appt.laborPrice ?? (appt.packageType === 'Basic Service' ? 35 : 50))
   );
-  const [partsInput, setPartsInput] = useState<string>(() =>
-    appt.partsQuote !== null && appt.partsQuote !== undefined
-      ? String(appt.partsQuote)
-      : appt.partsOption.toLowerCase().includes('providing my own')
-        ? '0'
-        : ''
+  const [quoteLineItems, setQuoteLineItems] = useState<QuoteLineItems>(() =>
+    createDefaultQuoteLineItems(appt)
   );
   const [mechanicNote, setMechanicNote] = useState<string>(appt.mechanicNote || '');
   const [savingQuote, setSavingQuote] = useState(false);
@@ -147,18 +160,19 @@ function DispatchBookingCard({
   // Sync draft inputs if backend appointment updates externally
   useEffect(() => {
     setLaborInput(String(appt.laborPrice ?? (appt.packageType === 'Basic Service' ? 35 : 50)));
-    setPartsInput(
-      appt.partsQuote !== null && appt.partsQuote !== undefined
-        ? String(appt.partsQuote)
-        : appt.partsOption.toLowerCase().includes('providing my own')
-          ? '0'
-          : ''
-    );
+    setQuoteLineItems(createDefaultQuoteLineItems(appt));
     setMechanicNote(appt.mechanicNote || '');
-  }, [appt.id, appt.laborPrice, appt.partsQuote, appt.mechanicNote, appt.packageType, appt.partsOption]);
+  }, [
+    appt.id,
+    appt.laborPrice,
+    appt.quoteUpdatedAt,
+    appt.mechanicNote,
+    appt.packageType,
+    appt.partsOption,
+  ]);
 
   const parsedLabor = Math.max(0, Math.min(500, parseFloat(laborInput) || 0));
-  const parsedParts = Math.max(0, Math.min(2000, parseFloat(partsInput) || 0));
+  const parsedParts = computeItemizedPartsTotal(quoteLineItems);
   const liveTotal = computeQuoteTotal(parsedLabor, parsedParts);
   const vehicleTitle = `${appt.year} ${appt.make} ${appt.model}`.trim() || 'Vehicle';
   const phoneDigits = normalizePhone(appt.phone);
@@ -187,14 +201,57 @@ function DispatchBookingCard({
     }
   };
 
+  const handleApplySpecsToInvoice = (decoded: VinPartsLookupResult) => {
+    const cleanQuarts = String(decoded.oil.capacityQuarts || '')
+      .replace(/quarts?|qts?/gi, '')
+      .trim()
+      .slice(0, 16);
+    const cleanViscosity = String(decoded.oil.viscosity || '').trim().slice(0, 24);
+    const leftSize = normalizeWiperSizeToOption(decoded.wipers.driverSizeInches);
+    const rightSize = normalizeWiperSizeToOption(decoded.wipers.passengerSizeInches);
+
+    setQuoteLineItems((prev) => ({
+      ...prev,
+      oil: {
+        ...prev.oil,
+        quarts: cleanQuarts || prev.oil.quarts,
+        viscosity: cleanViscosity || prev.oil.viscosity,
+      },
+      oilFilter: {
+        ...prev.oilFilter,
+        partNumber: decoded.oilFilter.oemPartNumber || prev.oilFilter.partNumber,
+      },
+      airFilter: {
+        ...prev.airFilter,
+        partNumber: decoded.airFilter.oemPartNumber || prev.airFilter.partNumber,
+      },
+      wiperLeft: {
+        ...prev.wiperLeft,
+        size: leftSize || prev.wiperLeft.size,
+        partNumber: decoded.wipers.driverOemPartNumber || prev.wiperLeft.partNumber,
+      },
+      wiperRight: {
+        ...prev.wiperRight,
+        size: rightSize || prev.wiperRight.size,
+        partNumber: decoded.wipers.passengerOemPartNumber || prev.wiperRight.partNumber,
+      },
+    }));
+
+    onShowToast(
+      `Filled VIN specs into invoice (${cleanQuarts ? `${cleanQuarts} qt ` : ''}${cleanViscosity || 'oil'}${leftSize || rightSize ? ` · Wipers ${leftSize || '?'}/${rightSize || '?'}` : ''}).`
+    );
+  };
+
   const handleSubmitQuote = async () => {
     setSavingQuote(true);
     try {
+      const sanitizedItems = sanitizeQuoteLineItems(quoteLineItems);
       await onSendQuote({
         appointment: appt,
         laborPrice: parsedLabor,
         partsQuote: parsedParts,
         totalQuote: liveTotal,
+        quoteLineItems: sanitizedItems,
         mechanicNote,
       });
     } finally {
@@ -405,13 +462,36 @@ function DispatchBookingCard({
                 <span className="text-[11px] font-bold text-emerald-700 block mb-1">
                   $0.00 FREE Labor Add-Ons:
                 </span>
-                <ul className="space-y-0.5 text-xs text-slate-700">
-                  {appt.addons.map((addon) => (
-                    <li key={addon} className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>{addon}</span>
-                    </li>
-                  ))}
+                <ul className="space-y-1 text-xs text-slate-700">
+                  {appt.addons.map((addon) => {
+                    let supplyTag = '';
+                    if (addon === ZERO_LABOR_ADDONS[0].value) {
+                      const s = resolveAddonSupply(appt.airFilterSupply, appt.partsOption);
+                      supplyTag =
+                        s === 'customer' ? 'Customer Providing Own' : 'Mechanic Quoting Part';
+                    } else if (addon === ZERO_LABOR_ADDONS[1].value) {
+                      const s = resolveAddonSupply(appt.wiperSupply, appt.partsOption);
+                      supplyTag =
+                        s === 'customer' ? 'Customer Providing Own' : 'Mechanic Quoting Parts';
+                    }
+                    return (
+                      <li key={addon} className="flex flex-wrap items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>{addon}</span>
+                        {supplyTag && (
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${
+                              supplyTag.includes('Customer')
+                                ? 'bg-slate-100 text-slate-700 border-slate-300'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            {supplyTag}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -433,13 +513,20 @@ function DispatchBookingCard({
           </div>
         </div>
 
-        {/* Live Quote Workbench */}
+        {/* VIN Factory Parts & Service Specs Decoder */}
+        <VinPartsDecoderPanel
+          appointment={appt}
+          onApplySpecsToInvoice={handleApplySpecsToInvoice}
+          onShowToast={onShowToast}
+        />
+
+        {/* Live Itemized Invoice & Quote Workbench */}
         <div className="rounded-xl border-2 border-navy/15 bg-slate-50/80 p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Wrench className="w-4 h-4 text-crimson" aria-hidden="true" />
               <h4 className="font-slab font-extrabold text-sm sm:text-base text-navy">
-                Live Quote Workbench
+                Itemized Invoice &amp; Quote Builder
               </h4>
             </div>
             <span className="text-xs text-slate-500">
@@ -484,73 +571,15 @@ function DispatchBookingCard({
             </div>
           )}
 
-          <div className="grid sm:grid-cols-12 gap-3 items-end">
-            <div className="sm:col-span-3">
-              <label
-                htmlFor={`labor-${appt.id}`}
-                className="block text-xs font-bold text-navy mb-1"
-              >
-                Labor / Travel ($)
-              </label>
-              <input
-                id={`labor-${appt.id}`}
-                type="number"
-                min="0"
-                max="500"
-                step="0.01"
-                value={laborInput}
-                onChange={(e) => setLaborInput(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
-              />
-            </div>
-
-            <div className="sm:col-span-3">
-              <label
-                htmlFor={`parts-${appt.id}`}
-                className="block text-xs font-bold text-navy mb-1"
-              >
-                Oil / Filter / Parts ($)
-              </label>
-              <input
-                id={`parts-${appt.id}`}
-                type="number"
-                min="0"
-                max="2000"
-                step="0.01"
-                placeholder="e.g. 42.50"
-                value={partsInput}
-                onChange={(e) => setPartsInput(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
-              />
-            </div>
-
-            <div className="sm:col-span-4">
-              <label
-                htmlFor={`note-${appt.id}`}
-                className="block text-xs font-bold text-navy mb-1"
-              >
-                Mechanic Note to Customer
-              </label>
-              <input
-                id={`note-${appt.id}`}
-                type="text"
-                maxLength={600}
-                placeholder="e.g. 6 qt 5W-30 Full Synthetic + OEM filter"
-                value={mechanicNote}
-                onChange={(e) => setMechanicNote(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-navy"
-              />
-            </div>
-
-            <div className="sm:col-span-2 bg-navy text-white rounded-xl px-3.5 py-2.5 text-center border border-slate-700">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-chrome">
-                Final Total
-              </span>
-              <span className="font-slab text-lg font-black text-white tabular-nums">
-                ${formatCurrency(liveTotal)}
-              </span>
-            </div>
-          </div>
+          <ItemizedInvoiceBuilder
+            appointment={appt}
+            laborInput={laborInput}
+            onLaborInputChange={setLaborInput}
+            quoteLineItems={quoteLineItems}
+            onChangeLineItems={setQuoteLineItems}
+            mechanicNote={mechanicNote}
+            onMechanicNoteChange={setMechanicNote}
+          />
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
@@ -580,6 +609,7 @@ function DispatchBookingCard({
                   appointment: appt,
                   laborPrice: parsedLabor,
                   partsQuote: parsedParts,
+                  quoteLineItems: sanitizeQuoteLineItems(quoteLineItems),
                   mechanicNote,
                 })
               }

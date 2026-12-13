@@ -8,7 +8,7 @@ import {
   Mail,
   X,
 } from 'lucide-react';
-import type { Appointment, SiteBranding } from '../../types/booking';
+import type { Appointment, QuoteLineItems, SiteBranding } from '../../types/booking';
 import {
   buildBrandedQuoteEmail,
   resolveEmailLogoUrl,
@@ -19,6 +19,7 @@ export interface QuoteEmailModalPayload {
   appointment: Appointment;
   laborPrice: number;
   partsQuote: number;
+  quoteLineItems?: QuoteLineItems | null;
   mechanicNote: string;
 }
 
@@ -94,7 +95,7 @@ export function QuoteEmailModal({
 
   const builtEmail = useMemo(() => {
     if (!payload) return null;
-    const { appointment, laborPrice, partsQuote, mechanicNote } = payload;
+    const { appointment, laborPrice, partsQuote, quoteLineItems, mechanicNote } = payload;
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const vehicleTitle =
       `${appointment.year} ${appointment.make} ${appointment.model}`.trim() || 'Your Vehicle';
@@ -111,10 +112,13 @@ export function QuoteEmailModal({
       packageType: appointment.packageType,
       oilType: appointment.oilType,
       partsOption: appointment.partsOption,
+      airFilterSupply: appointment.airFilterSupply,
+      wiperSupply: appointment.wiperSupply,
       partBrandPreferences: appointment.partBrandPreferences,
       addons: appointment.addons,
       laborPrice,
       partsQuote,
+      quoteLineItems: quoteLineItems ?? appointment.quoteLineItems ?? null,
       mechanicNote,
       ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,
       logoUrl: resolveEmailLogoUrl(siteBranding.logoDataUrl, origin),

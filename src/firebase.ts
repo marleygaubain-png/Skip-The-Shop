@@ -39,8 +39,10 @@ import type {
   Appointment,
   AppointmentStatus,
   BookedSlot,
+  GarageVehicle,
   LoyaltyHistoryEntry,
   LoyaltyMember,
+  QuoteLineItems,
   ReferralCodeLookupResult,
   SiteBranding,
 } from './types/booking';
@@ -48,7 +50,9 @@ import {
   buildSlotId,
   normalizeStatus,
   sanitizeAppointmentInput,
+  sanitizeQuoteLineItems,
 } from './utils/bookingLogic';
+import { sanitizeGarageVehicleInput } from './utils/garageLogic';
 import { extractAuthErrorCode } from './utils/authError';
 import { OWNER_BLOCK_APPOINTMENT_ID } from './utils/constants';
 import {
@@ -665,6 +669,14 @@ function mapDocToAppointment(id: string, data: Record<string, unknown>): Appoint
     laborPrice: Number.isFinite(rawLabor) && rawLabor >= 0 ? rawLabor : fallbackLabor,
     oilType: String(data.oilType || 'Full Synthetic'),
     partsOption: String(data.partsOption || 'Quote oil & filter for my vehicle'),
+    airFilterSupply:
+      data.airFilterSupply === 'customer' || data.airFilterSupply === 'mechanic'
+        ? data.airFilterSupply
+        : undefined,
+    wiperSupply:
+      data.wiperSupply === 'customer' || data.wiperSupply === 'mechanic'
+        ? data.wiperSupply
+        : undefined,
     partBrandPreferences: String(data.partBrandPreferences || ''),
     addons: Array.isArray(data.addons) ? data.addons.map(String) : [],
     notes: String(data.notes || ''),
@@ -672,6 +684,10 @@ function mapDocToAppointment(id: string, data: Record<string, unknown>): Appoint
     notifyEmail: Boolean(data.notifyEmail),
     partsQuote: typeof data.partsQuote === 'number' ? data.partsQuote : null,
     totalQuote: typeof data.totalQuote === 'number' ? data.totalQuote : null,
+    quoteLineItems:
+      data.quoteLineItems && typeof data.quoteLineItems === 'object'
+        ? sanitizeQuoteLineItems(data.quoteLineItems as QuoteLineItems)
+        : null,
     mechanicNote: String(data.mechanicNote || ''),
     customerDeclineNote: String(data.customerDeclineNote || ''),
     status: normalizeStatus(String(data.status || 'Estimate Requested')),
@@ -860,6 +876,8 @@ export async function createCloudAppointment(
     laborPrice: sanitized.laborPrice,
     oilType: sanitized.oilType,
     partsOption: sanitized.partsOption,
+    airFilterSupply: sanitized.airFilterSupply || '',
+    wiperSupply: sanitized.wiperSupply || '',
     partBrandPreferences: sanitized.partBrandPreferences || '',
     addons: sanitized.addons,
     notes: sanitized.notes,
@@ -867,6 +885,7 @@ export async function createCloudAppointment(
     notifyEmail: sanitized.notifyEmail,
     partsQuote: null,
     totalQuote: null,
+    quoteLineItems: null,
     mechanicNote: '',
     customerDeclineNote: '',
     status: 'Estimate Requested',
@@ -941,6 +960,8 @@ export async function ownerCreateCloudAppointment(
     laborPrice: sanitized.laborPrice,
     oilType: sanitized.oilType,
     partsOption: sanitized.partsOption,
+    airFilterSupply: sanitized.airFilterSupply || '',
+    wiperSupply: sanitized.wiperSupply || '',
     partBrandPreferences: sanitized.partBrandPreferences || '',
     addons: sanitized.addons,
     notes: sanitized.notes,
@@ -948,6 +969,7 @@ export async function ownerCreateCloudAppointment(
     notifyEmail: sanitized.notifyEmail,
     partsQuote: sanitized.partsQuote,
     totalQuote: sanitized.totalQuote,
+    quoteLineItems: sanitized.quoteLineItems ?? null,
     mechanicNote: sanitized.mechanicNote,
     customerDeclineNote: '',
     status: allowedStatus,
@@ -992,6 +1014,7 @@ export async function ownerSendQuoteCloud(params: {
   laborPrice: number;
   partsQuote: number;
   totalQuote: number;
+  quoteLineItems: QuoteLineItems | null;
   mechanicNote: string;
 }): Promise<void> {
   const path = `appointments/${params.appointmentId}`;
@@ -1000,6 +1023,7 @@ export async function ownerSendQuoteCloud(params: {
       laborPrice: params.laborPrice,
       partsQuote: params.partsQuote,
       totalQuote: params.totalQuote,
+      quoteLineItems: sanitizeQuoteLineItems(params.quoteLineItems),
       mechanicNote: params.mechanicNote.trim().slice(0, 600),
       status: 'Quoted',
       quoteUpdatedAt: serverTimestamp(),
@@ -1215,3 +1239,112 @@ export async function cancelCloudAppointment(appt: Appointment): Promise<void> {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+// ==================== MY GARAGE SUBCOLLECTION HELPERS ====================
+function mapDocToGarageVehicle(id: string, data: Record<string, unknown>): GarageVehicle {
+  const clean = sanitizeGarageVehicleInput({
+    nickname: String(data.nickname || ''),
+    vin: String(data.vin || ''),
+    year: String(data.year || ''),
+    make: String(data.make || ''),
+    model: String(data.model || ''),
+    engine: String(data.engine || ''),
+    driveType: String(data.driveType || ''),
+    fuelType: String(data.fuelType || ''),
+    lastMileage: typeof data.lastMileage === 'number' ? data.lastMileage : 0,
+    preferredOilType: String(data.preferredOilType || ''),
+    preferredPartsOption: String(data.preferredPartsOption || ''),
+    preferredPackage:
+      data.preferredPackage === 'Basic Service' ? 'Basic Service' : 'Full Service Package',
+    airFilterSupply: data.airFilterSupply === 'customer' ? 'customer' : 'mechanic',
+    wiperSupply: data.wiperSupply === 'customer' ? 'customer' : 'mechanic',
+    preferOemParts: Boolean(data.preferOemParts),
+    oilBrandPref: String(data.oilBrandPref || ''),
+    oilFilterBrandPref: String(data.oilFilterBrandPref || ''),
+    airFilterBrandPref: String(data.airFilterBrandPref || ''),
+    wiperBrandPref: String(data.wiperBrandPref || ''),
+    savedAddress: String(data.savedAddress || ''),
+  });
+  return {
+    ...clean,
+    id,
+    createdAt: toMillis(data.createdAt),
+    updatedAt: toMillis(data.updatedAt),
+  };
+}
+
+export function subscribeGarageVehicles(
+  uid: string,
+  onUpdate: (vehicles: GarageVehicle[]) => void
+): Unsubscribe {
+  const path = `loyaltyMembers/${uid}/garage`;
+  const q = query(collection(db, 'loyaltyMembers', uid, 'garage'), limit(30));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: GarageVehicle[] = [];
+      snapshot.forEach((docSnap) => {
+        list.push(mapDocToGarageVehicle(docSnap.id, docSnap.data()));
+      });
+      list.sort((a, b) => b.updatedAt - a.updatedAt);
+      onUpdate(list);
+    },
+    (error) => {
+      console.warn(`My Garage snapshot warning (${path}):`, error.message);
+      onUpdate([]);
+    }
+  );
+}
+
+export async function saveGarageVehicleCloud(
+  uid: string,
+  input: Omit<GarageVehicle, 'id' | 'createdAt' | 'updatedAt'>,
+  existingVehicleId?: string
+): Promise<GarageVehicle> {
+  const clean = sanitizeGarageVehicleInput(input);
+  const colRef = collection(db, 'loyaltyMembers', uid, 'garage');
+  const docRef = existingVehicleId ? doc(colRef, existingVehicleId) : doc(colRef);
+  const path = `loyaltyMembers/${uid}/garage/${docRef.id}`;
+
+  try {
+    if (existingVehicleId) {
+      await updateDoc(docRef, {
+        ...clean,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      existingVehicleId ? OperationType.UPDATE : OperationType.CREATE,
+      path
+    );
+  }
+
+  const now = Date.now();
+  return {
+    ...clean,
+    id: docRef.id,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export async function deleteGarageVehicleCloud(
+  uid: string,
+  vehicleId: string
+): Promise<void> {
+  const path = `loyaltyMembers/${uid}/garage/${vehicleId}`;
+  try {
+    await deleteDoc(doc(db, 'loyaltyMembers', uid, 'garage', vehicleId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

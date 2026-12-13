@@ -124,7 +124,17 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 120,
-          "description": "Whether parts are quoted by mechanic or supplied by customer."
+          "description": "Whether oil & filter are quoted by mechanic or supplied by customer."
+        },
+        "airFilterSupply": {
+          "type": "string",
+          "enum": ["", "mechanic", "customer"],
+          "description": "Optional per-add-on supply choice for Engine Air Filter."
+        },
+        "wiperSupply": {
+          "type": "string",
+          "enum": ["", "mechanic", "customer"],
+          "description": "Optional per-add-on supply choice for Wiper Blades."
         },
         "partBrandPreferences": {
           "type": "string",
@@ -155,6 +165,10 @@
         "totalQuote": {
           "type": "number",
           "description": "Owner-provided total quote amount in USD (null until quoted)."
+        },
+        "quoteLineItems": {
+          "type": "object",
+          "description": "Optional itemized invoice breakdown (motor oil quarts/weight/brand/cost, oil filter, air filter, and separate left/right wiper blades)."
         },
         "mechanicNote": {
           "type": "string",
@@ -444,6 +458,149 @@
         "updatedAt"
       ]
     },
+    "GarageVehicle": {
+      "title": "GarageVehicle",
+      "description": "A saved customer vehicle stored in My Garage under a loyalty member profile for 1-tap autofill on future mobile oil change bookings.",
+      "type": "object",
+      "properties": {
+        "nickname": {
+          "type": "string",
+          "maxLength": 50,
+          "description": "Optional friendly vehicle nickname (e.g. Family CR-V)."
+        },
+        "vin": {
+          "type": "string",
+          "maxLength": 17,
+          "description": "Optional 17-character VIN."
+        },
+        "year": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$",
+          "description": "Vehicle model year."
+        },
+        "make": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Vehicle make."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Vehicle model and trim."
+        },
+        "engine": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Vehicle engine size and configuration."
+        },
+        "driveType": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional drivetrain."
+        },
+        "fuelType": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional fuel type."
+        },
+        "lastMileage": {
+          "type": "number",
+          "description": "Last recorded odometer mileage."
+        },
+        "preferredOilType": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Preferred oil type for this vehicle."
+        },
+        "preferredPartsOption": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Preferred oil/filter supply option."
+        },
+        "preferredPackage": {
+          "type": "string",
+          "enum": ["Full Service Package", "Basic Service"],
+          "description": "Preferred labor package."
+        },
+        "airFilterSupply": {
+          "type": "string",
+          "enum": ["", "mechanic", "customer"],
+          "description": "Preferred air filter supply source."
+        },
+        "wiperSupply": {
+          "type": "string",
+          "enum": ["", "mechanic", "customer"],
+          "description": "Preferred wiper blade supply source."
+        },
+        "preferOemParts": {
+          "type": "boolean",
+          "description": "Whether customer prefers OEM factory parts."
+        },
+        "oilBrandPref": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Preferred motor oil brand."
+        },
+        "oilFilterBrandPref": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Preferred oil filter brand."
+        },
+        "airFilterBrandPref": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Preferred air filter brand."
+        },
+        "wiperBrandPref": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Preferred wiper blade brand."
+        },
+        "savedAddress": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional default driveway or workplace address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "nickname",
+        "vin",
+        "year",
+        "make",
+        "model",
+        "engine",
+        "driveType",
+        "fuelType",
+        "lastMileage",
+        "preferredOilType",
+        "preferredPartsOption",
+        "preferredPackage",
+        "airFilterSupply",
+        "wiperSupply",
+        "preferOemParts",
+        "oilBrandPref",
+        "oilFilterBrandPref",
+        "airFilterBrandPref",
+        "wiperBrandPref",
+        "savedAddress",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "ReferralCode": {
       "title": "ReferralCode",
       "description": "Non-PII single-document lookup index mapping uppercase referral codes to their owner UID so guests can validate referral codes during booking without exposing customer PII.",
@@ -512,6 +669,10 @@
     "/loyaltyMembers/{memberId}": {
       "schema": { "$ref": "#/entities/LoyaltyMember" },
       "description": "Private Driveway Rewards member profiles; readable by the owning member or verified owner; stamp and reward fields writable only by verified owner."
+    },
+    "/loyaltyMembers/{memberId}/garage/{vehicleId}": {
+      "schema": { "$ref": "#/entities/GarageVehicle" },
+      "description": "Private My Garage saved vehicles subcollection owned by the member for 1-tap future booking autofill."
     },
     "/referralCodes/{codeId}": {
       "schema": { "$ref": "#/entities/ReferralCode" },

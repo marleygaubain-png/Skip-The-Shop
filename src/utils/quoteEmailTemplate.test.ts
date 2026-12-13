@@ -74,4 +74,80 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
     assert.ok(built.eml.includes('X-Unsent: 1'));
     assert.ok(built.eml.includes('Content-Type: text/html; charset="UTF-8"'));
   });
+
+  it('renders itemized oil quarts/weight, custom Other brand, air filter, and separate left/right wiper blades', () => {
+    const built = buildBrandedQuoteEmail({
+      email: 'alex@example.com',
+      customerName: 'Alex Carter',
+      code: 'STS-8842',
+      vehicleTitle: '2020 Honda CR-V EX',
+      date: '2026-07-02',
+      timeFrame: '9:00 AM',
+      packageType: 'Full Service Package',
+      oilType: 'Full Synthetic',
+      partsOption: 'Quote oil & filter for my vehicle',
+      addons: [
+        'Engine Air Filter Replacement ($0 FREE Labor)',
+        'Wiper Blade Replacement ($0 FREE Labor)',
+      ],
+      airFilterSupply: 'mechanic',
+      wiperSupply: 'mechanic',
+      laborPrice: 50,
+      partsQuote: 105,
+      quoteLineItems: {
+        oil: {
+          included: true,
+          quarts: '4.7',
+          viscosity: '0W-20',
+          brand: 'Other (Specify Brand)',
+          customBrand: 'Kirkland Full Synthetic',
+          cost: 28.5,
+        },
+        oilFilter: {
+          included: true,
+          brand: 'OEM / Factory Genuine',
+          customBrand: '',
+          partNumber: '15400-PLM-A02',
+          cost: 11.25,
+        },
+        airFilter: {
+          included: true,
+          brand: 'WIX',
+          customBrand: '',
+          partNumber: 'WA10417',
+          cost: 22.0,
+        },
+        wiperLeft: {
+          included: true,
+          size: '26"',
+          brand: 'Bosch (ICON / Evolution)',
+          customBrand: '',
+          partNumber: '26A',
+          cost: 24.5,
+        },
+        wiperRight: {
+          included: true,
+          size: '16"',
+          brand: 'Rain-X',
+          customBrand: '',
+          partNumber: '5079274-2',
+          cost: 18.75,
+        },
+      },
+    });
+
+    assert.equal(built.total, 155);
+    assert.ok(built.html.includes('4.7 qt'));
+    assert.ok(built.html.includes('0W-20'));
+    assert.ok(built.html.includes('Kirkland Full Synthetic'));
+    assert.ok(built.html.includes('15400-PLM-A02'));
+    assert.ok(built.html.includes('Wiper Blade — Left (Driver Side)'));
+    assert.ok(built.html.includes('Wiper Blade — Right (Passenger Side)'));
+    assert.ok(built.html.includes('Size 26&quot;'));
+    assert.ok(built.html.includes('Size 16&quot;'));
+    assert.ok(built.plainText.includes('Kirkland Full Synthetic'));
+    assert.ok(built.plainText.includes('Wiper Blade — Left (Driver Side)'));
+    assert.ok(built.plainText.includes('Wiper Blade — Right (Passenger Side)'));
+  });
 });
+

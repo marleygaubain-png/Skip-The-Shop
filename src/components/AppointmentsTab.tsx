@@ -14,13 +14,17 @@ import {
   BUSINESS_PHONE_DISPLAY,
   BUSINESS_PHONE_HREF,
   STATUS_STEPS,
+  ZERO_LABOR_ADDONS,
 } from '../utils/constants';
 import {
+  buildFormattedInvoiceRows,
   filterAppointmentsByLookup,
   formatCurrency,
   formatNumberWithCommas,
   formatRelativeTime,
+  isMechanicProvidingParts,
   normalizeStatus,
+  resolveAddonSupply,
 } from '../utils/bookingLogic';
 import { BrandLogo } from './BrandLogo';
 
@@ -38,6 +42,7 @@ interface AppointmentsTabProps {
   onOpenCancel: (appt: Appointment) => void;
   onSwitchTab: (tab: TabKey) => void;
   highlightAppointmentId: string | null;
+  embedded?: boolean;
 }
 
 function StatusStepper({ status }: { status: Appointment['status'] }) {
@@ -103,6 +108,7 @@ export function AppointmentsTab({
   onOpenCancel,
   onSwitchTab,
   highlightAppointmentId,
+  embedded = false,
 }: AppointmentsTabProps) {
   const [lookupInput, setLookupInput] = useState('');
   const [activeLookupQuery, setActiveLookupQuery] = useState('');
@@ -139,22 +145,24 @@ export function AppointmentsTab({
   return (
     <section
       aria-label="My Appointments and Quote Approval Portal"
-      className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8"
+      className={embedded ? 'space-y-5' : 'tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8'}
     >
-      <div className="max-w-5xl mx-auto">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <p className="text-crimson font-bold text-xs tracking-wide">
-            Live Quote Alerts &amp; Appointment Tracker
-          </p>
-          <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-navy mt-1.5">
-            My Appointments
-          </h2>
-          <p className="text-slate-600 mt-2 text-sm sm:text-base">
-            Look up your appointment by Phone Number or Confirmation Code (
-            <span className="font-mono text-xs font-bold text-navy">STS-XXXX</span>) to review your
-            itemized quote and <strong>Confirm or Decline</strong> in one tap.
-          </p>
-        </div>
+      <div className={embedded ? '' : 'max-w-5xl mx-auto'}>
+        {!embedded && (
+          <div className="text-center max-w-2xl mx-auto mb-8">
+            <p className="text-crimson font-bold text-xs tracking-wide">
+              Live Quote Alerts &amp; Appointment Tracker
+            </p>
+            <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-navy mt-1.5">
+              My Appointments
+            </h2>
+            <p className="text-slate-600 mt-2 text-sm sm:text-base">
+              Look up your appointment by Phone Number or Confirmation Code (
+              <span className="font-mono text-xs font-bold text-navy">STS-XXXX</span>) to review your
+              itemized quote and <strong>Confirm or Decline</strong> in one tap.
+            </p>
+          </div>
+        )}
 
         {/* Real-Time Quote Watcher & Cloud Sync Bar */}
         <div className="bg-navy text-white rounded-2xl p-5 mb-5 shadow-md border border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -167,15 +175,15 @@ export function AppointmentsTab({
                 Real-Time Quote Watcher
               </h3>
               <p className="text-xs text-chrome mt-0.5">
-                {isSignedIn && appointments.length > 0
+                {isSignedIn
                   ? `Syncing ${appointments.length} appointment${appointments.length === 1 ? '' : 's'} — quote updates appear right here when ready.`
-                  : 'Sign in with Google to sync your requests to our mechanic queue and receive live quote updates across devices.'}
+                  : 'Sign in to sync your requests to our mechanic queue and receive live quote updates across devices.'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {isSignedIn ? (
+            {isSignedIn && !embedded ? (
               <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl px-3.5 py-2 text-xs">
                 <Cloud className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
                 <span className="truncate max-w-[180px] text-chrome-light">{userEmail}</span>
@@ -189,7 +197,7 @@ export function AppointmentsTab({
                   <span>Sign Out</span>
                 </button>
               </div>
-            ) : (
+            ) : !isSignedIn ? (
               <button
                 type="button"
                 onClick={onSignInWithGoogle}
@@ -198,7 +206,7 @@ export function AppointmentsTab({
                 <Cloud className="w-3.5 h-3.5 text-crimson" aria-hidden="true" />
                 <span>Sign In to Sync Live Quotes</span>
               </button>
-            )}
+            ) : null}
 
             <button
               type="button"
@@ -297,8 +305,29 @@ export function AppointmentsTab({
               const isConfirmed = status === 'Confirmed';
               const isDeclined = status === 'Quote Declined';
               const isTerminal = status === 'Cancelled' || status === 'Completed';
-              const isCustomerSupplied = a.partsOption.toLowerCase().includes('providing my own');
+              const isOilCustomerSupplied = !isMechanicProvidingParts(a.partsOption);
+              const airSelected = a.addons.includes(ZERO_LABOR_ADDONS[0].value);
+              const wipersSelected = a.addons.includes(ZERO_LABOR_ADDONS[1].value);
+              const mechanicQuotedAddons = [
+                airSelected && resolveAddonSupply(a.airFilterSupply, a.partsOption) === 'mechanic'
+                  ? 'Air Filter'
+                  : '',
+                wipersSelected && resolveAddonSupply(a.wiperSupply, a.partsOption) === 'mechanic'
+                  ? 'Wiper Blades'
+                  : '',
+              ].filter(Boolean);
               const isHighlighted = highlightAppointmentId === a.id;
+              const invoiceRows = buildFormattedInvoiceRows({
+                packageType: a.packageType,
+                laborPrice: a.laborPrice,
+                oilType: a.oilType,
+                partsOption: a.partsOption,
+                addons: a.addons,
+                airFilterSupply: a.airFilterSupply,
+                wiperSupply: a.wiperSupply,
+                partsQuote: partsNum,
+                quoteLineItems: a.quoteLineItems ?? null,
+              });
 
               const metaParts = [
                 a.vin ? `VIN: ${a.vin}` : '',
@@ -364,7 +393,20 @@ export function AppointmentsTab({
                         )}
                         {a.addons.length > 0 && (
                           <p className="text-xs text-emerald-700 font-medium mt-1">
-                            <strong>$0 Labor Add-Ons:</strong> {a.addons.join(', ')}
+                            <strong>$0 Labor Add-Ons:</strong>{' '}
+                            {a.addons
+                              .map((addon) => {
+                                if (addon === ZERO_LABOR_ADDONS[0].value) {
+                                  const s = resolveAddonSupply(a.airFilterSupply, a.partsOption);
+                                  return `${addon} (${s === 'customer' ? 'Customer-Supplied' : 'Mechanic Quoting Part'})`;
+                                }
+                                if (addon === ZERO_LABOR_ADDONS[1].value) {
+                                  const s = resolveAddonSupply(a.wiperSupply, a.partsOption);
+                                  return `${addon} (${s === 'customer' ? 'Customer-Supplied' : 'Mechanic Quoting Parts'})`;
+                                }
+                                return addon;
+                              })
+                              .join(', ')}
                           </p>
                         )}
                         {a.applyLoyaltyReward && (
@@ -408,9 +450,11 @@ export function AppointmentsTab({
                             {laborDisplay} Labor/Travel
                           </span>
                           <span className="block text-[11px] text-slate-500">
-                            {isCustomerSupplied
-                              ? '$0.00 Customer-Supplied Parts'
-                              : '+ Oil & Filter quote in review'}
+                            {!isOilCustomerSupplied
+                              ? '+ Oil & Filter quote in review'
+                              : mechanicQuotedAddons.length > 0
+                                ? `+ ${mechanicQuotedAddons.join(' & ')} quote in review`
+                                : '$0.00 Customer-Supplied Parts'}
                           </span>
                         </div>
                       )}
@@ -436,27 +480,49 @@ export function AppointmentsTab({
                         )}
                       </div>
 
-                      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2 text-sm">
-                        <div className="flex items-center justify-between text-slate-700">
-                          <span>{a.packageType} (Labor &amp; Driveway Travel)</span>
-                          <span className="font-bold text-navy tabular-nums">{laborDisplay}</span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-700">
-                          <span>Oil, Filter &amp; Requested Parts</span>
-                          <span className="font-bold text-navy tabular-nums">
-                            ${formatCurrency(partsNum)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-emerald-700 text-xs">
-                          <span>
-                            Add-On Install Labor{' '}
-                            {a.addons.length > 0
-                              ? `(${a.addons.join(', ')})`
-                              : '(Air Filter / Wiper Blades)'}
-                          </span>
-                          <span className="font-extrabold tabular-nums">$0.00 FREE</span>
-                        </div>
-                        <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                      <div
+                        className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5 text-sm"
+                        data-testid={`customer-itemized-quote-${a.id}`}
+                      >
+                        {invoiceRows.map((row) => (
+                          <div
+                            key={row.id}
+                            className={`flex items-start justify-between gap-3 ${
+                              row.isFreeLabor ? 'text-emerald-700 text-xs' : 'text-slate-700'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <span
+                                className={
+                                  row.isFreeLabor
+                                    ? 'font-semibold text-emerald-800'
+                                    : 'font-semibold text-navy'
+                                }
+                              >
+                                {row.label}
+                              </span>
+                              {row.detail && (
+                                <span className="block text-xs text-slate-500">{row.detail}</span>
+                              )}
+                            </div>
+                            <span
+                              className={`font-bold tabular-nums shrink-0 ${
+                                row.isFreeLabor
+                                  ? 'text-emerald-700 font-extrabold'
+                                  : row.isCustomerSupplied
+                                    ? 'text-slate-500'
+                                    : 'text-navy'
+                              }`}
+                            >
+                              {row.isFreeLabor
+                                ? '$0.00 FREE'
+                                : row.isCustomerSupplied
+                                  ? '$0.00'
+                                  : `$${formatCurrency(row.amount)}`}
+                            </span>
+                          </div>
+                        ))}
+                        <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
                           <span className="font-slab font-extrabold text-navy text-base">
                             Total Quoted Price
                           </span>
@@ -496,17 +562,44 @@ export function AppointmentsTab({
                     </div>
                   )}
 
-                  {/* Confirmed Callout */}
+                  {/* Confirmed Callout + Itemized Summary */}
                   {isConfirmed && (
-                    <div className="mt-4 bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 flex items-center gap-2.5 text-xs sm:text-sm text-emerald-900 font-bold">
-                      <CheckCircle2
-                        className="w-5 h-5 text-emerald-600 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        Confirmed{hasTotalQuote ? ` at $${formatCurrency(totalNum)}` : ''}!
-                        Scheduled for {a.date} at {a.timeFrame}.
-                      </span>
+                    <div className="mt-4 space-y-3">
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 flex items-center gap-2.5 text-xs sm:text-sm text-emerald-900 font-bold">
+                        <CheckCircle2
+                          className="w-5 h-5 text-emerald-600 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          Confirmed{hasTotalQuote ? ` at $${formatCurrency(totalNum)}` : ''}!
+                          Scheduled for {a.date} at {a.timeFrame}.
+                        </span>
+                      </div>
+                      {a.quoteLineItems && (
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
+                          <p className="font-extrabold text-navy uppercase tracking-wider text-[11px]">
+                            Itemized Quote Breakdown
+                          </p>
+                          {invoiceRows.map((row) => (
+                            <div
+                              key={row.id}
+                              className="flex items-start justify-between gap-2 text-slate-700"
+                            >
+                              <div>
+                                <span className="font-semibold text-navy">{row.label}</span>
+                                {row.detail && (
+                                  <span className="text-slate-500"> · {row.detail}</span>
+                                )}
+                              </div>
+                              <span className="font-bold text-navy tabular-nums shrink-0">
+                                {row.isFreeLabor
+                                  ? '$0.00 FREE'
+                                  : `$${formatCurrency(row.amount)}`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 

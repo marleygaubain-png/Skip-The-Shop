@@ -4,12 +4,15 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  CalendarCheck,
+  Car,
   Check,
   CheckCircle2,
   ClipboardCopy,
   Gift,
   History,
   KeyRound,
+  Lock,
   LogOut,
   Mail,
   MessageSquare,
@@ -18,7 +21,7 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
-import type { LoyaltyMember, TabKey } from '../types/booking';
+import type { AccountSubTab, LoyaltyMember, TabKey } from '../types/booking';
 import {
   buildReferralEmailCopy,
   buildReferralSmsCopy,
@@ -26,6 +29,7 @@ import {
   LOYALTY_REWARD_CREDIT_DOLLARS,
   LOYALTY_STAMPS_PER_REWARD,
 } from '../utils/loyaltyLogic';
+import { PRIVACY_ACCOUNT_NOTICE } from '../utils/garageLogic';
 
 interface LoyaltyTabProps {
   member: LoyaltyMember | null;
@@ -59,9 +63,15 @@ interface LoyaltyTabProps {
   onSignIn: (email: string, password: string) => Promise<void>;
   onForgotPassword: (email: string) => Promise<void>;
   onSignOut: () => Promise<void>;
+  onSignInWithGoogle?: () => void;
   onBookWithReward: () => void;
   onSwitchTab: (tab: TabKey) => void;
+  onSelectSubTab?: (subTab: AccountSubTab) => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  embedded?: boolean;
+  draftVehicleSummary?: string | null;
+  saveVehicleOnSignup?: boolean;
+  onToggleSaveVehicleOnSignup?: (checked: boolean) => void;
 }
 
 type AuthMode = 'signin' | 'signup' | 'forgot';
@@ -82,9 +92,15 @@ export function LoyaltyTab({
   onSignIn,
   onForgotPassword,
   onSignOut,
+  onSignInWithGoogle,
   onBookWithReward,
   onSwitchTab,
+  onSelectSubTab,
   onShowToast,
+  embedded = false,
+  draftVehicleSummary = null,
+  saveVehicleOnSignup = true,
+  onToggleSaveVehicleOnSignup,
 }: LoyaltyTabProps) {
   const [authMode, setAuthMode] = useState<AuthMode>(initialAuthMode);
   const [firstName, setFirstName] = useState(() => bookingDraftPrefill?.firstName || '');
@@ -249,54 +265,60 @@ export function LoyaltyTab({
     return (
       <section
         aria-label="My Driveway Rewards Dashboard"
-        className="tab-panel-active max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8"
+        className={
+          embedded
+            ? 'space-y-6'
+            : 'tab-panel-active max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8'
+        }
       >
-        {/* Member Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
-              Driveway Rewards Member
-            </p>
-            <h1 className="font-slab text-3xl sm:text-4xl font-black text-navy mt-1">
-              Welcome back, {member.firstName || member.name}
-            </h1>
-            <p className="text-sm text-slate-600 mt-1">
-              {member.email} · {member.phone} ·{' '}
-              <span className="font-semibold text-navy tabular-nums">
-                {member.lifetimeServices} lifetime oil change
-                {member.lifetimeServices === 1 ? '' : 's'}
-              </span>
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-            {hasSavedBookingDraft && (
+        {/* Member Header Bar (standalone mode only) */}
+        {!embedded && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+                Driveway Rewards Member
+              </p>
+              <h1 className="font-slab text-3xl sm:text-4xl font-black text-navy mt-1">
+                Welcome back, {member.firstName || member.name}
+              </h1>
+              <p className="text-sm text-slate-600 mt-1">
+                {member.email} · {member.phone} ·{' '}
+                <span className="font-semibold text-navy tabular-nums">
+                  {member.lifetimeServices} lifetime oil change
+                  {member.lifetimeServices === 1 ? '' : 's'}
+                </span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+              {hasSavedBookingDraft && (
+                <button
+                  type="button"
+                  data-testid="header-return-booking-btn"
+                  onClick={onReturnToBooking}
+                  className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
+                >
+                  <span>Back to Saved Booking</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
-                data-testid="header-return-booking-btn"
-                onClick={onReturnToBooking}
-                className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
+                onClick={() => (onSelectSubTab ? onSelectSubTab('appointments') : onSwitchTab('account'))}
+                className="bg-white hover:bg-slate-50 border border-slate-300 text-navy font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
               >
-                <span>Back to Saved Booking</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                My Appointments
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onSwitchTab('appointments')}
-              className="bg-white hover:bg-slate-50 border border-slate-300 text-navy font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
-            >
-              My Appointments
-            </button>
-            <button
-              type="button"
-              onClick={() => void onSignOut()}
-              className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-red-50 hover:text-crimson text-slate-700 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
-            >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
-              <span>Sign Out</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-red-50 hover:text-crimson text-slate-700 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
+              >
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Quick Rewards Tutorial Card (shown right after signup/sign-in) */}
         {showTutorial && (
@@ -777,37 +799,57 @@ export function LoyaltyTab({
   // ==================== SIGNED-OUT / PROFILE ACTIVATION VIEW ====================
   return (
     <section
-      aria-label="Driveway Rewards Loyalty Program"
-      className="tab-panel-active max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12"
+      aria-label="My Account Sign In and Registration"
+      className={
+        embedded
+          ? ''
+          : 'tab-panel-active max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12'
+      }
     >
       <div className="grid lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Program Benefits */}
-        <div className="lg:col-span-6 space-y-6">
+        {/* Left Column: Unified Account Benefits */}
+        <div className="lg:col-span-6 space-y-5">
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-crimson">
-              Skip The Shop L.L.C. · Free Customer Rewards
+              Skip The Shop L.L.C. · Customer Portal
             </p>
             <h1 className="font-slab text-3xl sm:text-4xl font-black text-navy mt-1.5 leading-tight">
-              Driveway Rewards Loyalty Program
+              Your Appointments, Garage &amp; Rewards in One Place
             </h1>
             <p className="text-sm sm:text-base text-slate-600 mt-3 leading-relaxed">
-              Earn digital stamps every time we service your vehicles right in your driveway—no
-              cards to lose, no expiration dates, and easy sharing with neighbors and family.
+              Create your free account once to book appointments, track itemized quotes in real
+              time, save household vehicles in <strong>My Garage</strong>, and earn{' '}
+              <strong>Driveway Rewards</strong> stamps automatically.
             </p>
           </div>
 
           <div className="space-y-3.5">
             <div className="bg-white rounded-2xl p-4 sm:p-5 chrome-border flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-crimson/10 text-crimson flex items-center justify-center shrink-0">
-                <Wrench className="w-5 h-5" aria-hidden="true" />
+              <div className="w-10 h-10 rounded-xl bg-navy/10 text-navy flex items-center justify-center shrink-0">
+                <CalendarCheck className="w-5 h-5 text-crimson" aria-hidden="true" />
               </div>
               <div>
                 <h2 className="font-slab font-extrabold text-base text-navy">
-                  1 Stamp Per Completed Oil Change
+                  My Appointments &amp; Live Quotes
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                  Earn 1 stamp per vehicle serviced—multi-car households can pool all family
-                  vehicles onto one account. Stamps never expire.
+                  Review itemized oil &amp; parts quotes, confirm or decline in one tap, reschedule
+                  hourly slots, and track service status updates.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 sm:p-5 chrome-border flex items-start gap-4">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                <Car className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-slab font-extrabold text-base text-navy">
+                  My Garage — 1-Tap Future Bookings
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Save all your household vehicles with their VIN, oil preference, and address—just
+                  hit <strong>Book Now</strong>, update your mileage, and submit.
                 </p>
               </div>
             </div>
@@ -818,27 +860,12 @@ export function LoyaltyTab({
               </div>
               <div>
                 <h2 className="font-slab font-extrabold text-base text-navy">
-                  5th Oil Change: $35 Labor Credit
+                  Driveway Rewards: 4 Stamps = $35 Labor Credit
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                  After 4 stamps, unlock a <strong>$35 Labor Credit</strong>—covers Free Basic
-                  Service Labor (pay only for oil &amp; filter) or takes $35 off Full Service.
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl p-4 sm:p-5 chrome-border flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="font-slab font-extrabold text-base text-navy">
-                  Refer Friends: Give $5, Get +1 Bonus Stamp
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                  Get a simple personal code (like <span className="font-mono font-bold text-navy">JD4829</span>).
-                  New customers save $5 on their first oil change, and you earn +1 bonus stamp when
-                  their service is completed.
+                  Earn 1 stamp per completed oil change (stamps never expire) and share your
+                  personal code (<span className="font-mono font-bold text-navy">JD4829</span>) to
+                  give new customers $5 off and earn +1 bonus stamp.
                 </p>
               </div>
             </div>
@@ -1049,6 +1076,31 @@ export function LoyaltyTab({
               </div>
             )}
 
+            {(isSignedInWithoutProfile || authMode === 'signup') &&
+              draftVehicleSummary &&
+              onToggleSaveVehicleOnSignup && (
+                <label
+                  data-testid="signup-save-garage-checkbox"
+                  className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={saveVehicleOnSignup}
+                    onChange={(e) => onToggleSaveVehicleOnSignup(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-emerald-700 rounded"
+                  />
+                  <div className="text-xs leading-relaxed">
+                    <span className="font-extrabold text-navy block">
+                      Add my {draftVehicleSummary} to My Garage
+                    </span>
+                    <span className="text-slate-600">
+                      Save your vehicle specs &amp; preferences so future oil changes autofill in
+                      one tap.
+                    </span>
+                  </div>
+                </label>
+              )}
+
             {inlineError && (
               <div
                 role="alert"
@@ -1070,17 +1122,18 @@ export function LoyaltyTab({
             <button
               type="submit"
               disabled={submitting}
+              data-testid="account-auth-submit-btn"
               className="w-full bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md transition-colors flex items-center justify-center gap-2"
             >
               {isSignedInWithoutProfile ? (
                 <>
                   <Award className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Activating Card...' : 'Activate Driveway Rewards'}</span>
+                  <span>{submitting ? 'Activating Account...' : 'Activate My Account'}</span>
                 </>
               ) : authMode === 'signup' ? (
                 <>
                   <UserPlus className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Creating Account...' : 'Create Free Loyalty Account'}</span>
+                  <span>{submitting ? 'Creating Account...' : 'Create Free Account'}</span>
                 </>
               ) : authMode === 'forgot' ? (
                 <>
@@ -1090,10 +1143,20 @@ export function LoyaltyTab({
               ) : (
                 <>
                   <Award className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Signing In...' : 'Sign In to My Rewards'}</span>
+                  <span>{submitting ? 'Signing In...' : 'Sign In to My Account'}</span>
                 </>
               )}
             </button>
+
+            {!isSignedInWithoutProfile && authMode !== 'forgot' && onSignInWithGoogle && (
+              <button
+                type="button"
+                onClick={onSignInWithGoogle}
+                className="w-full bg-white hover:bg-slate-50 border border-slate-300 text-navy font-bold text-xs sm:text-sm py-3 rounded-xl transition-colors"
+              >
+                Continue with Google
+              </button>
+            )}
 
             {authMode === 'forgot' && (
               <button
@@ -1107,6 +1170,15 @@ export function LoyaltyTab({
                 ← Back to Sign In
               </button>
             )}
+
+            {/* Legal Privacy & Data Notice Fine Print */}
+            <div
+              data-testid="privacy-account-notice"
+              className="pt-3 border-t border-slate-200 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed"
+            >
+              <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <p>{PRIVACY_ACCOUNT_NOTICE}</p>
+            </div>
           </form>
         </div>
       </div>

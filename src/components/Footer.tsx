@@ -50,6 +50,13 @@ export function Footer({ siteBranding, onSwitchTab }: FooterProps) {
             <div className="flex flex-wrap justify-center md:justify-end gap-x-4 gap-y-1.5 text-xs font-semibold text-chrome">
               <button
                 type="button"
+                onClick={() => onSwitchTab('account')}
+                className="text-amber-300 hover:text-white font-bold transition-colors"
+              >
+                My Account
+              </button>
+              <button
+                type="button"
                 onClick={() => onSwitchTab('how-it-works')}
                 className="hover:text-white transition-colors"
               >
@@ -82,20 +89,6 @@ export function Footer({ siteBranding, onSwitchTab }: FooterProps) {
                 className="hover:text-white transition-colors"
               >
                 Meet Your Mechanic
-              </button>
-              <button
-                type="button"
-                onClick={() => onSwitchTab('appointments')}
-                className="hover:text-white transition-colors"
-              >
-                My Appointments
-              </button>
-              <button
-                type="button"
-                onClick={() => onSwitchTab('loyalty')}
-                className="text-amber-300 hover:text-white font-bold transition-colors"
-              >
-                Driveway Rewards
               </button>
               <button
                 type="button"

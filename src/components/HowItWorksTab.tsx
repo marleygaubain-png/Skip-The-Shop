@@ -146,7 +146,7 @@ export function HowItWorksTab({ siteBranding, onSwitchTab }: HowItWorksTabProps)
                 Review Your Itemized Quote
               </h3>
               <p className="text-slate-600 text-sm mt-2 leading-relaxed">
-                Review your itemized oil &amp; parts quote in My Appointments (or via your preferred
+                Review your itemized oil &amp; parts quote in My Account (or via your preferred
                 text/email contact)—or supply your own parts and pay flat labor only.
               </p>
             </div>

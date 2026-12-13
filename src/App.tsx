@@ -7,6 +7,7 @@ import {
   createCloudAppointment,
   createLoyaltyProfileCloud,
   declineCloudAppointment,
+  deleteGarageVehicleCloud,
   lookupReferralCodeCloud,
   ownerAwardLoyaltyStampCloud,
   ownerAwardReferrerStampCloud,
@@ -21,6 +22,7 @@ import {
   ownerUpdateStatusCloud,
   ownerWipeDatabaseCloud,
   rescheduleCloudAppointment,
+  saveGarageVehicleCloud,
   saveSiteBrandingCloud,
   sendPasswordResetCloud,
   signInWithEmailPasswordCloud,
@@ -29,6 +31,7 @@ import {
   signUpLoyaltyWithEmailPasswordCloud,
   subscribeAllLoyaltyMembers,
   subscribeCustomerAppointments,
+  subscribeGarageVehicles,
   subscribeLoyaltyMember,
   subscribeOwnerAppointments,
   subscribePublicBookedSlots,
@@ -36,13 +39,16 @@ import {
   subscribeToAuth,
 } from './firebase';
 import type {
+  AccountSubTab,
   Appointment,
   AppointmentStatus,
   BookedSlot,
   BookingFormDraft,
   CustomerNotification,
+  GarageVehicle,
   LoyaltyMember,
   PackageName,
+  QuoteLineItems,
   ReferralCodeLookupResult,
   ServiceRadiusResult,
   SiteBranding,
@@ -58,10 +64,18 @@ import {
   normalizeStatus,
   sanitizeAppointmentInput,
   sanitizeBookingDraft,
+  sanitizeQuoteLineItems,
   splitFullName,
 } from './utils/bookingLogic';
 import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
 import { formatEmailAuthError, formatGoogleAuthError } from './utils/authError';
+import {
+  buildBookingDraftFromGarageVehicle,
+  buildGarageVehicleFromDraft,
+  isReturningCustomer,
+  isVehicleAlreadyInGarage,
+  sanitizeGarageVehicleInput,
+} from './utils/garageLogic';
 import {
   applyStampDelta,
   normalizeReferralCodeInput,
@@ -77,8 +91,7 @@ import { BookNowTab } from './components/BookNowTab';
 import { PackagesTab } from './components/PackagesTab';
 import { ServiceAreaTab } from './components/ServiceAreaTab';
 import { MeetMechanicTab } from './components/MeetMechanicTab';
-import { AppointmentsTab } from './components/AppointmentsTab';
-import { LoyaltyTab } from './components/LoyaltyTab';
+import { MyAccountTab } from './components/MyAccountTab';
 import { FaqTab } from './components/FaqTab';
 import {
   CancelModal,
@@ -92,6 +105,7 @@ const LOCAL_APPOINTMENTS_KEY = 'sts_customer_appointments_v1';
 const LOCAL_BLOCKS_KEY = 'sts_owner_manual_blocks_v1';
 const LOCAL_BRANDING_KEY = 'sts_site_branding_v1';
 const LOCAL_LOYALTY_MEMBERS_KEY = 'sts_loyalty_members_v1';
+const LOCAL_GARAGE_KEY = 'sts_garage_vehicles_v1';
 const SESSION_BOOKING_DRAFT_KEY = 'sts_booking_draft_v1';
 
 const EMPTY_BRANDING: SiteBranding = {
@@ -180,6 +194,25 @@ function saveLocalLoyaltyMembers(members: LoyaltyMember[]): void {
   }
 }
 
+function loadLocalGarageVehicles(): GarageVehicle[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_GARAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as GarageVehicle[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalGarageVehicles(vehicles: GarageVehicle[]): void {
+  try {
+    window.localStorage.setItem(LOCAL_GARAGE_KEY, JSON.stringify(vehicles));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function loadSessionBookingDraft(): BookingFormDraft {
   try {
     const raw = window.sessionStorage.getItem(SESSION_BOOKING_DRAFT_KEY);
@@ -206,12 +239,15 @@ export default function App() {
   );
 
   const [activeTab, setActiveTab] = useState<TabKey>('how-it-works');
+  const [accountSubTab, setAccountSubTab] = useState<AccountSubTab>('appointments');
   const [selectedPackage, setSelectedPackage] = useState<PackageName>('Full Service Package');
   const [bookingDraft, setBookingDraft] = useState<BookingFormDraft>(loadSessionBookingDraft);
   const [pendingApplyReward, setPendingApplyReward] = useState(false);
   const [returnToBookingAfterAuth, setReturnToBookingAfterAuth] = useState(false);
   const [showRewardsTutorial, setShowRewardsTutorial] = useState(false);
   const [scrollToBookingReferral, setScrollToBookingReferral] = useState(false);
+  const [garagePrefillVehicle, setGaragePrefillVehicle] = useState<GarageVehicle | null>(null);
+  const [signedInViaExistingAccount, setSignedInViaExistingAccount] = useState(false);
 
   // Auth & Firestore state
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -224,11 +260,15 @@ export default function App() {
   const [cloudBranding, setCloudBranding] = useState<SiteBranding | null>(null);
   const [localBranding, setLocalBranding] = useState<SiteBranding>(loadLocalBranding);
 
-  // Driveway Rewards Loyalty state
+  // Driveway Rewards Loyalty & My Garage state
   const [cloudLoyaltyMember, setCloudLoyaltyMember] = useState<LoyaltyMember | null>(null);
   const [ownerCloudLoyaltyMembers, setOwnerCloudLoyaltyMembers] = useState<LoyaltyMember[]>([]);
   const [localLoyaltyMembers, setLocalLoyaltyMembers] = useState<LoyaltyMember[]>(
     loadLocalLoyaltyMembers
+  );
+  const [cloudGarageVehicles, setCloudGarageVehicles] = useState<GarageVehicle[]>([]);
+  const [localGarageVehicles, setLocalGarageVehicles] = useState<GarageVehicle[]>(
+    loadLocalGarageVehicles
   );
   const [loyaltyAuthModeIntent, setLoyaltyAuthModeIntent] = useState<'signin' | 'signup'>('signin');
 
@@ -293,6 +333,10 @@ export default function App() {
   useEffect(() => {
     saveLocalLoyaltyMembers(localLoyaltyMembers);
   }, [localLoyaltyMembers]);
+
+  useEffect(() => {
+    saveLocalGarageVehicles(localGarageVehicles);
+  }, [localGarageVehicles]);
 
   useEffect(() => {
     saveSessionBookingDraft(bookingDraft);
@@ -386,6 +430,18 @@ export default function App() {
     }
     const unsub = subscribeLoyaltyMember(authUser.uid, (member) => {
       setCloudLoyaltyMember(member);
+    });
+    return unsub;
+  }, [authReady, authUser]);
+
+  // Customer My Garage live listener
+  useEffect(() => {
+    if (!authReady || !authUser?.uid) {
+      setCloudGarageVehicles([]);
+      return;
+    }
+    const unsub = subscribeGarageVehicles(authUser.uid, (vehicles) => {
+      setCloudGarageVehicles(vehicles);
     });
     return unsub;
   }, [authReady, authUser]);
@@ -566,6 +622,24 @@ export default function App() {
     return null;
   }, [cloudLoyaltyMember, authUser, localLoyaltyMembers]);
 
+  const activeGarageVehicles = useMemo(() => {
+    if (authUser?.uid) {
+      return cloudGarageVehicles;
+    }
+    return localGarageVehicles;
+  }, [authUser?.uid, cloudGarageVehicles, localGarageVehicles]);
+
+  const returningCustomer = useMemo(
+    () =>
+      isReturningCustomer({
+        isSignedIn: Boolean(authUser?.uid),
+        member: activeLoyaltyMember,
+        appointments: mergedAppointments,
+        signedInViaExistingAccount,
+      }),
+    [authUser?.uid, activeLoyaltyMember, mergedAppointments, signedInViaExistingAccount]
+  );
+
   const hasPendingQuote = useMemo(
     () => mergedAppointments.some((a) => normalizeStatus(a.status) === 'Quoted'),
     [mergedAppointments]
@@ -595,6 +669,7 @@ export default function App() {
     try {
       const user = await signInWithGoogle();
       if (user) {
+        setSignedInViaExistingAccount(true);
         showToast('Signed in with Google! Live cloud sync is now active.');
       }
     } catch (err) {
@@ -606,6 +681,9 @@ export default function App() {
 
   const handleSignOut = useCallback(async () => {
     await signOutUser();
+    setSignedInViaExistingAccount(false);
+    setGaragePrefillVehicle(null);
+    setCloudGarageVehicles([]);
     showToast('Signed out.', 'info');
   }, [showToast]);
 
@@ -670,6 +748,151 @@ export default function App() {
     };
   }, [bookingDraft.customerName, bookingDraft.email, bookingDraft.phone]);
 
+  const draftVehicleSummary = useMemo(() => {
+    const year = bookingDraft.year.replace(/\D/g, '').slice(0, 4);
+    const make = bookingDraft.make.trim();
+    const model = bookingDraft.model.trim();
+    if (year.length !== 4 || !make || !model) return null;
+    return `${year} ${make} ${model}`;
+  }, [bookingDraft.year, bookingDraft.make, bookingDraft.model]);
+
+  const draftVehicleAlreadySaved = useMemo(() => {
+    if (!draftVehicleSummary) return false;
+    return Boolean(
+      isVehicleAlreadyInGarage(activeGarageVehicles, {
+        vin: bookingDraft.vin,
+        year: bookingDraft.year,
+        make: bookingDraft.make,
+        model: bookingDraft.model,
+        engine: bookingDraft.engine,
+      })
+    );
+  }, [
+    draftVehicleSummary,
+    activeGarageVehicles,
+    bookingDraft.vin,
+    bookingDraft.year,
+    bookingDraft.make,
+    bookingDraft.model,
+    bookingDraft.engine,
+  ]);
+
+  const defaultGarageAddress = useMemo(
+    () => bookingDraft.address.trim() || mergedAppointments[0]?.address || '',
+    [bookingDraft.address, mergedAppointments]
+  );
+
+  // ==================== MY GARAGE HANDLERS ====================
+  const handleSaveGarageVehicle = useCallback(
+    async (
+      input: Omit<GarageVehicle, 'id' | 'createdAt' | 'updatedAt'>,
+      existingId?: string
+    ) => {
+      const clean = sanitizeGarageVehicleInput(input);
+      if (authUser?.uid) {
+        await saveGarageVehicleCloud(authUser.uid, clean, existingId);
+        showToast(
+          existingId
+            ? `Updated ${clean.year} ${clean.make} ${clean.model} in My Garage.`
+            : `Saved ${clean.year} ${clean.make} ${clean.model} to My Garage!`
+        );
+        return;
+      }
+
+      const now = Date.now();
+      setLocalGarageVehicles((prev) => {
+        if (existingId) {
+          return prev.map((v) =>
+            v.id === existingId ? { ...v, ...clean, updatedAt: now } : v
+          );
+        }
+        const created: GarageVehicle = {
+          ...clean,
+          id: `garage-${now}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: now,
+          updatedAt: now,
+        };
+        return [created, ...prev];
+      });
+      showToast(
+        existingId
+          ? `Updated ${clean.year} ${clean.make} ${clean.model} in My Garage.`
+          : `Saved ${clean.year} ${clean.make} ${clean.model} to My Garage!`
+      );
+    },
+    [authUser?.uid, showToast]
+  );
+
+  const handleDeleteGarageVehicle = useCallback(
+    async (vehicleId: string) => {
+      if (authUser?.uid) {
+        await deleteGarageVehicleCloud(authUser.uid, vehicleId);
+      } else {
+        setLocalGarageVehicles((prev) => prev.filter((v) => v.id !== vehicleId));
+      }
+      if (garagePrefillVehicle?.id === vehicleId) {
+        setGaragePrefillVehicle(null);
+      }
+      showToast('Removed vehicle from My Garage.', 'info');
+    },
+    [authUser?.uid, garagePrefillVehicle?.id, showToast]
+  );
+
+  const handleAddDraftVehicleToGarage = useCallback(async () => {
+    const vehiclePayload = buildGarageVehicleFromDraft({
+      draft: bookingDraft,
+      packageType: selectedPackage,
+    });
+    if (!vehiclePayload) {
+      showToast('Enter a valid Year, Make, and Model first to save to My Garage.', 'error');
+      return;
+    }
+    const existing = isVehicleAlreadyInGarage(activeGarageVehicles, vehiclePayload);
+    if (existing) {
+      showToast(
+        `${vehiclePayload.year} ${vehiclePayload.make} ${vehiclePayload.model} is already in My Garage!`,
+        'info'
+      );
+      return;
+    }
+    await handleSaveGarageVehicle(vehiclePayload);
+  }, [bookingDraft, selectedPackage, activeGarageVehicles, handleSaveGarageVehicle, showToast]);
+
+  const handleBookFromGarage = useCallback(
+    (vehicle: GarageVehicle) => {
+      const { draft, packageType } = buildBookingDraftFromGarageVehicle({
+        vehicle,
+        member: activeLoyaltyMember,
+        fallbackContact: {
+          customerName: bookingDraft.customerName || authUser?.displayName || '',
+          phone: bookingDraft.phone,
+          email: bookingDraft.email || authUser?.email || '',
+          address: bookingDraft.address || mergedAppointments[0]?.address || '',
+        },
+      });
+      setSelectedPackage(packageType);
+      setBookingDraft(draft);
+      setGaragePrefillVehicle(vehicle);
+      setShowRewardsTutorial(false);
+      setReturnToBookingAfterAuth(false);
+      setActiveTab('book-now');
+      showToast(
+        `Autofilled ${vehicle.year} ${vehicle.make} ${vehicle.model} — just update your current mileage and submit!`
+      );
+    },
+    [
+      activeLoyaltyMember,
+      authUser?.displayName,
+      authUser?.email,
+      bookingDraft.address,
+      bookingDraft.customerName,
+      bookingDraft.email,
+      bookingDraft.phone,
+      mergedAppointments,
+      showToast,
+    ]
+  );
+
   // ==================== LOYALTY AUTH & REFERRAL HANDLERS ====================
   const handleLoyaltySignUp = useCallback(
     async (params: {
@@ -682,9 +905,28 @@ export default function App() {
       try {
         const { member } = await signUpLoyaltyWithEmailPasswordCloud(params);
         setCloudLoyaltyMember(member);
+        setSignedInViaExistingAccount(false);
+        setAccountSubTab('rewards');
         setShowRewardsTutorial(true);
+
+        let savedVehicleLabel = '';
+        if (bookingDraft.saveVehicleToGarage !== false) {
+          const vehiclePayload = buildGarageVehicleFromDraft({
+            draft: bookingDraft,
+            packageType: selectedPackage,
+          });
+          if (vehiclePayload) {
+            try {
+              await saveGarageVehicleCloud(member.uid, vehiclePayload);
+              savedVehicleLabel = ` & saved your ${vehiclePayload.year} ${vehiclePayload.make} ${vehiclePayload.model} to My Garage`;
+            } catch (garageErr) {
+              console.warn('Non-fatal garage auto-save warning:', garageErr);
+            }
+          }
+        }
+
         showToast(
-          `Welcome to Driveway Rewards, ${member.firstName}! Your referral code is ${member.referralCode}.`
+          `Welcome, ${member.firstName}! Your referral code is ${member.referralCode}${savedVehicleLabel}.`
         );
       } catch (err) {
         const formatted = formatEmailAuthError(err);
@@ -692,7 +934,7 @@ export default function App() {
         throw new Error(formatted.message);
       }
     },
-    [showToast]
+    [bookingDraft, selectedPackage, showToast]
   );
 
   const handleCompleteLoyaltyProfile = useCallback(
@@ -707,22 +949,45 @@ export default function App() {
       }
       const member = await createLoyaltyProfileCloud(authUser.uid, params);
       setCloudLoyaltyMember(member);
+      setSignedInViaExistingAccount(false);
+      setAccountSubTab('rewards');
       setShowRewardsTutorial(true);
+
+      let savedVehicleLabel = '';
+      if (bookingDraft.saveVehicleToGarage !== false) {
+        const vehiclePayload = buildGarageVehicleFromDraft({
+          draft: bookingDraft,
+          packageType: selectedPackage,
+        });
+        if (vehiclePayload) {
+          try {
+            await saveGarageVehicleCloud(member.uid, vehiclePayload);
+            savedVehicleLabel = ` & saved your ${vehiclePayload.year} ${vehiclePayload.make} ${vehiclePayload.model} to My Garage`;
+          } catch (garageErr) {
+            console.warn('Non-fatal garage auto-save warning:', garageErr);
+          }
+        }
+      }
+
       showToast(
-        `Driveway Rewards activated! Your referral code is ${member.referralCode}.`
+        `Account activated! Your referral code is ${member.referralCode}${savedVehicleLabel}.`
       );
     },
-    [authUser, showToast]
+    [authUser, bookingDraft, selectedPackage, showToast]
   );
 
   const handleLoyaltySignIn = useCallback(
     async (email: string, password: string) => {
       try {
         await signInWithEmailPasswordCloud(email, password);
+        setSignedInViaExistingAccount(true);
         if (returnToBookingAfterAuth || savedBookingDraftExists) {
+          setAccountSubTab('rewards');
           setShowRewardsTutorial(true);
+        } else {
+          setAccountSubTab('appointments');
         }
-        showToast('Signed in to Driveway Rewards!');
+        showToast('Signed in to My Account!');
       } catch (err) {
         const formatted = formatEmailAuthError(err);
         showToast(formatted.message, formatted.tone, formatted.durationMs);
@@ -757,7 +1022,8 @@ export default function App() {
     (mode: 'signin' | 'signup') => {
       setReturnToBookingAfterAuth(true);
       setLoyaltyAuthModeIntent(mode);
-      handleSwitchTab('loyalty');
+      setAccountSubTab('rewards');
+      handleSwitchTab('account');
     },
     [handleSwitchTab]
   );
@@ -831,9 +1097,60 @@ export default function App() {
 
   // ==================== CUSTOMER ACTIONS ====================
   const handleCreateAppointment = useCallback(
-    async (draft: Omit<Appointment, 'id'>): Promise<Appointment> => {
+    async (
+      draft: Omit<Appointment, 'id'>,
+      options?: { saveVehicleToGarage?: boolean }
+    ): Promise<Appointment> => {
       if (authUser?.uid) {
         const created = await createCloudAppointment(authUser.uid, draft);
+
+        // Save new vehicle to My Garage if requested, or refresh mileage on an existing garage vehicle
+        try {
+          const existingMatch = isVehicleAlreadyInGarage(activeGarageVehicles, {
+            vin: draft.vin,
+            year: draft.year,
+            make: draft.make,
+            model: draft.model,
+            engine: draft.engine,
+          });
+
+          if (!existingMatch && options?.saveVehicleToGarage) {
+            const vehiclePayload = sanitizeGarageVehicleInput({
+              nickname: '',
+              vin: draft.vin,
+              year: draft.year,
+              make: draft.make,
+              model: draft.model,
+              engine: draft.engine,
+              driveType: draft.driveType || '',
+              fuelType: draft.fuelType || '',
+              lastMileage: draft.mileage,
+              preferredOilType: draft.oilType,
+              preferredPartsOption: draft.partsOption,
+              preferredPackage: draft.packageType,
+              airFilterSupply: draft.airFilterSupply,
+              wiperSupply: draft.wiperSupply,
+              preferOemParts: bookingDraft.preferOemParts,
+              oilBrandPref: bookingDraft.oilBrandPref,
+              oilFilterBrandPref: bookingDraft.oilFilterBrandPref,
+              airFilterBrandPref: bookingDraft.airFilterBrandPref,
+              wiperBrandPref: bookingDraft.wiperBrandPref,
+              savedAddress: draft.address,
+            });
+            await saveGarageVehicleCloud(authUser.uid, vehiclePayload);
+          } else if (existingMatch && draft.mileage > 0) {
+            const refreshedPayload = sanitizeGarageVehicleInput({
+              ...existingMatch,
+              lastMileage: draft.mileage,
+              savedAddress: existingMatch.savedAddress || draft.address,
+            });
+            await saveGarageVehicleCloud(authUser.uid, refreshedPayload, existingMatch.id);
+          }
+        } catch (garageErr) {
+          console.warn('Non-fatal garage sync after booking:', garageErr);
+        }
+
+        setGaragePrefillVehicle(null);
         return created;
       }
 
@@ -851,7 +1168,7 @@ export default function App() {
       setLocalAppointments((prev) => [localAppt, ...prev]);
       return localAppt;
     },
-    [authUser]
+    [authUser, activeGarageVehicles, bookingDraft]
   );
 
   const handleConfirmQuote = useCallback(
@@ -978,15 +1295,19 @@ export default function App() {
       laborPrice: number;
       partsQuote: number;
       totalQuote: number;
+      quoteLineItems: QuoteLineItems | null;
       mechanicNote: string;
     }) => {
-      const { appointment, laborPrice, partsQuote, totalQuote, mechanicNote } = params;
+      const { appointment, laborPrice, partsQuote, totalQuote, quoteLineItems, mechanicNote } =
+        params;
+      const sanitizedItems = sanitizeQuoteLineItems(quoteLineItems);
       if (isVerifiedOwner && appointment.source === 'cloud') {
         await ownerSendQuoteCloud({
           appointmentId: appointment.id,
           laborPrice,
           partsQuote,
           totalQuote,
+          quoteLineItems: sanitizedItems,
           mechanicNote,
         });
         showToast(`Quote ($${formatCurrency(totalQuote)}) sent live to ${appointment.customerName}!`);
@@ -1002,6 +1323,7 @@ export default function App() {
                 laborPrice,
                 partsQuote,
                 totalQuote,
+                quoteLineItems: sanitizedItems,
                 mechanicNote: mechanicNote.trim(),
                 status: 'Quoted',
                 quoteUpdatedAt: now,
@@ -1412,7 +1734,8 @@ export default function App() {
   const jumpToAppointment = useCallback((appointmentId: string) => {
     setHighlightAppointmentId(appointmentId);
     setLiveBanner(null);
-    setActiveTab('appointments');
+    setAccountSubTab('appointments');
+    setActiveTab('account');
     setTimeout(() => {
       const el = document.getElementById(`appt-card-${appointmentId}`);
       if (el) {
@@ -1485,6 +1808,52 @@ export default function App() {
       />
 
       <main className="flex-1">
+        {activeTab === 'account' && (
+          <MyAccountTab
+            activeSubTab={accountSubTab}
+            onSelectSubTab={setAccountSubTab}
+            isSignedIn={Boolean(authUser?.uid)}
+            authEmail={authUser?.email ?? null}
+            authDisplayName={authUser?.displayName ?? null}
+            member={activeLoyaltyMember}
+            appointments={mergedAppointments}
+            garageVehicles={activeGarageVehicles}
+            defaultAddress={defaultGarageAddress}
+            initialAuthMode={loyaltyAuthModeIntent}
+            bookingDraftPrefill={loyaltyDraftPrefill}
+            draftVehicleSummary={draftVehicleSummary}
+            draftVehicleAlreadySaved={draftVehicleAlreadySaved}
+            saveVehicleOnSignup={bookingDraft.saveVehicleToGarage !== false}
+            onToggleSaveVehicleOnSignup={(checked) =>
+              handleUpdateBookingDraft({ saveVehicleToGarage: checked })
+            }
+            onAddDraftVehicleToGarage={handleAddDraftVehicleToGarage}
+            hasSavedBookingDraft={savedBookingDraftExists}
+            showTutorial={showRewardsTutorial}
+            onDismissTutorial={() => setShowRewardsTutorial(false)}
+            onReturnToBooking={handleReturnToBookingFromRewards}
+            onSignUp={handleLoyaltySignUp}
+            onCompleteProfile={handleCompleteLoyaltyProfile}
+            onSignIn={handleLoyaltySignIn}
+            onSignInWithGoogle={() => void handleSignInWithGoogle()}
+            onForgotPassword={handleLoyaltyForgotPassword}
+            onSignOut={handleSignOut}
+            onBookWithReward={handleBookWithLoyaltyReward}
+            onSaveGarageVehicle={handleSaveGarageVehicle}
+            onDeleteGarageVehicle={handleDeleteGarageVehicle}
+            onBookFromGarage={handleBookFromGarage}
+            browserNotifPermission={browserNotifPermission}
+            onRequestBrowserAlerts={() => void handleRequestBrowserAlerts()}
+            onConfirmQuote={handleConfirmQuote}
+            onOpenDecline={(appt) => setDeclineModalAppt(appt)}
+            onOpenReschedule={(appt) => setRescheduleModalAppt(appt)}
+            onOpenCancel={(appt) => setCancelModalAppt(appt)}
+            highlightAppointmentId={highlightAppointmentId}
+            onSwitchTab={handleSwitchTab}
+            onShowToast={showToast}
+          />
+        )}
+
         {activeTab === 'how-it-works' && (
           <HowItWorksTab
             siteBranding={effectiveSiteBranding}
@@ -1504,7 +1873,12 @@ export default function App() {
             appointments={mergedAppointments}
             publicBookedSlots={combinedBookedSlots}
             isSignedIn={Boolean(authUser?.uid)}
+            isReturning={returningCustomer}
             loyaltyMember={activeLoyaltyMember}
+            garageVehicles={activeGarageVehicles}
+            garagePrefillVehicle={garagePrefillVehicle}
+            onClearGaragePrefill={() => setGaragePrefillVehicle(null)}
+            onSelectGarageVehicle={handleBookFromGarage}
             pendingApplyReward={pendingApplyReward}
             onClearPendingReward={() => setPendingApplyReward(false)}
             onLookupReferralCode={handleLookupReferralCode}
@@ -1539,47 +1913,6 @@ export default function App() {
           <MeetMechanicTab
             siteBranding={effectiveSiteBranding}
             onSwitchTab={handleSwitchTab}
-          />
-        )}
-
-        {activeTab === 'appointments' && (
-          <AppointmentsTab
-            appointments={mergedAppointments}
-            userEmail={authUser?.email ?? null}
-            isSignedIn={Boolean(authUser?.uid)}
-            onSignInWithGoogle={() => void handleSignInWithGoogle()}
-            onSignOut={() => void handleSignOut()}
-            browserNotifPermission={browserNotifPermission}
-            onRequestBrowserAlerts={() => void handleRequestBrowserAlerts()}
-            onConfirmQuote={handleConfirmQuote}
-            onOpenDecline={(appt) => setDeclineModalAppt(appt)}
-            onOpenReschedule={(appt) => setRescheduleModalAppt(appt)}
-            onOpenCancel={(appt) => setCancelModalAppt(appt)}
-            onSwitchTab={handleSwitchTab}
-            highlightAppointmentId={highlightAppointmentId}
-          />
-        )}
-
-        {activeTab === 'loyalty' && (
-          <LoyaltyTab
-            member={activeLoyaltyMember}
-            authEmail={authUser?.email ?? null}
-            authDisplayName={authUser?.displayName ?? null}
-            isSignedInWithoutProfile={Boolean(authUser?.uid && !activeLoyaltyMember)}
-            initialAuthMode={loyaltyAuthModeIntent}
-            bookingDraftPrefill={loyaltyDraftPrefill}
-            hasSavedBookingDraft={savedBookingDraftExists}
-            showTutorial={showRewardsTutorial}
-            onDismissTutorial={() => setShowRewardsTutorial(false)}
-            onReturnToBooking={handleReturnToBookingFromRewards}
-            onSignUp={handleLoyaltySignUp}
-            onCompleteProfile={handleCompleteLoyaltyProfile}
-            onSignIn={handleLoyaltySignIn}
-            onForgotPassword={handleLoyaltyForgotPassword}
-            onSignOut={handleSignOut}
-            onBookWithReward={handleBookWithLoyaltyReward}
-            onSwitchTab={handleSwitchTab}
-            onShowToast={showToast}
           />
         )}
 

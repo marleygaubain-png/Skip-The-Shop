@@ -4,8 +4,10 @@ import {
   ArrowRight,
   Award,
   Bell,
+  Car,
   Check,
   CheckCircle2,
+  Gauge,
   Gift,
   Lock,
   ScanLine,
@@ -20,8 +22,10 @@ import type {
   BookedSlot,
   BookingFormDraft,
   DecodedVinSpecs,
+  GarageVehicle,
   LoyaltyMember,
   PackageName,
+  PartSupplySource,
   ReferralCodeLookupResult,
   ServiceRadiusResult,
   SmartSuggestion,
@@ -57,6 +61,10 @@ import {
   toTitleCase,
 } from '../utils/bookingLogic';
 import { computeLoyaltyDiscounts } from '../utils/loyaltyLogic';
+import {
+  isVehicleAlreadyInGarage,
+  PRIVACY_ACCOUNT_NOTICE,
+} from '../utils/garageLogic';
 import { verifyServiceRadius } from '../utils/serviceRadius';
 import { BrandLogo } from './BrandLogo';
 
@@ -77,7 +85,12 @@ interface BookNowTabProps {
   appointments: Appointment[];
   publicBookedSlots: BookedSlot[];
   isSignedIn: boolean;
+  isReturning: boolean;
   loyaltyMember: LoyaltyMember | null;
+  garageVehicles: GarageVehicle[];
+  garagePrefillVehicle: GarageVehicle | null;
+  onClearGaragePrefill: () => void;
+  onSelectGarageVehicle: (vehicle: GarageVehicle) => void;
   pendingApplyReward: boolean;
   onClearPendingReward: () => void;
   onLookupReferralCode: (rawCode: string) => Promise<ReferralCodeLookupResult>;
@@ -85,7 +98,10 @@ interface BookNowTabProps {
   onSignInWithGoogle: () => void;
   browserNotifPermission: NotificationPermission | 'unsupported';
   onRequestBrowserAlerts: () => void;
-  onCreateAppointment: (draft: Omit<Appointment, 'id'>) => Promise<Appointment>;
+  onCreateAppointment: (
+    draft: Omit<Appointment, 'id'>,
+    options?: { saveVehicleToGarage?: boolean }
+  ) => Promise<Appointment>;
   onOutsideRadiusBlocked: (result: ServiceRadiusResult) => void;
   onSwitchTab: (tab: TabKey) => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -102,12 +118,16 @@ export function BookNowTab({
   appointments,
   publicBookedSlots,
   isSignedIn,
+  isReturning,
   loyaltyMember,
+  garageVehicles,
+  garagePrefillVehicle,
+  onClearGaragePrefill,
+  onSelectGarageVehicle,
   pendingApplyReward,
   onClearPendingReward,
   onLookupReferralCode,
   onOpenLoyaltyAuth,
-  onSignInWithGoogle,
   browserNotifPermission,
   onRequestBrowserAlerts,
   onCreateAppointment,
@@ -127,6 +147,8 @@ export function BookNowTab({
     oilType,
     partsOption,
     selectedAddons,
+    airFilterSupply,
+    wiperSupply,
     preferOemParts,
     oilBrandPref,
     oilFilterBrandPref,
@@ -153,6 +175,8 @@ export function BookNowTab({
   const setMileageDisplay = (v: string) => onUpdateBookingDraft({ mileageDisplay: v });
   const setOilType = (v: string) => onUpdateBookingDraft({ oilType: v });
   const setPartsOption = (v: string) => onUpdateBookingDraft({ partsOption: v });
+  const setAirFilterSupply = (v: PartSupplySource) => onUpdateBookingDraft({ airFilterSupply: v });
+  const setWiperSupply = (v: PartSupplySource) => onUpdateBookingDraft({ wiperSupply: v });
   const setOilBrandPref = (v: string) => onUpdateBookingDraft({ oilBrandPref: v });
   const setOilFilterBrandPref = (v: string) => onUpdateBookingDraft({ oilFilterBrandPref: v });
   const setAirFilterBrandPref = (v: string) => onUpdateBookingDraft({ airFilterBrandPref: v });
@@ -218,7 +242,7 @@ export function BookNowTab({
     });
   }, [loyaltyMember, onUpdateBookingDraft]);
 
-  // Smoothly scroll directly to Section 5 (Referral Code & Submit) when returning from Rewards
+  // Smoothly scroll directly to Section 5 / Submit when returning from Account auth
   useEffect(() => {
     if (!scrollToReferralSection) return;
     setReturnedFromRewardsBanner(true);
@@ -229,7 +253,20 @@ export function BookNowTab({
     return () => window.clearTimeout(timer);
   }, [scrollToReferralSection, onClearScrollToReferral]);
 
-  // Honor 1-click "Book Now & Apply $35 Reward" from My Rewards dashboard
+  const mileageInputRef = useRef<HTMLInputElement | null>(null);
+
+  // When launching from My Garage -> scroll to Mileage and focus it so user updates odometer
+  useEffect(() => {
+    if (!garagePrefillVehicle) return;
+    const timer = window.setTimeout(() => {
+      mileageInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mileageInputRef.current?.focus();
+      mileageInputRef.current?.select();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [garagePrefillVehicle]);
+
+  // Honor 1-click "Book Now & Apply $35 Reward" from My Account -> Driveway Rewards
   useEffect(() => {
     if (pendingApplyReward && loyaltyMember && loyaltyMember.availableRewards > 0) {
       setApplyLoyaltyReward(true);
@@ -244,13 +281,64 @@ export function BookNowTab({
     }
   }, [loyaltyMember]);
 
-  // Clear applied referral code if the user signs out (account required to prevent self-referrals)
+  // Clear applied referral code if user signs out OR is a returning customer
   useEffect(() => {
-    if (!isSignedIn) {
+    if (!isSignedIn || isReturning) {
       setAppliedReferral(null);
       setReferralError('');
+      if (isReturning) {
+        setReferralCodeInput('');
+      }
     }
-  }, [isSignedIn]);
+  }, [isSignedIn, isReturning]);
+
+  // Keep referral input synced with draft.pendingReferralCode for guests transitioning through signup
+  useEffect(() => {
+    if (!isReturning && bookingDraft.pendingReferralCode && !referralCodeInput) {
+      setReferralCodeInput(bookingDraft.pendingReferralCode);
+    }
+  }, [bookingDraft.pendingReferralCode, isReturning, referralCodeInput]);
+
+  // Auto-validate any pending referral code right after a brand-new customer creates their account
+  useEffect(() => {
+    if (
+      !isSignedIn ||
+      isReturning ||
+      !bookingDraft.pendingReferralCode ||
+      appliedReferral ||
+      checkingReferral
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const verifyPending = async () => {
+      setCheckingReferral(true);
+      try {
+        const result = await onLookupReferralCode(bookingDraft.pendingReferralCode || '');
+        if (cancelled) return;
+        if (result.valid && result.code) {
+          setAppliedReferral({ code: result.code, ownerUid: result.ownerUid || '' });
+          setReferralCodeInput(result.code);
+          setReferralError('');
+        } else if (result.error) {
+          setReferralError(result.error);
+        }
+      } finally {
+        if (!cancelled) setCheckingReferral(false);
+      }
+    };
+    void verifyPending();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isSignedIn,
+    isReturning,
+    bookingDraft.pendingReferralCode,
+    appliedReferral,
+    checkingReferral,
+    onLookupReferralCode,
+  ]);
 
   const availableSlots = useMemo(
     () => getAvailableSlotsForDate(preferredDate, appointments, publicBookedSlots),
@@ -273,8 +361,10 @@ export function BookNowTab({
         packageType: selectedPackage,
         partsOption,
         selectedAddons,
+        airFilterSupply,
+        wiperSupply,
       }),
-    [selectedPackage, partsOption, selectedAddons]
+    [selectedPackage, partsOption, selectedAddons, airFilterSupply, wiperSupply]
   );
 
   const loyaltyDiscounts = useMemo(
@@ -283,10 +373,40 @@ export function BookNowTab({
         laborPrice: estimateSummary.laborPrice,
         applyLoyaltyReward:
           applyLoyaltyReward && Boolean(loyaltyMember && loyaltyMember.availableRewards > 0),
-        hasValidReferralCode: isSignedIn && Boolean(appliedReferral),
+        hasValidReferralCode: isSignedIn && !isReturning && Boolean(appliedReferral),
       }),
-    [estimateSummary.laborPrice, applyLoyaltyReward, loyaltyMember, isSignedIn, appliedReferral]
+    [
+      estimateSummary.laborPrice,
+      applyLoyaltyReward,
+      loyaltyMember,
+      isSignedIn,
+      isReturning,
+      appliedReferral,
+    ]
   );
+
+  const vehicleAlreadyInGarage = useMemo(
+    () =>
+      Boolean(
+        isVehicleAlreadyInGarage(garageVehicles, {
+          vin,
+          year,
+          make,
+          model,
+          engine,
+        })
+      ),
+    [garageVehicles, vin, year, make, model, engine]
+  );
+
+  const saveVehicleToGarage = bookingDraft.saveVehicleToGarage ?? true;
+  const setSaveVehicleToGarage = (checked: boolean) =>
+    onUpdateBookingDraft({ saveVehicleToGarage: checked });
+
+  const enteredVehicleSummary = useMemo(() => {
+    const bits = [year.trim(), make.trim(), model.trim()].filter(Boolean);
+    return bits.length >= 2 ? bits.join(' ') : '';
+  }, [year, make, model]);
 
   const handleApplyReferralCode = async () => {
     setReferralError('');
@@ -328,7 +448,11 @@ export function BookNowTab({
   const wiperValue = ZERO_LABOR_ADDONS[1].value;
   const airFilterSelected = selectedAddons.includes(airFilterValue);
   const wipersSelected = selectedAddons.includes(wiperValue);
-  const mechanicProvidesParts = isMechanicProvidingParts(partsOption);
+  const mechanicProvidesOilAndFilter = isMechanicProvidingParts(partsOption);
+  const mechanicProvidesAirFilter = airFilterSelected && airFilterSupply === 'mechanic';
+  const mechanicProvidesWipers = wipersSelected && wiperSupply === 'mechanic';
+  const anyMechanicProvidedParts =
+    mechanicProvidesOilAndFilter || mechanicProvidesAirFilter || mechanicProvidesWipers;
 
   const handleTogglePreferOem = (checked: boolean) => {
     onUpdateBookingDraft((prev) => {
@@ -339,12 +463,14 @@ export function BookNowTab({
           oilBrandPref:
             prev.oilBrandPref === DEFAULT_BRAND_PREFERENCE ? OEM_OIL_OPTION : prev.oilBrandPref,
           oilFilterBrandPref: OEM_PART_OPTION,
-          airFilterBrandPref: prev.selectedAddons.includes(airFilterValue)
-            ? OEM_PART_OPTION
-            : prev.airFilterBrandPref,
-          wiperBrandPref: prev.selectedAddons.includes(wiperValue)
-            ? OEM_PART_OPTION
-            : prev.wiperBrandPref,
+          airFilterBrandPref:
+            prev.selectedAddons.includes(airFilterValue) && prev.airFilterSupply === 'mechanic'
+              ? OEM_PART_OPTION
+              : prev.airFilterBrandPref,
+          wiperBrandPref:
+            prev.selectedAddons.includes(wiperValue) && prev.wiperSupply === 'mechanic'
+              ? OEM_PART_OPTION
+              : prev.wiperBrandPref,
         };
       }
       return {
@@ -567,6 +693,15 @@ export function BookNowTab({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
+    if (!isSignedIn) {
+      onShowToast(
+        'Please create a free account or sign in below to submit your appointment request.',
+        'info'
+      );
+      section5Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
     if (!engine.trim()) {
       onShowToast('Please enter your vehicle engine size/type (e.g. 2.7L V6 or 1.5L I4).', 'error');
       return;
@@ -628,10 +763,14 @@ export function BookNowTab({
       laborPrice: estimateSummary.laborPrice,
       oilType,
       partsOption,
+      airFilterSupply: airFilterSelected ? airFilterSupply : undefined,
+      wiperSupply: wipersSelected ? wiperSupply : undefined,
       partBrandPreferences: formatPartBrandPreferences({
         partsOption,
         airFilterSelected,
         wipersSelected,
+        airFilterSupply,
+        wiperSupply,
         selections: {
           preferOem: preferOemParts,
           oilBrand: oilBrandPref,
@@ -652,8 +791,8 @@ export function BookNowTab({
       quoteUpdatedAt: null,
       applyLoyaltyReward:
         applyLoyaltyReward && Boolean(loyaltyMember && loyaltyMember.availableRewards > 0),
-      referralCodeUsed: isSignedIn ? appliedReferral?.code || '' : '',
-      referrerUid: isSignedIn ? appliedReferral?.ownerUid || '' : '',
+      referralCodeUsed: isSignedIn && !isReturning ? appliedReferral?.code || '' : '',
+      referrerUid: isSignedIn && !isReturning ? appliedReferral?.ownerUid || '' : '',
       loyaltyStampAwarded: false,
       referrerStampAwarded: false,
       loyaltyRewardRedeemed: false,
@@ -662,8 +801,11 @@ export function BookNowTab({
     };
 
     try {
-      const saved = await onCreateAppointment(draft);
+      const saved = await onCreateAppointment(draft, {
+        saveVehicleToGarage: Boolean(saveVehicleToGarage && !vehicleAlreadyInGarage),
+      });
       setConfirmedAppt(saved);
+      onClearGaragePrefill();
       onShowToast(`Request submitted! Confirmation code: ${saved.code}`);
 
       // Reset form cleanly (preserve loyalty member contact details for convenience)
@@ -804,8 +946,29 @@ export function BookNowTab({
               </div>
             )}
             {confirmedAppt.addons.length > 0 && (
-              <div className="sm:col-span-2 text-emerald-700 font-medium">
-                <strong>$0.00 FREE Labor Add-Ons:</strong> {confirmedAppt.addons.join(', ')}
+              <div className="sm:col-span-2 text-emerald-700 font-medium space-y-1">
+                <div>
+                  <strong>$0.00 FREE Labor Add-Ons:</strong>{' '}
+                  {confirmedAppt.addons
+                    .map((addon) => {
+                      if (addon === ZERO_LABOR_ADDONS[0].value) {
+                        return `Engine Air Filter (${
+                          confirmedAppt.airFilterSupply === 'customer'
+                            ? 'Customer Providing Part'
+                            : 'Mechanic Quoting Part'
+                        })`;
+                      }
+                      if (addon === ZERO_LABOR_ADDONS[1].value) {
+                        return `Wiper Blades (${
+                          confirmedAppt.wiperSupply === 'customer'
+                            ? 'Customer Providing Blades'
+                            : 'Mechanic Quoting Blades'
+                        })`;
+                      }
+                      return addon;
+                    })
+                    .join(' · ')}
+                </div>
               </div>
             )}
             {confirmedAppt.applyLoyaltyReward && (
@@ -822,29 +985,13 @@ export function BookNowTab({
             )}
           </div>
 
-          {!isSignedIn && (
-            <div className="mb-4 rounded-xl bg-blue-50 border border-blue-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
-              <p className="text-navy">
-                <strong>Sync Live Updates:</strong> Sign in with Google to push this request
-                straight to our live mechanic queue and receive quote updates across any device.
-              </p>
-              <button
-                type="button"
-                onClick={onSignInWithGoogle}
-                className="bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-lg whitespace-nowrap transition-colors shrink-0"
-              >
-                Sign In with Google
-              </button>
-            </div>
-          )}
-
           <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-slate-200">
             <button
               type="button"
-              onClick={() => onSwitchTab('appointments')}
+              onClick={() => onSwitchTab('account')}
               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-bold text-sm px-6 py-3 rounded-xl shadow transition-colors"
             >
-              <span>View in My Appointments</span>
+              <span>View in My Account</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
@@ -925,6 +1072,72 @@ export function BookNowTab({
           <h3 className="font-slab text-lg font-bold text-navy mb-4 pb-2 border-b border-slate-200">
             1. Vehicle Details, Optional VIN Decoder &amp; Mileage
           </h3>
+
+          {/* Quick Autofill from My Garage (Signed-in customers with saved vehicles) */}
+          {isSignedIn && garageVehicles.length > 0 && (
+            <div
+              data-testid="booking-garage-picker"
+              className="mb-5 rounded-xl bg-navy/5 border border-navy/15 p-4 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                  <Car className="w-4 h-4 text-crimson" aria-hidden="true" />
+                  <span>Quick Fill from My Garage</span>
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Tap a saved vehicle to autofill everything, then update mileage
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {garageVehicles.map((v) => {
+                  const isActivePrefill = garagePrefillVehicle?.id === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => onSelectGarageVehicle(v)}
+                      className={`px-3 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                        isActivePrefill
+                          ? 'bg-navy text-white border-navy shadow-sm'
+                          : 'bg-white hover:bg-offwhite text-navy border-slate-300'
+                      }`}
+                    >
+                      {v.nickname ? `${v.nickname} · ` : ''}
+                      {v.year} {v.make} {v.model}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Mileage Update Prompt when launched from My Garage */}
+          {garagePrefillVehicle && (
+            <div
+              role="status"
+              data-testid="garage-mileage-prompt"
+              className="mb-5 rounded-xl bg-amber-50 border-2 border-amber-400 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-amber-950"
+            >
+              <div className="flex items-start sm:items-center gap-2.5">
+                <Gauge className="w-5 h-5 text-crimson shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                <p className="font-semibold">
+                  <strong>
+                    Autofilled from My Garage ({garagePrefillVehicle.year}{' '}
+                    {garagePrefillVehicle.make} {garagePrefillVehicle.model})!
+                  </strong>{' '}
+                  Please update your <strong>Current Mileage</strong> below, confirm your date &amp;
+                  time, and hit Submit.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClearGaragePrefill}
+                className="text-xs font-bold text-amber-900 hover:text-crimson shrink-0 self-end sm:self-center"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {/* VIN Decoder Box */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 mb-5">
@@ -1105,21 +1318,33 @@ export function BookNowTab({
                 htmlFor="vehicleMileage"
                 className="block text-sm font-semibold text-slate-700 mb-1"
               >
-                Mileage <span className="text-slate-400 font-normal">(Opt.)</span>
+                {garagePrefillVehicle ? (
+                  <span className="text-crimson font-extrabold">Update Mileage *</span>
+                ) : (
+                  <>
+                    Mileage <span className="text-slate-400 font-normal">(Opt.)</span>
+                  </>
+                )}
               </label>
               <div className="relative">
                 <input
+                  ref={mileageInputRef}
                   id="vehicleMileage"
                   name="vehicleMileage"
                   type="text"
                   inputMode="numeric"
+                  required={Boolean(garagePrefillVehicle)}
                   value={mileageDisplay}
                   onChange={(e) => {
                     const num = parseMileageValue(e.target.value);
                     setMileageDisplay(num > 0 ? formatNumberWithCommas(num) : '');
                   }}
                   placeholder="e.g. 78,500"
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-9 py-2.5 text-sm font-semibold text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
+                  className={`w-full rounded-xl border bg-white pl-3.5 pr-9 py-2.5 text-sm font-semibold text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums ${
+                    garagePrefillVehicle
+                      ? 'border-amber-500 ring-2 ring-amber-300/70'
+                      : 'border-slate-300'
+                  }`}
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
                   mi
@@ -1315,7 +1540,7 @@ export function BookNowTab({
             </div>
           </div>
 
-          {/* Zero-Labor Add-Ons */}
+          {/* Zero-Labor Add-Ons with Per-Add-On Part Supply Selection */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
               <span className="text-sm font-semibold text-slate-700">
@@ -1323,42 +1548,96 @@ export function BookNowTab({
                 <span className="text-emerald-700 font-bold">($0.00 FREE Install Labor)</span>
               </span>
               <span className="text-xs text-slate-500">
-                Parts not included — provide your own or we&apos;ll quote parts
+                Parts not included — choose per add-on if you&apos;re supplying your own or want a quote
               </span>
             </div>
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid sm:grid-cols-2 gap-3 items-start">
               {ZERO_LABOR_ADDONS.map((addon) => {
                 const checked = selectedAddons.includes(addon.value);
+                const isAir = addon.id === 'addonAirFilter';
+                const supplyValue = isAir ? airFilterSupply : wiperSupply;
+                const setSupply = isAir ? setAirFilterSupply : setWiperSupply;
+                const partNoun = isAir ? 'Engine Air Filter' : 'Wiper Blades';
+                const shortNoun = isAir ? 'air filter' : 'wiper blades';
+                const radioName = isAir ? 'airFilterSupplyOption' : 'wiperSupplyOption';
+
                 return (
-                  <label
+                  <div
                     key={addon.id}
-                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                    className={`rounded-xl border transition-colors ${
                       checked
-                        ? 'border-emerald-600 bg-emerald-50'
-                        : 'border-emerald-200 hover:border-emerald-500 bg-emerald-50/40'
+                        ? 'border-emerald-600 bg-emerald-50/80'
+                        : 'border-emerald-200 hover:border-emerald-500 bg-emerald-50/35'
                     }`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleAddon(addon.value)}
-                      className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
-                    />
-                    <div className="text-sm">
-                      <span className="font-bold text-navy block">{addon.title}</span>
-                      <span className="text-xs font-bold text-emerald-700 block">
-                        {addon.subtitle}
-                      </span>
-                      <span className="text-[11px] text-slate-500">{addon.helper}</span>
-                    </div>
-                  </label>
+                    <label className="flex items-start gap-3 p-3.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleAddon(addon.value)}
+                        className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
+                      />
+                      <div className="text-sm">
+                        <span className="font-bold text-navy block">{addon.title}</span>
+                        <span className="text-xs font-bold text-emerald-700 block">
+                          {addon.subtitle}
+                        </span>
+                        <span className="text-[11px] text-slate-500">{addon.helper}</span>
+                      </div>
+                    </label>
+
+                    {checked && (
+                      <fieldset
+                        data-testid={isAir ? 'air-filter-supply-prompt' : 'wiper-supply-prompt'}
+                        className="mx-3.5 mb-3.5 pt-3 border-t border-emerald-200 space-y-2"
+                      >
+                        <legend className="text-xs font-extrabold text-navy mb-1.5">
+                          Are you providing your own {partNoun}? *
+                        </legend>
+                        <label
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                            supplyValue === 'mechanic'
+                              ? 'bg-white border-navy text-navy font-bold shadow-xs'
+                              : 'bg-white/70 border-slate-200 text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={radioName}
+                            value="mechanic"
+                            checked={supplyValue === 'mechanic'}
+                            onChange={() => setSupply('mechanic')}
+                            className="w-3.5 h-3.5 accent-navy"
+                          />
+                          <span>Mechanic provides &amp; quotes {shortNoun}</span>
+                        </label>
+                        <label
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                            supplyValue === 'customer'
+                              ? 'bg-white border-emerald-600 text-emerald-900 font-bold shadow-xs'
+                              : 'bg-white/70 border-slate-200 text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={radioName}
+                            value="customer"
+                            checked={supplyValue === 'customer'}
+                            onChange={() => setSupply('customer')}
+                            className="w-3.5 h-3.5 accent-emerald-600"
+                          />
+                          <span>I&apos;m providing my own {shortNoun} ($0.00 parts)</span>
+                        </label>
+                      </fieldset>
+                    )}
+                  </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Conditional Part Brand & OEM Preferences (Only when Mechanic Provides Parts) */}
-          {mechanicProvidesParts && (
+          {/* Conditional Part Brand & OEM Preferences (Shown whenever Mechanic Provides Oil/Filter OR Any Add-On Part) */}
+          {anyMechanicProvidedParts && (
             <div
               data-testid="brand-preferences-section"
               className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 sm:p-5 space-y-4"
@@ -1391,58 +1670,69 @@ export function BookNowTab({
                     Prefer OEM / Factory Genuine Parts (where available)
                   </span>
                   <span className="text-xs text-slate-500">
-                    Requests factory OEM oil filter{airFilterSelected ? ', air filter' : ''}
-                    {wipersSelected ? ', and wiper blades' : ''} when available locally — OEM parts
-                    may carry higher parts pricing and are quoted before you confirm.
+                    Requests factory OEM{' '}
+                    {[
+                      mechanicProvidesOilAndFilter ? 'oil filter' : '',
+                      mechanicProvidesAirFilter ? 'air filter' : '',
+                      mechanicProvidesWipers ? 'wiper blades' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}{' '}
+                    when available locally — OEM parts may carry higher parts pricing and are quoted
+                    before you confirm.
                   </span>
                 </div>
               </label>
 
-              {/* Top Brand Dropdowns */}
+              {/* Top Brand Dropdowns (Only for parts mechanic is providing) */}
               <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="oilBrandPref"
-                    className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
-                  >
-                    Preferred Motor Oil Brand
-                  </label>
-                  <select
-                    id="oilBrandPref"
-                    value={oilBrandPref}
-                    onChange={(e) => setOilBrandPref(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                  >
-                    {OIL_BRAND_OPTIONS.map((brand) => (
-                      <option key={brand} value={brand}>
-                        {brand}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {mechanicProvidesOilAndFilter && (
+                  <div>
+                    <label
+                      htmlFor="oilBrandPref"
+                      className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
+                    >
+                      Preferred Motor Oil Brand
+                    </label>
+                    <select
+                      id="oilBrandPref"
+                      value={oilBrandPref}
+                      onChange={(e) => setOilBrandPref(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                    >
+                      {OIL_BRAND_OPTIONS.map((brand) => (
+                        <option key={brand} value={brand}>
+                          {brand}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-                <div>
-                  <label
-                    htmlFor="oilFilterBrandPref"
-                    className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
-                  >
-                    Preferred Oil Filter Brand
-                  </label>
-                  <select
-                    id="oilFilterBrandPref"
-                    value={oilFilterBrandPref}
-                    onChange={(e) => setOilFilterBrandPref(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                  >
-                    {OIL_FILTER_BRAND_OPTIONS.map((brand) => (
-                      <option key={brand} value={brand}>
-                        {brand}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {mechanicProvidesOilAndFilter && (
+                  <div>
+                    <label
+                      htmlFor="oilFilterBrandPref"
+                      className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
+                    >
+                      Preferred Oil Filter Brand
+                    </label>
+                    <select
+                      id="oilFilterBrandPref"
+                      value={oilFilterBrandPref}
+                      onChange={(e) => setOilFilterBrandPref(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                    >
+                      {OIL_FILTER_BRAND_OPTIONS.map((brand) => (
+                        <option key={brand} value={brand}>
+                          {brand}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-                {airFilterSelected && (
+                {mechanicProvidesAirFilter && (
                   <div>
                     <label
                       htmlFor="airFilterBrandPref"
@@ -1465,7 +1755,7 @@ export function BookNowTab({
                   </div>
                 )}
 
-                {wipersSelected && (
+                {mechanicProvidesWipers && (
                   <div>
                     <label
                       htmlFor="wiperBrandPref"
@@ -1763,7 +2053,7 @@ export function BookNowTab({
           </div>
         </div>
 
-        {/* 5. Driveway Rewards & Referral Code */}
+        {/* 5. Driveway Rewards, New-Customer Referral Code & Account Confirmation */}
         <div
           ref={section5Ref}
           className="scroll-mt-24 bg-offwhite border border-slate-200 rounded-2xl p-5 space-y-4"
@@ -1782,8 +2072,8 @@ export function BookNowTab({
                 <p className="font-semibold">
                   <strong>All your appointment details are saved above!</strong>{' '}
                   {isSignedIn
-                    ? 'Enter a referral code below (optional), then hit Submit Estimate & Appointment Request.'
-                    : 'Review your form or hit Submit Estimate & Appointment Request below.'}
+                    ? 'You are signed in — review your options below and hit Submit Estimate & Appointment Request.'
+                    : 'Review your form and sign in or create a free account below to submit.'}
                 </p>
               </div>
               <button
@@ -1800,21 +2090,18 @@ export function BookNowTab({
             <div className="flex items-center gap-2">
               <Award className="w-5 h-5 text-crimson" aria-hidden="true" />
               <h3 className="font-slab text-base sm:text-lg font-bold text-navy">
-                5. Driveway Rewards &amp; Referral Code{' '}
-                <span className="text-slate-400 font-normal text-sm">(Optional)</span>
+                {isReturning
+                  ? '5. Driveway Rewards & Garage'
+                  : '5. Driveway Rewards & New-Customer Referral Code'}
               </h3>
             </div>
-            {!loyaltyMember ? (
-              <button
-                type="button"
-                onClick={() => onOpenLoyaltyAuth('signin')}
-                className="text-xs font-bold text-crimson hover:underline"
-              >
-                Sign in to Driveway Rewards →
-              </button>
-            ) : (
+            {loyaltyMember ? (
               <span className="text-xs font-bold text-emerald-800">
                 Signed in as {loyaltyMember.firstName} ({loyaltyMember.stamps}/4 stamps)
+              </span>
+            ) : (
+              <span className="text-xs font-bold text-slate-500">
+                Free account required to book
               </span>
             )}
           </div>
@@ -1845,136 +2132,223 @@ export function BookNowTab({
             </label>
           )}
 
-          {/* Referral Code Section (Requires Sign-In / Sign-Up to Prevent Self-Referrals) */}
-          {!isSignedIn ? (
-            <div
-              data-testid="referral-signin-gate"
-              className="rounded-xl bg-white border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-lg bg-navy/10 text-navy flex items-center justify-center shrink-0 mt-0.5">
-                  <Lock className="w-4 h-4 text-crimson" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-xs sm:text-sm font-bold text-navy">
-                    Have a Referral Code? Save $5 on Your First Oil Change
-                  </p>
-                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                    Sign in or create a free Driveway Rewards account to apply a friend&apos;s
-                    referral code. Account verification prevents self-referrals and tracks your
-                    digital stamps automatically.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onOpenLoyaltyAuth('signup')}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Create Free Account</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenLoyaltyAuth('signin')}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  Sign In
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div>
+          {/* Referral / Loyalty Code — STRICTLY HIDDEN FOR RETURNING CUSTOMERS */}
+          {!isReturning && (
+            <div data-testid="referral-code-section">
               <label
                 htmlFor="referralCodeInput"
                 className="block text-xs sm:text-sm font-bold text-navy mb-1.5"
               >
                 Have a Referral Code?{' '}
                 <span className="font-normal text-slate-500">
-                  (New customers save $5 on their first oil change)
+                  (First-time customers only — save $5 on your first oil change)
                 </span>
               </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <div className="relative flex-1">
-                  <Tag
-                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="referralCodeInput"
-                    type="text"
-                    maxLength={16}
-                    value={referralCodeInput}
-                    onChange={(e) => {
-                      setReferralCodeInput(e.target.value.toUpperCase());
-                      if (referralError) setReferralError('');
-                      if (appliedReferral) setAppliedReferral(null);
-                    }}
-                    placeholder="Enter code (e.g. JD4829)"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold uppercase tracking-wider text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={checkingReferral}
-                  onClick={() => void handleApplyReferralCode()}
-                  className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  {checkingReferral ? 'Checking...' : 'Apply'}
-                </button>
-              </div>
 
-              {appliedReferral && (
-                <div
-                  role="status"
-                  data-testid="referral-applied-badge"
-                  className="mt-2.5 rounded-xl bg-emerald-50 border border-emerald-400 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-950 font-bold"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <CheckCircle2
-                      className="w-4 h-4 text-emerald-600 shrink-0"
+              {!isSignedIn ? (
+                <div className="space-y-1.5">
+                  <div className="relative">
+                    <Tag
+                      className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
                     />
-                    <span>
-                      Referral code applied! $5 off your first oil change ({appliedReferral.code}).
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAppliedReferral(null);
-                      setReferralCodeInput('');
-                    }}
-                    className="text-xs font-semibold text-emerald-800 hover:text-crimson underline"
-                  >
-                    Remove
-                  </button>
+                    <input
+                      id="referralCodeInput"
+                      type="text"
+                      maxLength={16}
+                      value={referralCodeInput}
+                      onChange={(e) => {
+                        const upper = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        setReferralCodeInput(upper);
+                        onUpdateBookingDraft({ pendingReferralCode: upper });
+                      }}
+                      placeholder="Optional friend's code (e.g. JD4829)"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold uppercase tracking-wider text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Your code will be verified &amp; applied automatically as soon as you create
+                    your free account below.
+                  </p>
                 </div>
-              )}
+              ) : (
+                <>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <Tag
+                        className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="referralCodeInput"
+                        type="text"
+                        maxLength={16}
+                        value={referralCodeInput}
+                        onChange={(e) => {
+                          const upper = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                          setReferralCodeInput(upper);
+                          onUpdateBookingDraft({ pendingReferralCode: upper });
+                          if (referralError) setReferralError('');
+                          if (appliedReferral) setAppliedReferral(null);
+                        }}
+                        placeholder="Enter code (e.g. JD4829)"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold uppercase tracking-wider text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={checkingReferral}
+                      onClick={() => void handleApplyReferralCode()}
+                      className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      {checkingReferral ? 'Checking...' : 'Apply'}
+                    </button>
+                  </div>
 
-              {referralError && (
-                <p
-                  role="alert"
-                  data-testid="referral-error-msg"
-                  className="mt-2 text-xs font-semibold text-crimson flex items-center gap-1.5"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{referralError}</span>
-                </p>
+                  {appliedReferral && (
+                    <div
+                      role="status"
+                      data-testid="referral-applied-badge"
+                      className="mt-2.5 rounded-xl bg-emerald-50 border border-emerald-400 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-950 font-bold"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <CheckCircle2
+                          className="w-4 h-4 text-emerald-600 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          Referral code applied! $5 off your first oil change ({appliedReferral.code}).
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedReferral(null);
+                          setReferralCodeInput('');
+                          onUpdateBookingDraft({ pendingReferralCode: '' });
+                        }}
+                        className="text-xs font-semibold text-emerald-800 hover:text-crimson underline"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+
+                  {referralError && (
+                    <p
+                      role="alert"
+                      data-testid="referral-error-msg"
+                      className="mt-2 text-xs font-semibold text-crimson flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{referralError}</span>
+                    </p>
+                  )}
+                </>
               )}
             </div>
           )}
+
+          {/* Save Vehicle to My Garage Opt-In Checkbox */}
+          {!vehicleAlreadyInGarage && (
+            <label
+              data-testid="booking-save-garage-checkbox"
+              className="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-navy/40 transition-colors"
+            >
+              <input
+                id="saveVehicleToGarageCheckbox"
+                type="checkbox"
+                checked={saveVehicleToGarage}
+                onChange={(e) => setSaveVehicleToGarage(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-navy rounded"
+              />
+              <div className="text-xs sm:text-sm">
+                <span className="font-bold text-navy flex items-center gap-1.5">
+                  <Car className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+                  <span>
+                    Save {enteredVehicleSummary ? `my ${enteredVehicleSummary}` : 'this vehicle'} to{' '}
+                    <strong>My Garage</strong> for faster future bookings
+                  </span>
+                </span>
+                <span className="block text-xs text-slate-500 mt-0.5">
+                  Next time, hit Book Now from My Garage to autofill your vehicle, oil preference,
+                  and address—just update mileage and submit.
+                </span>
+              </div>
+            </label>
+          )}
         </div>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-bold text-base py-4 rounded-xl shadow-lg shadow-crimson/20 transition-all active:scale-[0.99] flex items-center justify-center gap-2"
-        >
-          <span>{submitting ? submittingLabel : 'Submit Estimate & Appointment Request'}</span>
-          {!submitting && <ArrowRight className="w-5 h-5" aria-hidden="true" />}
-        </button>
+        {/* Bottom Gate: Require Free Account / Sign In BEFORE Submitting Booking */}
+        {!isSignedIn ? (
+          <div
+            data-testid="booking-account-gate"
+            className="rounded-2xl bg-navy text-white p-5 sm:p-6 shadow-xl border border-slate-700 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
+                <Lock className="w-5 h-5 text-crimson-light" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-slab text-lg sm:text-xl font-black text-white">
+                  Create a Free Account or Sign In to Submit Your Booking
+                </h3>
+                <p className="text-xs sm:text-sm text-chrome-light mt-1 leading-relaxed">
+                  Your form details above are saved automatically. Create your free account (or sign
+                  in if you&apos;ve booked before) so we can send your itemized quote, track your
+                  saved vehicles in <strong>My Garage</strong>, and apply{' '}
+                  <strong>Driveway Rewards</strong> stamps automatically.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                data-testid="booking-gate-signup-btn"
+                onClick={() => onOpenLoyaltyAuth('signup')}
+                className="w-full inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow-lg transition-colors"
+              >
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
+                <span>Create Free Account &amp; Continue</span>
+              </button>
+              <button
+                type="button"
+                data-testid="booking-gate-signin-btn"
+                onClick={() => onOpenLoyaltyAuth('signin')}
+                className="w-full inline-flex items-center justify-center gap-2 bg-white hover:bg-offwhite text-navy font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
+              >
+                <span>Sign In (Returning Customer)</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p
+              data-testid="booking-privacy-notice"
+              className="text-[11px] text-chrome/90 leading-relaxed pt-3 border-t border-white/15"
+            >
+              {PRIVACY_ACCOUNT_NOTICE}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <button
+              type="submit"
+              disabled={submitting}
+              data-testid="booking-submit-btn"
+              className="w-full bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-bold text-base py-4 rounded-xl shadow-lg shadow-crimson/20 transition-all active:scale-[0.99] flex items-center justify-center gap-2"
+            >
+              <span>{submitting ? submittingLabel : 'Submit Estimate & Appointment Request'}</span>
+              {!submitting && <ArrowRight className="w-5 h-5" aria-hidden="true" />}
+            </button>
+            <p
+              data-testid="booking-privacy-notice"
+              className="text-[11px] text-slate-500 text-center leading-relaxed px-2"
+            >
+              {PRIVACY_ACCOUNT_NOTICE}
+            </p>
+          </div>
+        )}
       </form>
     </section>
   );

@@ -1,12 +1,13 @@
 export type TabKey =
+  | 'account'
   | 'how-it-works'
   | 'book-now'
   | 'services'
   | 'service-area'
   | 'meet-mechanic'
-  | 'appointments'
-  | 'loyalty'
   | 'faq';
+
+export type AccountSubTab = 'appointments' | 'garage' | 'rewards';
 
 export type PackageName = 'Full Service Package' | 'Basic Service';
 
@@ -84,6 +85,105 @@ export interface SiteBranding {
   updatedAt: number | null;
 }
 
+export type PartSupplySource = 'mechanic' | 'customer';
+
+export interface QuoteOilLineItem {
+  included: boolean;
+  quarts: string;
+  viscosity: string;
+  brand: string;
+  customBrand: string;
+  cost: number;
+}
+
+export interface QuotePartLineItem {
+  included: boolean;
+  brand: string;
+  customBrand: string;
+  partNumber: string;
+  cost: number;
+}
+
+export interface QuoteWiperLineItem {
+  included: boolean;
+  size: string;
+  brand: string;
+  customBrand: string;
+  partNumber: string;
+  cost: number;
+}
+
+export interface QuoteLineItems {
+  oil: QuoteOilLineItem;
+  oilFilter: QuotePartLineItem;
+  airFilter: QuotePartLineItem;
+  wiperLeft: QuoteWiperLineItem;
+  wiperRight: QuoteWiperLineItem;
+}
+
+export interface VinPartsCrossRef {
+  brand: string;
+  partNumber: string;
+}
+
+export interface VinPartsLookupResult {
+  vehicle: {
+    vin: string;
+    year: string;
+    make: string;
+    model: string;
+    trim: string;
+    engine: string;
+    engineModel: string;
+    driveType: string;
+    fuelType: string;
+    bodyClass: string;
+  };
+  oil: {
+    viscosity: string;
+    oilType: string;
+    capacityQuarts: string;
+    capacityNote: string;
+    oemSpec: string;
+  };
+  oilFilter: {
+    filterStyle: string;
+    oemBrand: string;
+    oemPartNumber: string;
+    crossReferences: VinPartsCrossRef[];
+  };
+  airFilter: {
+    oemBrand: string;
+    oemPartNumber: string;
+    crossReferences: VinPartsCrossRef[];
+  };
+  wipers: {
+    driverSizeInches: string;
+    passengerSizeInches: string;
+    rearSizeInches: string;
+    armType: string;
+    driverOemPartNumber: string;
+    passengerOemPartNumber: string;
+    crossReferences: VinPartsCrossRef[];
+  };
+  tirePressure: {
+    frontPsi: string;
+    rearPsi: string;
+    sparePsi: string;
+    note: string;
+  };
+  serviceSpecs: {
+    drainPlugTorque: string;
+    drainPlugGasket: string;
+    filterHousingTorque: string;
+    lugNutTorque: string;
+  };
+  mechanicNotes: string[];
+  sources: Array<{ title: string; uri: string }>;
+  disclaimer: string;
+  decodedAt: number;
+}
+
 export interface Appointment {
   id: string;
   code: string;
@@ -107,6 +207,8 @@ export interface Appointment {
   laborPrice: number;
   oilType: string;
   partsOption: string;
+  airFilterSupply?: PartSupplySource;
+  wiperSupply?: PartSupplySource;
   partBrandPreferences?: string;
   addons: string[];
   notes: string;
@@ -114,6 +216,7 @@ export interface Appointment {
   notifyEmail: boolean;
   partsQuote: number | null;
   totalQuote: number | null;
+  quoteLineItems?: QuoteLineItems | null;
   mechanicNote: string;
   customerDeclineNote: string;
   status: AppointmentStatus;
@@ -194,6 +297,32 @@ export interface ToastMessage {
   tone: 'success' | 'error' | 'info';
 }
 
+export interface GarageVehicle {
+  id: string;
+  nickname: string;
+  vin: string;
+  year: string;
+  make: string;
+  model: string;
+  engine: string;
+  driveType: string;
+  fuelType: string;
+  lastMileage: number;
+  preferredOilType: string;
+  preferredPartsOption: string;
+  preferredPackage: PackageName;
+  airFilterSupply: PartSupplySource;
+  wiperSupply: PartSupplySource;
+  preferOemParts: boolean;
+  oilBrandPref: string;
+  oilFilterBrandPref: string;
+  airFilterBrandPref: string;
+  wiperBrandPref: string;
+  savedAddress: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface BookingFormDraft {
   vin: string;
   decodedSpecs: DecodedVinSpecs | null;
@@ -205,6 +334,8 @@ export interface BookingFormDraft {
   oilType: string;
   partsOption: string;
   selectedAddons: string[];
+  airFilterSupply: PartSupplySource;
+  wiperSupply: PartSupplySource;
   preferOemParts: boolean;
   oilBrandPref: string;
   oilFilterBrandPref: string;
@@ -219,4 +350,6 @@ export interface BookingFormDraft {
   notes: string;
   notifySms: boolean;
   notifyEmail: boolean;
+  saveVehicleToGarage?: boolean;
+  pendingReferralCode?: string;
 }

@@ -71,6 +71,58 @@ service cloud.firestore {
         ]);
     }
 
+    function isValidSupplySource(val) {
+      return val is string && val in ['', 'mechanic', 'customer'];
+    }
+
+    function isValidQuoteOilLine(item) {
+      return item is map &&
+        item.keys().hasAll(['included', 'quarts', 'viscosity', 'brand', 'customBrand', 'cost']) &&
+        item.keys().hasOnly(['included', 'quarts', 'viscosity', 'brand', 'customBrand', 'cost']) &&
+        item.included is bool &&
+        item.quarts is string && item.quarts.size() <= 16 &&
+        item.viscosity is string && item.viscosity.size() <= 24 &&
+        item.brand is string && item.brand.size() <= 60 &&
+        item.customBrand is string && item.customBrand.size() <= 60 &&
+        item.cost is number && item.cost >= 0 && item.cost <= 500;
+    }
+
+    function isValidQuotePartLine(item) {
+      return item is map &&
+        item.keys().hasAll(['included', 'brand', 'customBrand', 'partNumber', 'cost']) &&
+        item.keys().hasOnly(['included', 'brand', 'customBrand', 'partNumber', 'cost']) &&
+        item.included is bool &&
+        item.brand is string && item.brand.size() <= 60 &&
+        item.customBrand is string && item.customBrand.size() <= 60 &&
+        item.partNumber is string && item.partNumber.size() <= 40 &&
+        item.cost is number && item.cost >= 0 && item.cost <= 300;
+    }
+
+    function isValidQuoteWiperLine(item) {
+      return item is map &&
+        item.keys().hasAll(['included', 'size', 'brand', 'customBrand', 'partNumber', 'cost']) &&
+        item.keys().hasOnly(['included', 'size', 'brand', 'customBrand', 'partNumber', 'cost']) &&
+        item.included is bool &&
+        item.size is string && item.size.size() <= 16 &&
+        item.brand is string && item.brand.size() <= 60 &&
+        item.customBrand is string && item.customBrand.size() <= 60 &&
+        item.partNumber is string && item.partNumber.size() <= 40 &&
+        item.cost is number && item.cost >= 0 && item.cost <= 200;
+    }
+
+    function isValidQuoteLineItems(q) {
+      return q == null || (
+        q is map &&
+        q.keys().hasAll(['oil', 'oilFilter', 'airFilter', 'wiperLeft', 'wiperRight']) &&
+        q.keys().hasOnly(['oil', 'oilFilter', 'airFilter', 'wiperLeft', 'wiperRight']) &&
+        isValidQuoteOilLine(q.oil) &&
+        isValidQuotePartLine(q.oilFilter) &&
+        isValidQuotePartLine(q.airFilter) &&
+        isValidQuoteWiperLine(q.wiperLeft) &&
+        isValidQuoteWiperLine(q.wiperRight)
+      );
+    }
+
     function isValidAppointment(data) {
       return data.keys().hasAll([
           'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
@@ -84,9 +136,10 @@ service cloud.firestore {
           'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
           'distanceFromBaseMiles', 'date', 'timeFrame', 'vin', 'year', 'make',
           'model', 'engine', 'driveType', 'fuelType', 'mileage', 'packageType',
-          'laborPrice', 'oilType', 'partsOption', 'partBrandPreferences', 'addons',
-          'notes', 'notifySms', 'notifyEmail', 'partsQuote', 'totalQuote',
-          'mechanicNote', 'customerDeclineNote', 'status', 'quoteUpdatedAt',
+          'laborPrice', 'oilType', 'partsOption', 'airFilterSupply', 'wiperSupply',
+          'partBrandPreferences', 'addons', 'notes', 'notifySms', 'notifyEmail',
+          'partsQuote', 'totalQuote', 'quoteLineItems', 'mechanicNote',
+          'customerDeclineNote', 'status', 'quoteUpdatedAt',
           'applyLoyaltyReward', 'referralCodeUsed', 'referrerUid',
           'loyaltyStampAwarded', 'referrerStampAwarded', 'loyaltyRewardRedeemed',
           'createdAt', 'updatedAt'
@@ -112,6 +165,8 @@ service cloud.firestore {
         data.laborPrice is number && data.laborPrice >= 0 && data.laborPrice <= 500 &&
         data.oilType is string && data.oilType.size() >= 1 && data.oilType.size() <= 80 &&
         data.partsOption is string && data.partsOption.size() >= 1 && data.partsOption.size() <= 120 &&
+        (!('airFilterSupply' in data) || isValidSupplySource(data.airFilterSupply)) &&
+        (!('wiperSupply' in data) || isValidSupplySource(data.wiperSupply)) &&
         (!('partBrandPreferences' in data) || (data.partBrandPreferences is string && data.partBrandPreferences.size() <= 320)) &&
         isValidAddonsList(data.addons) &&
         data.notes is string && data.notes.size() <= 500 &&
@@ -119,6 +174,7 @@ service cloud.firestore {
         data.notifyEmail is bool &&
         (data.partsQuote == null || (data.partsQuote is number && data.partsQuote >= 0 && data.partsQuote <= 2000)) &&
         (data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 2500)) &&
+        (!('quoteLineItems' in data) || isValidQuoteLineItems(data.quoteLineItems)) &&
         data.mechanicNote is string && data.mechanicNote.size() <= 600 &&
         data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400 &&
         isValidStatus(data.status) &&
@@ -142,6 +198,7 @@ service cloud.firestore {
         (data.distanceFromBaseMiles == null || data.distanceFromBaseMiles <= 25) &&
         data.partsQuote == null &&
         data.totalQuote == null &&
+        (!('quoteLineItems' in data) || data.quoteLineItems == null) &&
         data.mechanicNote == '' &&
         data.customerDeclineNote == '' &&
         data.quoteUpdatedAt == null &&
@@ -196,6 +253,45 @@ service cloud.firestore {
         isValidReferralCodeId(data.referralCode) &&
         data.referredBy is string && data.referredBy.size() <= 16 &&
         data.history is list && data.history.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGarageVehicle(data) {
+      return data.keys().hasAll([
+          'nickname', 'vin', 'year', 'make', 'model', 'engine', 'driveType',
+          'fuelType', 'lastMileage', 'preferredOilType', 'preferredPartsOption',
+          'preferredPackage', 'airFilterSupply', 'wiperSupply', 'preferOemParts',
+          'oilBrandPref', 'oilFilterBrandPref', 'airFilterBrandPref', 'wiperBrandPref',
+          'savedAddress', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nickname', 'vin', 'year', 'make', 'model', 'engine', 'driveType',
+          'fuelType', 'lastMileage', 'preferredOilType', 'preferredPartsOption',
+          'preferredPackage', 'airFilterSupply', 'wiperSupply', 'preferOemParts',
+          'oilBrandPref', 'oilFilterBrandPref', 'airFilterBrandPref', 'wiperBrandPref',
+          'savedAddress', 'createdAt', 'updatedAt'
+        ]) &&
+        data.nickname is string && data.nickname.size() <= 50 &&
+        data.vin is string && data.vin.size() <= 17 &&
+        data.year is string && data.year.size() == 4 && data.year.matches('^[0-9]{4}$') &&
+        data.make is string && data.make.size() >= 1 && data.make.size() <= 60 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+        data.engine is string && data.engine.size() <= 80 &&
+        data.driveType is string && data.driveType.size() <= 60 &&
+        data.fuelType is string && data.fuelType.size() <= 40 &&
+        data.lastMileage is number && data.lastMileage >= 0 && data.lastMileage <= 2000000 &&
+        data.preferredOilType is string && data.preferredOilType.size() <= 80 &&
+        data.preferredPartsOption is string && data.preferredPartsOption.size() <= 120 &&
+        data.preferredPackage in ['Full Service Package', 'Basic Service'] &&
+        isValidSupplySource(data.airFilterSupply) &&
+        isValidSupplySource(data.wiperSupply) &&
+        data.preferOemParts is bool &&
+        data.oilBrandPref is string && data.oilBrandPref.size() <= 60 &&
+        data.oilFilterBrandPref is string && data.oilFilterBrandPref.size() <= 60 &&
+        data.airFilterBrandPref is string && data.airFilterBrandPref.size() <= 60 &&
+        data.wiperBrandPref is string && data.wiperBrandPref.size() <= 60 &&
+        data.savedAddress is string && data.savedAddress.size() <= 240 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -272,11 +368,11 @@ service cloud.firestore {
         isSignedIn() &&
         isValidAppointment(incoming()) &&
         isAppointmentImmutablePreserved() && (
-          // Tier 1: Owner / Admin can quote, edit labor, update status, reschedule, or fulfill loyalty flags
+          // Tier 1: Owner / Admin can quote, edit labor, update itemized quoteLineItems, update status, reschedule, or fulfill loyalty flags
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'laborPrice', 'partsQuote', 'totalQuote', 'mechanicNote',
-              'quoteUpdatedAt', 'date', 'timeFrame', 'loyaltyStampAwarded',
+              'status', 'laborPrice', 'partsQuote', 'totalQuote', 'quoteLineItems',
+              'mechanicNote', 'quoteUpdatedAt', 'date', 'timeFrame', 'loyaltyStampAwarded',
               'referrerStampAwarded', 'loyaltyRewardRedeemed', 'updatedAt'
             ])
           ) ||
@@ -373,6 +469,37 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(memberId) && isAdmin();
+
+      // 3b. My Garage Subcollection (Master-Gated Saved Vehicles for Owning Member or Admin)
+      match /garage/{vehicleId} {
+        allow get: if isValidId(memberId) && isValidId(vehicleId) && (
+          (isSignedIn() && request.auth.uid == memberId) || isAdmin()
+        );
+
+        allow list: if isValidId(memberId) && (
+          (isSignedIn() && request.auth.uid == memberId) || isAdmin()
+        );
+
+        allow create: if isValidId(memberId) && isValidId(vehicleId) &&
+          isSignedIn() &&
+          (request.auth.uid == memberId || isAdmin()) &&
+          exists(/databases/$(database)/documents/loyaltyMembers/$(memberId)) &&
+          isValidGarageVehicle(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(memberId) && isValidId(vehicleId) &&
+          isSignedIn() &&
+          (request.auth.uid == memberId || isAdmin()) &&
+          exists(/databases/$(database)/documents/loyaltyMembers/$(memberId)) &&
+          isValidGarageVehicle(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+
+        allow delete: if isValidId(memberId) && isValidId(vehicleId) &&
+          isSignedIn() &&
+          (request.auth.uid == memberId || isAdmin());
+      }
     }
 
     // 4. Referral Codes Index (Authenticated Single-Doc Lookup Only — Prevents Guest Probing & Self-Referrals)

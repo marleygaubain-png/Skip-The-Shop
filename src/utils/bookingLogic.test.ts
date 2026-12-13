@@ -5,8 +5,11 @@ import {
   evaluateLocalFallbackRadius,
 } from './serviceRadius';
 import {
+  buildFormattedInvoiceRows,
   calculateEstimateSummary,
+  computeItemizedPartsTotal,
   computeSmartSuggestions,
+  createDefaultQuoteLineItems,
   createEmptyBookingDraft,
   filterAppointmentsByLookup,
   formatEngineFromNHTSA,
@@ -15,11 +18,17 @@ import {
   hasSubstantialBookingDraft,
   isMechanicProvidingParts,
   parseMileageValue,
+  resolveInvoiceBrand,
   sanitizeBookingDraft,
   sanitizeVin,
   splitFullName,
 } from './bookingLogic';
-import { DEFAULT_BRAND_PREFERENCE, OEM_PART_OPTION } from './constants';
+import {
+  DEFAULT_BRAND_PREFERENCE,
+  OEM_PART_OPTION,
+  OTHER_BRAND_OPTION,
+  ZERO_LABOR_ADDONS,
+} from './constants';
 import type { Appointment } from '../types/booking';
 
 test('25-mile service radius accepts South Jordan, Sandy, Lehi, and Tooele', () => {
@@ -312,3 +321,127 @@ test('Booking draft helpers detect filled progress, sanitize saved drafts, and s
   assert.deepEqual(splitFullName('Sarah'), { firstName: 'Sarah', lastName: '' });
   assert.deepEqual(splitFullName('   '), { firstName: '', lastName: '' });
 });
+
+test('Per-add-on supply works when customer provides own oil/filter but mechanic quotes air filter and wipers', () => {
+  const est = calculateEstimateSummary({
+    packageType: 'Basic Service',
+    partsOption: "I'm providing my own oil & filter",
+    selectedAddons: [ZERO_LABOR_ADDONS[0].value, ZERO_LABOR_ADDONS[1].value],
+    airFilterSupply: 'mechanic',
+    wiperSupply: 'mechanic',
+  });
+  assert.equal(est.partsBadge, 'Air Filter & Wiper Blades quoted');
+  assert.match(est.partsNote, /air filter & wiper blades/i);
+
+  const prefs = formatPartBrandPreferences({
+    partsOption: "I'm providing my own oil & filter",
+    airFilterSelected: true,
+    wipersSelected: true,
+    airFilterSupply: 'mechanic',
+    wiperSupply: 'mechanic',
+    selections: {
+      preferOem: false,
+      oilBrand: 'Mobil 1',
+      oilFilterBrand: 'WIX',
+      airFilterBrand: 'K&N',
+      wiperBrand: 'Bosch (ICON / Evolution)',
+    },
+  });
+  assert.equal(
+    prefs,
+    'Air Filter: K&N · Wipers: Bosch (ICON / Evolution)',
+    'Should include ONLY mechanic-supplied add-on brand preferences and exclude customer-supplied oil/filter'
+  );
+});
+
+test('Itemized invoice helpers build defaults, sum included parts, support Other brand, and format separate Left & Right wipers', () => {
+  const appt = {
+    id: 'inv-1',
+    code: 'STS-7788',
+    packageType: 'Full Service Package',
+    laborPrice: 50,
+    oilType: 'Full Synthetic',
+    partsOption: "I'm providing my own oil & filter",
+    airFilterSupply: 'mechanic',
+    wiperSupply: 'mechanic',
+    partBrandPreferences: 'Air Filter: WIX · Wipers: Bosch (ICON / Evolution)',
+    addons: [ZERO_LABOR_ADDONS[0].value, ZERO_LABOR_ADDONS[1].value],
+    partsQuote: null,
+    totalQuote: null,
+  } as Appointment;
+
+  const defaults = createDefaultQuoteLineItems(appt);
+  assert.equal(defaults.oil.included, false);
+  assert.equal(defaults.oilFilter.included, false);
+  assert.equal(defaults.airFilter.included, true);
+  assert.equal(defaults.airFilter.brand, 'WIX');
+  assert.equal(defaults.wiperLeft.included, true);
+  assert.equal(defaults.wiperRight.included, true);
+  assert.equal(defaults.wiperLeft.brand, 'Bosch (ICON / Evolution)');
+  assert.equal(defaults.wiperRight.brand, 'Bosch (ICON / Evolution)');
+
+  const customized = {
+    ...defaults,
+    oil: {
+      included: true,
+      quarts: '4.7',
+      viscosity: '0W-20',
+      brand: OTHER_BRAND_OPTION,
+      customBrand: 'Kirkland Signature',
+      cost: 28.5,
+    },
+    oilFilter: {
+      included: true,
+      brand: OEM_PART_OPTION,
+      customBrand: '',
+      partNumber: '15400-PLM-A02',
+      cost: 11.25,
+    },
+    airFilter: {
+      included: true,
+      brand: 'WIX',
+      customBrand: '',
+      partNumber: 'WA10417',
+      cost: 22.0,
+    },
+    wiperLeft: {
+      included: true,
+      size: '26"',
+      brand: 'Bosch (ICON / Evolution)',
+      customBrand: '',
+      partNumber: '26A',
+      cost: 24.5,
+    },
+    wiperRight: {
+      included: true,
+      size: '16"',
+      brand: OTHER_BRAND_OPTION,
+      customBrand: 'Anco Profile',
+      partNumber: '16B',
+      cost: 18.75,
+    },
+  };
+
+  assert.equal(resolveInvoiceBrand(OTHER_BRAND_OPTION, 'Kirkland Signature'), 'Kirkland Signature');
+  assert.equal(computeItemizedPartsTotal(customized), 105.0);
+
+  const rows = buildFormattedInvoiceRows({
+    packageType: 'Full Service Package',
+    laborPrice: 50,
+    oilType: 'Full Synthetic',
+    partsOption: 'Quote oil & filter for my vehicle',
+    addons: [ZERO_LABOR_ADDONS[0].value, ZERO_LABOR_ADDONS[1].value],
+    airFilterSupply: 'mechanic',
+    wiperSupply: 'mechanic',
+    partsQuote: 105,
+    quoteLineItems: customized,
+  });
+
+  const oilRow = rows.find((r) => r.id === 'oil');
+  const leftWiperRow = rows.find((r) => r.id === 'wiper-left');
+  const rightWiperRow = rows.find((r) => r.id === 'wiper-right');
+  assert.ok(oilRow && oilRow.detail.includes('4.7 qt') && oilRow.detail.includes('0W-20') && oilRow.detail.includes('Kirkland Signature'));
+  assert.ok(leftWiperRow && leftWiperRow.detail.includes('Size 26"') && leftWiperRow.amount === 24.5);
+  assert.ok(rightWiperRow && rightWiperRow.detail.includes('Size 16"') && rightWiperRow.detail.includes('Anco Profile') && rightWiperRow.amount === 18.75);
+});
+
