@@ -11,8 +11,10 @@ import {
   findReferrerForAppointment,
   generateBaseReferralCode,
   normalizeReferralCodeInput,
+  planCompletionLoyaltyFulfillment,
   redeemLoyaltyReward,
   resolveUniqueReferralCode,
+  validateReferralUsageEligibility,
 } from './loyaltyLogic';
 
 function createTestMember(overrides: Partial<LoyaltyMember> = {}): LoyaltyMember {
@@ -169,4 +171,134 @@ test('buildReferralSmsCopy and buildReferralEmailCopy include referral code, URL
   assert.match(email, /JD4829/);
   assert.match(email, /https:\/\/skiptheshopllc\.vercel\.app/);
   assert.match(email, /\$5 off/);
+});
+
+test('validateReferralUsageEligibility requires sign-in and blocks self-referral by code or UID', () => {
+  const guestAttempt = validateReferralUsageEligibility({
+    currentUid: null,
+    code: 'JD4829',
+  });
+  assert.equal(guestAttempt.allowed, false);
+  assert.match(guestAttempt.error || '', /sign in|create a free/i);
+
+  const ownCodeAttempt = validateReferralUsageEligibility({
+    currentUid: 'user-john-1',
+    currentMemberCode: 'JD4829',
+    code: 'jd-4829',
+  });
+  assert.equal(ownCodeAttempt.allowed, false);
+  assert.match(ownCodeAttempt.error || '', /own referral code/i);
+
+  const ownUidAttempt = validateReferralUsageEligibility({
+    currentUid: 'user-john-1',
+    currentMemberCode: null,
+    code: 'JD4829',
+    referrerUid: 'user-john-1',
+  });
+  assert.equal(ownUidAttempt.allowed, false);
+  assert.match(ownUidAttempt.error || '', /own referral code/i);
+
+  const validFriendAttempt = validateReferralUsageEligibility({
+    currentUid: 'user-sarah-2',
+    currentMemberCode: 'SC1024',
+    code: 'JD4829',
+    referrerUid: 'user-john-1',
+  });
+  assert.equal(validFriendAttempt.allowed, true);
+});
+
+test('planCompletionLoyaltyFulfillment auto-awards referrer +1 bonus stamp and customer +1 stamp immediately on completion', () => {
+  const john = createTestMember({
+    uid: 'user-john-1',
+    name: 'John Doe',
+    email: 'john@example.com',
+    phone: '(385) 555-4829',
+    stamps: 3,
+    availableRewards: 0,
+    referralCode: 'JD4829',
+  });
+  const sarah = createTestMember({
+    uid: 'user-sarah-2',
+    name: 'Sarah Chen',
+    email: 'sarah@example.com',
+    phone: '(385) 555-1024',
+    stamps: 1,
+    availableRewards: 1,
+    referralCode: 'SC1024',
+  });
+
+  // 1. Standard paid referral booking -> auto-awards BOTH Sarah (+1) and John (+1 referral bonus)
+  const paidReferralPlan = planCompletionLoyaltyFulfillment(
+    {
+      customerUid: 'user-sarah-2',
+      email: 'sarah@example.com',
+      phone: '(385) 555-1024',
+      applyLoyaltyReward: false,
+      loyaltyRewardRedeemed: false,
+      loyaltyStampAwarded: false,
+      referralCodeUsed: 'JD4829',
+      referrerUid: 'user-john-1',
+      referrerStampAwarded: false,
+    },
+    [john, sarah]
+  );
+  assert.equal(paidReferralPlan.shouldAwardCustomerStamp, true);
+  assert.equal(paidReferralPlan.customerMember?.uid, 'user-sarah-2');
+  assert.equal(paidReferralPlan.shouldAwardReferrerStamp, true);
+  assert.equal(paidReferralPlan.referrerMember?.uid, 'user-john-1');
+  assert.equal(paidReferralPlan.shouldRedeemReward, false);
+
+  // 2. Already awarded -> idempotent (never double-awards)
+  const alreadyAwardedPlan = planCompletionLoyaltyFulfillment(
+    {
+      customerUid: 'user-sarah-2',
+      email: 'sarah@example.com',
+      phone: '(385) 555-1024',
+      applyLoyaltyReward: false,
+      loyaltyRewardRedeemed: false,
+      loyaltyStampAwarded: true,
+      referralCodeUsed: 'JD4829',
+      referrerUid: 'user-john-1',
+      referrerStampAwarded: true,
+    },
+    [john, sarah]
+  );
+  assert.equal(alreadyAwardedPlan.shouldAwardCustomerStamp, false);
+  assert.equal(alreadyAwardedPlan.shouldAwardReferrerStamp, false);
+
+  // 3. Self-referral guard -> never auto-awards referrer bonus to self
+  const selfRefPlan = planCompletionLoyaltyFulfillment(
+    {
+      customerUid: 'user-john-1',
+      email: 'john@example.com',
+      phone: '(385) 555-4829',
+      applyLoyaltyReward: false,
+      loyaltyRewardRedeemed: false,
+      loyaltyStampAwarded: false,
+      referralCodeUsed: 'JD4829',
+      referrerUid: 'user-john-1',
+      referrerStampAwarded: false,
+    },
+    [john, sarah]
+  );
+  assert.equal(selfRefPlan.shouldAwardReferrerStamp, false);
+  assert.equal(selfRefPlan.referrerMember, null);
+
+  // 4. $35 reward redemption booking -> auto-redeems reward, does not auto-award free-labor stamp
+  const rewardPlan = planCompletionLoyaltyFulfillment(
+    {
+      customerUid: 'user-sarah-2',
+      email: 'sarah@example.com',
+      phone: '(385) 555-1024',
+      applyLoyaltyReward: true,
+      loyaltyRewardRedeemed: false,
+      loyaltyStampAwarded: false,
+      referralCodeUsed: '',
+      referrerUid: '',
+      referrerStampAwarded: false,
+    },
+    [john, sarah]
+  );
+  assert.equal(rewardPlan.shouldRedeemReward, true);
+  assert.equal(rewardPlan.shouldAwardCustomerStamp, false);
 });

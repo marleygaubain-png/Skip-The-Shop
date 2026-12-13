@@ -433,6 +433,14 @@ export async function lookupReferralCodeCloud(
   currentUid?: string | null
 ): Promise<ReferralCodeLookupResult> {
   const code = normalizeReferralCodeInput(rawCode);
+  if (!currentUid) {
+    return {
+      valid: false,
+      code,
+      error:
+        'Please sign in or create a free Driveway Rewards account to apply a referral code.',
+    };
+  }
   if (!code || code.length < 5) {
     return {
       valid: false,
@@ -459,7 +467,7 @@ export async function lookupReferralCodeCloud(
         error: `Referral code "${code}" is no longer active.`,
       };
     }
-    if (currentUid && ownerUid === currentUid) {
+    if (ownerUid === currentUid) {
       return {
         valid: false,
         code,

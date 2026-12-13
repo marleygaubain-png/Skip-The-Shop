@@ -58,9 +58,10 @@ import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
 import { formatEmailAuthError, formatGoogleAuthError } from './utils/authError';
 import {
   applyStampDelta,
-  findMemberForAppointment,
   normalizeReferralCodeInput,
+  planCompletionLoyaltyFulfillment,
   redeemLoyaltyReward,
+  validateReferralUsageEligibility,
 } from './utils/loyaltyLogic';
 import { sanitizeBrandingInput } from './utils/ownerLogic';
 import { Header } from './components/Header';
@@ -201,6 +202,7 @@ export default function App() {
   const [localLoyaltyMembers, setLocalLoyaltyMembers] = useState<LoyaltyMember[]>(
     loadLocalLoyaltyMembers
   );
+  const [loyaltyAuthModeIntent, setLoyaltyAuthModeIntent] = useState<'signin' | 'signup'>('signin');
 
   // Notifications & Alerts
   const [notifications, setNotifications] = useState<CustomerNotification[]>([]);
@@ -670,37 +672,60 @@ export default function App() {
     showToast('$35 Driveway Rewards Labor Credit pre-applied to your booking!');
   }, [handleSwitchTab, showToast]);
 
+  const handleOpenLoyaltyAuth = useCallback(
+    (mode: 'signin' | 'signup') => {
+      setLoyaltyAuthModeIntent(mode);
+      handleSwitchTab('loyalty');
+    },
+    [handleSwitchTab]
+  );
+
   const handleLookupReferralCode = useCallback(
     async (rawCode: string): Promise<ReferralCodeLookupResult> => {
       const normalized = normalizeReferralCodeInput(rawCode);
-      if (
-        activeLoyaltyMember &&
-        normalizeReferralCodeInput(activeLoyaltyMember.referralCode) === normalized
-      ) {
+      const eligibility = validateReferralUsageEligibility({
+        currentUid: authUser?.uid ?? null,
+        currentMemberCode: activeLoyaltyMember?.referralCode ?? null,
+        code: normalized,
+      });
+      if (!eligibility.allowed) {
         return {
           valid: false,
           code: normalized,
-          error:
-            'You cannot apply your own referral code. Share it with friends & family instead!',
+          error: eligibility.error,
         };
       }
 
       const cloudResult = await lookupReferralCodeCloud(rawCode, authUser?.uid);
       if (cloudResult.valid) {
+        const ownerCheck = validateReferralUsageEligibility({
+          currentUid: authUser?.uid ?? null,
+          currentMemberCode: activeLoyaltyMember?.referralCode ?? null,
+          code: normalized,
+          referrerUid: cloudResult.ownerUid,
+        });
+        if (!ownerCheck.allowed) {
+          return { valid: false, code: normalized, error: ownerCheck.error };
+        }
         return cloudResult;
       }
 
-      // Check local loyalty members fallback (for local session mode testing)
+      // Check local loyalty members fallback (only when signed in)
       const localMatch = localLoyaltyMembers.find(
         (m) => normalizeReferralCodeInput(m.referralCode) === normalized
       );
       if (localMatch) {
-        if (authUser?.uid && localMatch.uid === authUser.uid) {
+        const localCheck = validateReferralUsageEligibility({
+          currentUid: authUser?.uid ?? null,
+          currentMemberCode: activeLoyaltyMember?.referralCode ?? null,
+          code: normalized,
+          referrerUid: localMatch.uid,
+        });
+        if (!localCheck.allowed) {
           return {
             valid: false,
             code: normalized,
-            error:
-              'You cannot apply your own referral code. Share it with friends & family instead!',
+            error: localCheck.error,
           };
         }
         return {
@@ -723,7 +748,12 @@ export default function App() {
         return created;
       }
 
-      const sanitized = sanitizeAppointmentInput(draft);
+      // Guests cannot attach referral codes (account required to prevent self-referrals)
+      const sanitized = sanitizeAppointmentInput({
+        ...draft,
+        referralCodeUsed: '',
+        referrerUid: '',
+      });
       const localAppt: Appointment = {
         ...sanitized,
         id: `local-${Date.now()}`,
@@ -1117,15 +1147,23 @@ export default function App() {
         showToast(`${appointment.code} marked as ${newStatus}.`);
       }
 
-      // Automatically decrement available $35 reward when a reward booking is marked Completed
-      if (
-        newStatus === 'Completed' &&
-        appointment.applyLoyaltyReward &&
-        !appointment.loyaltyRewardRedeemed
-      ) {
-        const matched = findMemberForAppointment(appointment, ownerLoyaltyMembers);
-        if (matched && matched.availableRewards > 0) {
-          await handleOwnerRedeemAppointmentReward(appointment, matched);
+      // Immediately & automatically fulfill Driveway Rewards on Completed:
+      // 1. Auto-redeem $35 reward if applied
+      // 2. Auto-award customer +1 loyalty stamp on completed paid oil change
+      // 3. Auto-award referrer +1 bonus stamp immediately when their referral completes
+      if (newStatus === 'Completed') {
+        const plan = planCompletionLoyaltyFulfillment(appointment, ownerLoyaltyMembers);
+
+        if (plan.shouldRedeemReward && plan.customerMember) {
+          await handleOwnerRedeemAppointmentReward(appointment, plan.customerMember);
+        }
+
+        if (plan.shouldAwardCustomerStamp && plan.customerMember) {
+          await handleOwnerAwardLoyaltyStamp(appointment, plan.customerMember);
+        }
+
+        if (plan.shouldAwardReferrerStamp && plan.referrerMember) {
+          await handleOwnerAwardReferrerStamp(appointment, plan.referrerMember);
         }
       }
     },
@@ -1135,6 +1173,8 @@ export default function App() {
       combinedBookedSlots,
       ownerLoyaltyMembers,
       handleOwnerRedeemAppointmentReward,
+      handleOwnerAwardLoyaltyStamp,
+      handleOwnerAwardReferrerStamp,
       showToast,
     ]
   );
@@ -1348,6 +1388,7 @@ export default function App() {
             pendingApplyReward={pendingApplyReward}
             onClearPendingReward={() => setPendingApplyReward(false)}
             onLookupReferralCode={handleLookupReferralCode}
+            onOpenLoyaltyAuth={handleOpenLoyaltyAuth}
             onSignInWithGoogle={() => void handleSignInWithGoogle()}
             browserNotifPermission={browserNotifPermission}
             onRequestBrowserAlerts={() => void handleRequestBrowserAlerts()}
@@ -1405,6 +1446,7 @@ export default function App() {
             authEmail={authUser?.email ?? null}
             authDisplayName={authUser?.displayName ?? null}
             isSignedInWithoutProfile={Boolean(authUser?.uid && !activeLoyaltyMember)}
+            initialAuthMode={loyaltyAuthModeIntent}
             onSignUp={handleLoyaltySignUp}
             onCompleteProfile={handleCompleteLoyaltyProfile}
             onSignIn={handleLoyaltySignIn}

@@ -71,9 +71,10 @@ test('Driveway Rewards Anti-Abuse & PII Isolation: loyaltyMembers & referralCode
   assert.match(rules, /incoming\(\)\.stamps == 0[\s\S]*?incoming\(\)\.availableRewards == 0/);
   assert.match(rules, /request\.auth\.uid == memberId &&[\s\S]*?affectedKeys\(\)\.hasOnly\(\[\s*'firstName', 'lastName', 'name', 'phone', 'updatedAt'\s*\]\)/);
 
-  // Referral codes allow single-doc get without public listing
-  assert.match(rules, /match \/referralCodes\/\{codeId\}[\s\S]*?allow get: if isValidReferralCodeId\(codeId\);[\s\S]*?allow list: if isAdmin\(\);/);
+  // Referral codes require authentication for single-doc get and never allow public listing
+  assert.match(rules, /match \/referralCodes\/\{codeId\}[\s\S]*?allow get: if isValidReferralCodeId\(codeId\) && isSignedIn\(\);[\s\S]*?allow list: if isAdmin\(\);/);
 
-  // Self-referral blocked on initial appointment creation
+  // Self-referral & spoofed referrerUid blocked server-side on initial appointment creation
   assert.match(rules, /data\.referrerUid != request\.auth\.uid/);
+  assert.match(rules, /get\(\/databases\/\$\(database\)\/documents\/referralCodes\/\$\(data\.referralCodeUsed\)\)\.data\.ownerUid != request\.auth\.uid/);
 });

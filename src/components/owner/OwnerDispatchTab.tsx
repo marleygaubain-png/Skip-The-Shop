@@ -668,12 +668,15 @@ function DispatchBookingCard({
             <div className="space-y-0.5">
               <p className="text-xs font-extrabold text-navy flex items-center gap-1.5">
                 <Award className="w-4 h-4 text-crimson" aria-hidden="true" />
-                <span>Driveway Rewards Fulfillment</span>
+                <span>Driveway Rewards Auto-Fulfillment</span>
               </p>
               <p className="text-[11px] text-slate-600">
                 {matchedMember
-                  ? `Matched loyalty member: ${matchedMember.name} (${matchedMember.stamps}/4 stamps · ${matchedMember.availableRewards} reward${matchedMember.availableRewards === 1 ? '' : 's'})`
+                  ? `Loyalty member: ${matchedMember.name} (${matchedMember.stamps}/4 stamps · ${matchedMember.availableRewards} reward${matchedMember.availableRewards === 1 ? '' : 's'})`
                   : 'No loyalty member account matched by UID, email, or phone yet.'}
+                {appt.referralCodeUsed && matchedReferrer
+                  ? ` · Referrer: ${matchedReferrer.name} (${matchedReferrer.stamps}/4 stamps)`
+                  : ''}
               </p>
             </div>
 
@@ -705,7 +708,7 @@ function DispatchBookingCard({
                 {appt.loyaltyStampAwarded ? (
                   <>
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                    <span>Stamp Awarded</span>
+                    <span>Customer Stamp Awarded</span>
                   </>
                 ) : (
                   <>
@@ -747,7 +750,7 @@ function DispatchBookingCard({
                   {appt.referrerStampAwarded ? (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                      <span>Referrer Awarded ({appt.referralCodeUsed})</span>
+                      <span>Referrer +1 Stamp Awarded ({appt.referralCodeUsed})</span>
                     </>
                   ) : (
                     <>

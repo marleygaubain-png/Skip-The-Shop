@@ -347,6 +347,120 @@ export function filterLoyaltyMembers(
 }
 
 /**
+ * Validates that a customer is signed in and not attempting to apply their own referral code.
+ */
+export function validateReferralUsageEligibility(params: {
+  currentUid?: string | null;
+  currentMemberCode?: string | null;
+  code: string;
+  referrerUid?: string | null;
+}): { allowed: boolean; error?: string } {
+  if (!params.currentUid) {
+    return {
+      allowed: false,
+      error:
+        'Please sign in or create a free Driveway Rewards account to apply a referral code.',
+    };
+  }
+
+  const normalizedInput = normalizeReferralCodeInput(params.code);
+  const normalizedOwn = normalizeReferralCodeInput(params.currentMemberCode || '');
+
+  if (normalizedOwn && normalizedInput && normalizedOwn === normalizedInput) {
+    return {
+      allowed: false,
+      error:
+        'You cannot apply your own referral code. Share it with friends & family instead!',
+    };
+  }
+
+  if (params.referrerUid && params.referrerUid === params.currentUid) {
+    return {
+      allowed: false,
+      error:
+        'You cannot apply your own referral code. Share it with friends & family instead!',
+    };
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Determines which loyalty actions should run automatically and immediately
+ * the moment an appointment is marked Completed by the owner.
+ *
+ * - Referrer +1 Bonus Stamp: Always auto-awarded immediately to the referring
+ *   reward card holder if referralCodeUsed is present, not yet awarded, and
+ *   strictly not a self-referral.
+ * - Customer +1 Completion Stamp: Auto-awarded immediately for standard paid
+ *   oil changes (!applyLoyaltyReward) when a loyalty member matches and has
+ *   not yet been awarded for this appointment.
+ * - $35 Labor Credit Redemption: Auto-redeemed immediately if applyLoyaltyReward
+ *   is true and not yet redeemed.
+ */
+export function planCompletionLoyaltyFulfillment(
+  appointment: Pick<
+    Appointment,
+    | 'customerUid'
+    | 'email'
+    | 'phone'
+    | 'applyLoyaltyReward'
+    | 'loyaltyRewardRedeemed'
+    | 'loyaltyStampAwarded'
+    | 'referralCodeUsed'
+    | 'referrerUid'
+    | 'referrerStampAwarded'
+  >,
+  members: LoyaltyMember[]
+): {
+  customerMember: LoyaltyMember | null;
+  referrerMember: LoyaltyMember | null;
+  shouldRedeemReward: boolean;
+  shouldAwardCustomerStamp: boolean;
+  shouldAwardReferrerStamp: boolean;
+} {
+  const customerMember = findMemberForAppointment(appointment, members);
+  const rawReferrer = appointment.referralCodeUsed
+    ? findReferrerForAppointment(appointment, members)
+    : null;
+
+  // Strict anti-self-referral guard: never award referrer bonus to the same person
+  const isSelfReferral = Boolean(
+    rawReferrer &&
+      ((appointment.customerUid && rawReferrer.uid === appointment.customerUid) ||
+        (customerMember && rawReferrer.uid === customerMember.uid))
+  );
+  const referrerMember = isSelfReferral ? null : rawReferrer;
+
+  const shouldRedeemReward = Boolean(
+    appointment.applyLoyaltyReward &&
+      !appointment.loyaltyRewardRedeemed &&
+      customerMember &&
+      customerMember.availableRewards > 0
+  );
+
+  const shouldAwardCustomerStamp = Boolean(
+    !appointment.applyLoyaltyReward &&
+      !appointment.loyaltyStampAwarded &&
+      customerMember
+  );
+
+  const shouldAwardReferrerStamp = Boolean(
+    appointment.referralCodeUsed &&
+      !appointment.referrerStampAwarded &&
+      referrerMember
+  );
+
+  return {
+    customerMember,
+    referrerMember,
+    shouldRedeemReward,
+    shouldAwardCustomerStamp,
+    shouldAwardReferrerStamp,
+  };
+}
+
+/**
  * Builds the pre-written SMS referral message for 1-click copy.
  */
 export function buildReferralSmsCopy(
@@ -355,7 +469,7 @@ export function buildReferralSmsCopy(
 ): string {
   const cleanCode = normalizeReferralCodeInput(referralCode);
   const cleanUrl = (siteUrl || '').trim() || 'https://skiptheshopllc.com';
-  return `Hey! I use Skip The Shop L.L.C. for mobile oil changes right in my driveway—no waiting at a shop. Use my referral code ${cleanCode} when you book at ${cleanUrl} to get $5 off your first oil change!`;
+  return `Hey! I use Skip The Shop L.L.C. for mobile oil changes right in my driveway—no waiting at a shop. Create a free account at ${cleanUrl} and use my referral code ${cleanCode} when you book to get $5 off your first oil change!`;
 }
 
 /**
@@ -374,6 +488,6 @@ export function buildReferralEmailCopy(
     '',
     'I have been using Skip The Shop L.L.C. for mobile oil changes—they come right to your driveway or workplace so you never have to sit in a waiting room.',
     '',
-    `Use my referral code ${cleanCode} when you book online at ${cleanUrl} to get $5 off your first oil change!`,
+    `Create a free Driveway Rewards account at ${cleanUrl} and enter my referral code ${cleanCode} when you book to get $5 off your first oil change!`,
   ].join('\n');
 }

@@ -30,6 +30,7 @@ interface LoyaltyTabProps {
   authEmail: string | null;
   authDisplayName: string | null;
   isSignedInWithoutProfile: boolean;
+  initialAuthMode?: 'signin' | 'signup';
   onSignUp: (params: {
     firstName: string;
     lastName: string;
@@ -58,6 +59,7 @@ export function LoyaltyTab({
   authEmail,
   authDisplayName,
   isSignedInWithoutProfile,
+  initialAuthMode = 'signin',
   onSignUp,
   onCompleteProfile,
   onSignIn,
@@ -67,7 +69,7 @@ export function LoyaltyTab({
   onSwitchTab,
   onShowToast,
 }: LoyaltyTabProps) {
-  const [authMode, setAuthMode] = useState<AuthMode>('signin');
+  const [authMode, setAuthMode] = useState<AuthMode>(initialAuthMode);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -76,6 +78,12 @@ export function LoyaltyTab({
   const [submitting, setSubmitting] = useState(false);
   const [inlineError, setInlineError] = useState('');
   const [resetSentMessage, setResetSentMessage] = useState('');
+
+  useEffect(() => {
+    setAuthMode(initialAuthMode);
+    setInlineError('');
+    setResetSentMessage('');
+  }, [initialAuthMode]);
 
   const [copiedState, setCopiedState] = useState<'none' | 'code' | 'sms' | 'email'>('none');
 

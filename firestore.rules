@@ -148,7 +148,19 @@ service cloud.firestore {
         (!('loyaltyStampAwarded' in data) || data.loyaltyStampAwarded == false) &&
         (!('referrerStampAwarded' in data) || data.referrerStampAwarded == false) &&
         (!('loyaltyRewardRedeemed' in data) || data.loyaltyRewardRedeemed == false) &&
-        (!('referrerUid' in data) || data.referrerUid == '' || data.referrerUid != request.auth.uid);
+        (!('referrerUid' in data) || data.referrerUid == '' || data.referrerUid != request.auth.uid) &&
+        (
+          (!('referralCodeUsed' in data) || data.referralCodeUsed == '') ||
+          (
+            'referrerUid' in data &&
+            data.referrerUid != '' &&
+            data.referrerUid != request.auth.uid &&
+            exists(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)) &&
+            get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.active == true &&
+            get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.ownerUid == data.referrerUid &&
+            get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.ownerUid != request.auth.uid
+          )
+        );
     }
 
     function isValidBookedSlot(data) {
@@ -363,9 +375,9 @@ service cloud.firestore {
       allow delete: if isValidId(memberId) && isAdmin();
     }
 
-    // 4. Referral Codes Index (Non-PII Exact Single-Doc Lookup — Never Publicly Listable)
+    // 4. Referral Codes Index (Authenticated Single-Doc Lookup Only — Prevents Guest Probing & Self-Referrals)
     match /referralCodes/{codeId} {
-      allow get: if isValidReferralCodeId(codeId);
+      allow get: if isValidReferralCodeId(codeId) && isSignedIn();
       allow list: if isAdmin();
 
       allow create: if isValidReferralCodeId(codeId) &&

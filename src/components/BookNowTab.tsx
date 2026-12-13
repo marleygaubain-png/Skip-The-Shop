@@ -7,10 +7,12 @@ import {
   Check,
   CheckCircle2,
   Gift,
+  Lock,
   ScanLine,
   Search,
   Sparkles,
   Tag,
+  UserPlus,
   Wrench,
 } from 'lucide-react';
 import type {
@@ -69,6 +71,7 @@ interface BookNowTabProps {
   pendingApplyReward: boolean;
   onClearPendingReward: () => void;
   onLookupReferralCode: (rawCode: string) => Promise<ReferralCodeLookupResult>;
+  onOpenLoyaltyAuth: (mode: 'signin' | 'signup') => void;
   onSignInWithGoogle: () => void;
   browserNotifPermission: NotificationPermission | 'unsupported';
   onRequestBrowserAlerts: () => void;
@@ -89,6 +92,7 @@ export function BookNowTab({
   pendingApplyReward,
   onClearPendingReward,
   onLookupReferralCode,
+  onOpenLoyaltyAuth,
   onSignInWithGoogle,
   browserNotifPermission,
   onRequestBrowserAlerts,
@@ -183,6 +187,14 @@ export function BookNowTab({
     }
   }, [loyaltyMember]);
 
+  // Clear applied referral code if the user signs out (account required to prevent self-referrals)
+  useEffect(() => {
+    if (!isSignedIn) {
+      setAppliedReferral(null);
+      setReferralError('');
+    }
+  }, [isSignedIn]);
+
   const availableSlots = useMemo(
     () => getAvailableSlotsForDate(preferredDate, appointments, publicBookedSlots),
     [preferredDate, appointments, publicBookedSlots]
@@ -214,13 +226,20 @@ export function BookNowTab({
         laborPrice: estimateSummary.laborPrice,
         applyLoyaltyReward:
           applyLoyaltyReward && Boolean(loyaltyMember && loyaltyMember.availableRewards > 0),
-        hasValidReferralCode: Boolean(appliedReferral),
+        hasValidReferralCode: isSignedIn && Boolean(appliedReferral),
       }),
-    [estimateSummary.laborPrice, applyLoyaltyReward, loyaltyMember, appliedReferral]
+    [estimateSummary.laborPrice, applyLoyaltyReward, loyaltyMember, isSignedIn, appliedReferral]
   );
 
   const handleApplyReferralCode = async () => {
     setReferralError('');
+    if (!isSignedIn) {
+      setAppliedReferral(null);
+      setReferralError(
+        'Please sign in or create a free Driveway Rewards account to apply a referral code.'
+      );
+      return;
+    }
     if (!referralCodeInput.trim()) {
       setReferralError('Enter a referral code (e.g. JD4829) to apply $5 off.');
       return;
@@ -532,8 +551,8 @@ export function BookNowTab({
       quoteUpdatedAt: null,
       applyLoyaltyReward:
         applyLoyaltyReward && Boolean(loyaltyMember && loyaltyMember.availableRewards > 0),
-      referralCodeUsed: appliedReferral?.code || '',
-      referrerUid: appliedReferral?.ownerUid || '',
+      referralCodeUsed: isSignedIn ? appliedReferral?.code || '' : '',
+      referrerUid: isSignedIn ? appliedReferral?.ownerUid || '' : '',
       loyaltyStampAwarded: false,
       referrerStampAwarded: false,
       loyaltyRewardRedeemed: false,
@@ -1707,83 +1726,126 @@ export function BookNowTab({
             </label>
           )}
 
-          {/* Referral Code Input (Open to ALL customers: Guests & Loyalty Members) */}
-          <div>
-            <label
-              htmlFor="referralCodeInput"
-              className="block text-xs sm:text-sm font-bold text-navy mb-1.5"
+          {/* Referral Code Section (Requires Sign-In / Sign-Up to Prevent Self-Referrals) */}
+          {!isSignedIn ? (
+            <div
+              data-testid="referral-signin-gate"
+              className="rounded-xl bg-white border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
-              Have a Referral Code?{' '}
-              <span className="font-normal text-slate-500">
-                (New customers save $5 on their first oil change)
-              </span>
-            </label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
-                <Tag
-                  className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="referralCodeInput"
-                  type="text"
-                  maxLength={16}
-                  value={referralCodeInput}
-                  onChange={(e) => {
-                    setReferralCodeInput(e.target.value.toUpperCase());
-                    if (referralError) setReferralError('');
-                    if (appliedReferral) setAppliedReferral(null);
-                  }}
-                  placeholder="Enter code (e.g. JD4829)"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold uppercase tracking-wider text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                />
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-navy/10 text-navy flex items-center justify-center shrink-0 mt-0.5">
+                  <Lock className="w-4 h-4 text-crimson" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-xs sm:text-sm font-bold text-navy">
+                    Have a Referral Code? Save $5 on Your First Oil Change
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    Sign in or create a free Driveway Rewards account to apply a friend&apos;s
+                    referral code. Account verification prevents self-referrals and tracks your
+                    digital stamps automatically.
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                disabled={checkingReferral}
-                onClick={() => void handleApplyReferralCode()}
-                className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
-              >
-                {checkingReferral ? 'Checking...' : 'Apply'}
-              </button>
-            </div>
-
-            {appliedReferral && (
-              <div
-                role="status"
-                data-testid="referral-applied-badge"
-                className="mt-2.5 rounded-xl bg-emerald-50 border border-emerald-400 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-950 font-bold"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                  <span>
-                    Referral code applied! $5 off your first oil change ({appliedReferral.code}).
-                  </span>
-                </span>
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setAppliedReferral(null);
-                    setReferralCodeInput('');
-                  }}
-                  className="text-xs font-semibold text-emerald-800 hover:text-crimson underline"
+                  onClick={() => onOpenLoyaltyAuth('signup')}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap"
                 >
-                  Remove
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Create Free Account</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLoyaltyAuth('signin')}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap"
+                >
+                  Sign In
                 </button>
               </div>
-            )}
-
-            {referralError && (
-              <p
-                role="alert"
-                data-testid="referral-error-msg"
-                className="mt-2 text-xs font-semibold text-crimson flex items-center gap-1.5"
+            </div>
+          ) : (
+            <div>
+              <label
+                htmlFor="referralCodeInput"
+                className="block text-xs sm:text-sm font-bold text-navy mb-1.5"
               >
-                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{referralError}</span>
-              </p>
-            )}
-          </div>
+                Have a Referral Code?{' '}
+                <span className="font-normal text-slate-500">
+                  (New customers save $5 on their first oil change)
+                </span>
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
+                  <Tag
+                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="referralCodeInput"
+                    type="text"
+                    maxLength={16}
+                    value={referralCodeInput}
+                    onChange={(e) => {
+                      setReferralCodeInput(e.target.value.toUpperCase());
+                      if (referralError) setReferralError('');
+                      if (appliedReferral) setAppliedReferral(null);
+                    }}
+                    placeholder="Enter code (e.g. JD4829)"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold uppercase tracking-wider text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={checkingReferral}
+                  onClick={() => void handleApplyReferralCode()}
+                  className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
+                >
+                  {checkingReferral ? 'Checking...' : 'Apply'}
+                </button>
+              </div>
+
+              {appliedReferral && (
+                <div
+                  role="status"
+                  data-testid="referral-applied-badge"
+                  className="mt-2.5 rounded-xl bg-emerald-50 border border-emerald-400 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-950 font-bold"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <CheckCircle2
+                      className="w-4 h-4 text-emerald-600 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Referral code applied! $5 off your first oil change ({appliedReferral.code}).
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedReferral(null);
+                      setReferralCodeInput('');
+                    }}
+                    className="text-xs font-semibold text-emerald-800 hover:text-crimson underline"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+
+              {referralError && (
+                <p
+                  role="alert"
+                  data-testid="referral-error-msg"
+                  className="mt-2 text-xs font-semibold text-crimson flex items-center gap-1.5"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{referralError}</span>
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <button
