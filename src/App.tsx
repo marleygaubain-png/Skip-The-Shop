@@ -84,6 +84,10 @@ import {
   validateReferralUsageEligibility,
 } from './utils/loyaltyLogic';
 import { sanitizeBrandingInput } from './utils/ownerLogic';
+import {
+  formatCustomerTravelLine,
+  resolveAppointmentTravelFields,
+} from './utils/travelFeeLogic';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HowItWorksTab } from './components/HowItWorksTab';
@@ -1297,10 +1301,32 @@ export default function App() {
       totalQuote: number;
       quoteLineItems: QuoteLineItems | null;
       mechanicNote: string;
+      distanceMiles?: number | null;
+      freeRadiusMiles?: number;
+      travelRatePerMile?: number;
+      billableTravelMiles?: number;
+      calculatedTravelFee?: number;
+      finalTravelFee?: number;
+      travelFeeWaived?: boolean;
+      isOutsideStandardRadius?: boolean;
     }) => {
       const { appointment, laborPrice, partsQuote, totalQuote, quoteLineItems, mechanicNote } =
         params;
       const sanitizedItems = sanitizeQuoteLineItems(quoteLineItems);
+      const fallbackTravel = resolveAppointmentTravelFields(appointment);
+      const distanceMiles =
+        params.distanceMiles !== undefined ? params.distanceMiles : fallbackTravel.distanceMiles;
+      const freeRadiusMiles = params.freeRadiusMiles ?? fallbackTravel.freeRadiusMiles;
+      const travelRatePerMile = params.travelRatePerMile ?? fallbackTravel.travelRatePerMile;
+      const billableTravelMiles =
+        params.billableTravelMiles ?? fallbackTravel.billableTravelMiles;
+      const calculatedTravelFee =
+        params.calculatedTravelFee ?? fallbackTravel.calculatedTravelFee;
+      const finalTravelFee = params.finalTravelFee ?? fallbackTravel.finalTravelFee;
+      const travelFeeWaived = params.travelFeeWaived ?? fallbackTravel.travelFeeWaived;
+      const isOutsideStandardRadius =
+        params.isOutsideStandardRadius ?? fallbackTravel.isOutsideStandardRadius;
+
       if (isVerifiedOwner && appointment.source === 'cloud') {
         await ownerSendQuoteCloud({
           appointmentId: appointment.id,
@@ -1309,6 +1335,14 @@ export default function App() {
           totalQuote,
           quoteLineItems: sanitizedItems,
           mechanicNote,
+          distanceMiles,
+          freeRadiusMiles,
+          travelRatePerMile,
+          billableTravelMiles,
+          calculatedTravelFee,
+          finalTravelFee,
+          travelFeeWaived,
+          isOutsideStandardRadius,
         });
         showToast(`Quote ($${formatCurrency(totalQuote)}) sent live to ${appointment.customerName}!`);
         return;
@@ -1325,6 +1359,15 @@ export default function App() {
                 totalQuote,
                 quoteLineItems: sanitizedItems,
                 mechanicNote: mechanicNote.trim(),
+                distanceFromBaseMiles: distanceMiles,
+                distanceMiles,
+                freeRadiusMiles,
+                travelRatePerMile,
+                billableTravelMiles,
+                calculatedTravelFee,
+                finalTravelFee,
+                travelFeeWaived,
+                isOutsideStandardRadius,
                 status: 'Quoted',
                 quoteUpdatedAt: now,
                 updatedAt: now,
@@ -1336,12 +1379,18 @@ export default function App() {
       // Push live customer notification banner immediately for same-browser local testing
       const vehicleTitle =
         `${appointment.year} ${appointment.make} ${appointment.model}`.trim() || 'Your Vehicle';
+      const travelSummary = formatCustomerTravelLine({
+        finalTravelFee,
+        travelFeeWaived,
+        billableTravelMiles,
+        travelRatePerMile,
+      });
       const notif: CustomerNotification = {
         id: `notif-${now}-${Math.random().toString(36).slice(2, 6)}`,
         appointmentId: appointment.id,
         code: appointment.code,
         title: `Quote Ready for ${vehicleTitle} ($${formatCurrency(totalQuote)})`,
-        message: `${appointment.code}: Review your itemized Labor + Oil/Parts quote and Confirm or Decline your ${appointment.timeFrame} appointment.`,
+        message: `${appointment.code}: ${travelSummary}. Review your itemized quote and Confirm or Decline your ${appointment.timeFrame} appointment.`,
         type: 'quote',
         timestamp: now,
         unread: true,

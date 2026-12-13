@@ -14,6 +14,7 @@ import {
   resolveEmailLogoUrl,
 } from '../../utils/quoteEmailTemplate';
 import { DEFAULT_MECHANIC_NAME } from '../../utils/constants';
+import { resolveAppointmentTravelFields } from '../../utils/travelFeeLogic';
 
 export interface QuoteEmailModalPayload {
   appointment: Appointment;
@@ -21,6 +22,12 @@ export interface QuoteEmailModalPayload {
   partsQuote: number;
   quoteLineItems?: QuoteLineItems | null;
   mechanicNote: string;
+  distanceMiles?: number | null;
+  billableTravelMiles?: number;
+  travelRatePerMile?: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  isOutsideStandardRadius?: boolean;
 }
 
 interface QuoteEmailModalProps {
@@ -99,6 +106,7 @@ export function QuoteEmailModal({
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const vehicleTitle =
       `${appointment.year} ${appointment.make} ${appointment.model}`.trim() || 'Your Vehicle';
+    const resolvedTravel = resolveAppointmentTravelFields(appointment);
 
     return buildBrandedQuoteEmail({
       email: appointment.email,
@@ -118,6 +126,16 @@ export function QuoteEmailModal({
       addons: appointment.addons,
       laborPrice,
       partsQuote,
+      distanceMiles:
+        payload.distanceMiles !== undefined
+          ? payload.distanceMiles
+          : resolvedTravel.distanceMiles,
+      billableTravelMiles: payload.billableTravelMiles ?? resolvedTravel.billableTravelMiles,
+      travelRatePerMile: payload.travelRatePerMile ?? resolvedTravel.travelRatePerMile,
+      finalTravelFee: payload.finalTravelFee ?? resolvedTravel.finalTravelFee,
+      travelFeeWaived: payload.travelFeeWaived ?? resolvedTravel.travelFeeWaived,
+      isOutsideStandardRadius:
+        payload.isOutsideStandardRadius ?? resolvedTravel.isOutsideStandardRadius,
       quoteLineItems: quoteLineItems ?? appointment.quoteLineItems ?? null,
       mechanicNote,
       ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,

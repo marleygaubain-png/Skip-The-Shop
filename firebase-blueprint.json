@@ -44,7 +44,39 @@
         },
         "distanceFromBaseMiles": {
           "type": "number",
-          "description": "Calculated Haversine distance in miles from base location (null if unknown)."
+          "description": "Legacy-compatible calculated road distance in miles from local dispatch hub (null if unknown)."
+        },
+        "distanceMiles": {
+          "type": "number",
+          "description": "Calculated one-way driving distance in miles from local dispatch hub rounded to 0.1 mi (null if unknown)."
+        },
+        "freeRadiusMiles": {
+          "type": "number",
+          "description": "Free local dispatch radius in miles (default 5)."
+        },
+        "travelRatePerMile": {
+          "type": "number",
+          "description": "Extended travel rate in USD per one-way mile beyond the free radius (default 3.00)."
+        },
+        "billableTravelMiles": {
+          "type": "number",
+          "description": "One-way miles past the free local radius rounded to 0.1 mi."
+        },
+        "calculatedTravelFee": {
+          "type": "number",
+          "description": "Auto-calculated extended travel fee in USD (billableTravelMiles * travelRatePerMile)."
+        },
+        "finalTravelFee": {
+          "type": "number",
+          "description": "Final travel fee in USD included in totalQuote (defaults to calculatedTravelFee; owner-editable or $0 when waived)."
+        },
+        "travelFeeWaived": {
+          "type": "boolean",
+          "description": "Owner-controlled flag indicating the travel fee was waived ($0.00)."
+        },
+        "isOutsideStandardRadius": {
+          "type": "boolean",
+          "description": "Flag indicating distanceMiles exceeds the standard 25-mile radius and requires owner extended-range review."
         },
         "date": {
           "type": "string",

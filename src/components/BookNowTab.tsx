@@ -10,6 +10,7 @@ import {
   Gauge,
   Gift,
   Lock,
+  MapPin,
   ScanLine,
   Search,
   Sparkles,
@@ -66,6 +67,15 @@ import {
   PRIVACY_ACCOUNT_NOTICE,
 } from '../utils/garageLogic';
 import { verifyServiceRadius } from '../utils/serviceRadius';
+import {
+  calculateTravelFeeBreakdown,
+  FREE_TRAVEL_RADIUS_MILES,
+  getInitialEstimateTravelDisplay,
+  INITIAL_ESTIMATE_TRANSPARENCY_NOTE,
+  MAX_STANDARD_RADIUS_MILES,
+  resolveAppointmentTravelFields,
+  TRAVEL_RATE_PER_MILE,
+} from '../utils/travelFeeLogic';
 import { BrandLogo } from './BrandLogo';
 
 interface BookNowTabProps {
@@ -202,6 +212,7 @@ export function BookNowTab({
   // Radius check & submission state
   const [checkingAddress, setCheckingAddress] = useState(false);
   const [addressCheckResult, setAddressCheckResult] = useState<ServiceRadiusResult | null>(null);
+  const addressCheckSeqRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [submittingLabel, setSubmittingLabel] = useState('');
   const [confirmedAppt, setConfirmedAppt] = useState<Appointment | null>(null);
@@ -383,6 +394,51 @@ export function BookNowTab({
       isReturning,
       appliedReferral,
     ]
+  );
+
+  // Auto-calculate travel distance & fee live as customer enters/prefills their service address
+  useEffect(() => {
+    const trimmed = address.trim();
+    if (trimmed.length < 5) {
+      setAddressCheckResult(null);
+      setCheckingAddress(false);
+      return;
+    }
+
+    const seq = ++addressCheckSeqRef.current;
+    const timer = window.setTimeout(async () => {
+      setCheckingAddress(true);
+      try {
+        const res = await verifyServiceRadius(trimmed);
+        if (addressCheckSeqRef.current === seq) {
+          setAddressCheckResult(res);
+        }
+      } finally {
+        if (addressCheckSeqRef.current === seq) {
+          setCheckingAddress(false);
+        }
+      }
+    }, 320);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [address]);
+
+  const resolvedDistanceMiles =
+    addressCheckResult?.resolved && typeof addressCheckResult.distanceMiles === 'number'
+      ? addressCheckResult.distanceMiles
+      : null;
+
+  const initialTravelDisplay = useMemo(
+    () => getInitialEstimateTravelDisplay(resolvedDistanceMiles),
+    [resolvedDistanceMiles]
+  );
+
+  const estimatedInitialTotal = useMemo(
+    () =>
+      Number((loyaltyDiscounts.estimatedLaborAfterDiscounts + initialTravelDisplay.travelFee).toFixed(2)),
+    [loyaltyDiscounts.estimatedLaborAfterDiscounts, initialTravelDisplay.travelFee]
   );
 
   const vehicleAlreadyInGarage = useMemo(
@@ -683,10 +739,13 @@ export function BookNowTab({
       setAddressCheckResult(null);
       return null;
     }
+    const seq = ++addressCheckSeqRef.current;
     setCheckingAddress(true);
     const res = await verifyServiceRadius(trimmed);
-    setAddressCheckResult(res);
-    setCheckingAddress(false);
+    if (addressCheckSeqRef.current === seq) {
+      setAddressCheckResult(res);
+      setCheckingAddress(false);
+    }
     return res;
   };
 
@@ -716,7 +775,7 @@ export function BookNowTab({
     }
 
     setSubmitting(true);
-    setSubmittingLabel('Verifying 25-Mile Service Radius...');
+    setSubmittingLabel('Calculating Service Distance & Travel...');
 
     const radiusCheck = await verifyServiceRadius(address);
     setAddressCheckResult(radiusCheck);
@@ -725,13 +784,16 @@ export function BookNowTab({
       setSubmitting(false);
       setSubmittingLabel('');
       onShowToast(
-        'Please include your Utah city and 5-digit ZIP code so we can verify our 25-mile radius.',
+        'Please include your Utah city and 5-digit ZIP code so we can calculate dispatch distance.',
         'error'
       );
       return;
     }
 
-    if (!radiusCheck.withinRadius) {
+    if (
+      !radiusCheck.withinRadius &&
+      (radiusCheck.distanceMiles === null || radiusCheck.distanceMiles === undefined)
+    ) {
       setSubmitting(false);
       setSubmittingLabel('');
       onOutsideRadiusBlocked(radiusCheck);
@@ -740,6 +802,7 @@ export function BookNowTab({
 
     setSubmittingLabel('Submitting Request...');
 
+    const travelBreakdown = calculateTravelFeeBreakdown(radiusCheck.distanceMiles ?? null);
     const now = Date.now();
     const draft: Omit<Appointment, 'id'> = {
       code: generateConfirmationCode(),
@@ -748,7 +811,15 @@ export function BookNowTab({
       phone: phone.trim(),
       email: email.trim(),
       address: address.trim(),
-      distanceFromBaseMiles: radiusCheck.distanceMiles ?? null,
+      distanceFromBaseMiles: travelBreakdown.distanceMiles,
+      distanceMiles: travelBreakdown.distanceMiles,
+      freeRadiusMiles: travelBreakdown.freeRadiusMiles,
+      travelRatePerMile: travelBreakdown.travelRatePerMile,
+      billableTravelMiles: travelBreakdown.billableTravelMiles,
+      calculatedTravelFee: travelBreakdown.calculatedTravelFee,
+      finalTravelFee: travelBreakdown.calculatedTravelFee,
+      travelFeeWaived: false,
+      isOutsideStandardRadius: travelBreakdown.isOutsideStandardRadius,
       date: preferredDate,
       timeFrame: selectedSlot,
       vin: sanitizeVin(vin),
@@ -920,7 +991,7 @@ export function BookNowTab({
           <div className="grid sm:grid-cols-2 gap-3.5 py-5 text-sm text-slate-700">
             <div>
               <strong>Package:</strong> {confirmedAppt.packageType} ($
-              {confirmedAppt.laborPrice.toFixed(2)} Labor/Travel)
+              {confirmedAppt.laborPrice.toFixed(2)} Labor)
             </div>
             <div>
               <strong>Vehicle:</strong> {confirmedAppt.year} {confirmedAppt.make}{' '}
@@ -937,7 +1008,26 @@ export function BookNowTab({
             </div>
             <div className="sm:col-span-2">
               <strong>Service Address:</strong> {confirmedAppt.address}
+              {(() => {
+                const t = resolveAppointmentTravelFields(confirmedAppt);
+                if (t.distanceMiles === null) return null;
+                return (
+                  <span className="block text-xs text-slate-500 mt-0.5 tabular-nums">
+                    Distance from local dispatch area: <strong>{t.distanceMiles.toFixed(1)} mi</strong> ·{' '}
+                    {t.calculatedTravelFee === 0
+                      ? 'Mobile Dispatch & Travel: $0.00 (Included — Within 5-Mile Local Zone)'
+                      : `Estimated Extended Travel: $${t.calculatedTravelFee.toFixed(2)} (${t.billableTravelMiles.toFixed(1)} mi past 5-mi free zone @ $${t.travelRatePerMile.toFixed(2)}/mi)`}
+                  </span>
+                );
+              })()}
             </div>
+            {confirmedAppt.isOutsideStandardRadius && (
+              <div className="sm:col-span-2 bg-amber-50 border border-amber-300 text-amber-950 rounded-lg px-3.5 py-2.5 text-xs font-semibold">
+                Outside our standard {MAX_STANDARD_RADIUS_MILES}-mile range — our mechanic will
+                review extended availability and include your confirmed travel fee in your final
+                quote before locking in your time slot.
+              </div>
+            )}
             {confirmedAppt.partBrandPreferences && (
               <div className="sm:col-span-2 text-navy bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
                 <strong>Part Brand Preferences</strong>{' '}
@@ -1032,6 +1122,25 @@ export function BookNowTab({
               <span>
                 Oil &amp; Parts: <strong className="text-white">{estimateSummary.partsBadge}</strong>
               </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Dispatch &amp; Travel:{' '}
+                <strong
+                  className={
+                    initialTravelDisplay.tier === 'local'
+                      ? 'text-emerald-300'
+                      : initialTravelDisplay.tier === 'outside-standard'
+                        ? 'text-amber-300'
+                        : 'text-white'
+                  }
+                >
+                  {initialTravelDisplay.tier === 'unknown'
+                    ? `Free ≤ ${FREE_TRAVEL_RADIUS_MILES} mi · $${TRAVEL_RATE_PER_MILE.toFixed(2)}/mi past`
+                    : initialTravelDisplay.tier === 'local'
+                      ? '$0.00 (5-Mi Local Zone)'
+                      : `+${initialTravelDisplay.amountText} (${initialTravelDisplay.distanceMiles?.toFixed(1)} mi)`}
+                </strong>
+              </span>
             </div>
             <p className="text-xs text-emerald-300 font-medium">{estimateSummary.addonsText}</p>
             {loyaltyDiscounts.rewardDiscount > 0 && (
@@ -1050,16 +1159,18 @@ export function BookNowTab({
             <div className="flex items-baseline md:justify-end gap-1.5">
               {loyaltyDiscounts.totalDiscount > 0 && (
                 <span className="font-slab text-base font-bold text-slate-400 line-through tabular-nums">
-                  {estimateSummary.priceNumberText}
+                  ${(estimateSummary.laborPrice + initialTravelDisplay.travelFee).toFixed(2)}
                 </span>
               )}
               <span
                 data-testid="booking-summary-labor"
                 className="font-slab text-2xl sm:text-3xl font-black text-white tabular-nums"
               >
-                ${loyaltyDiscounts.estimatedLaborAfterDiscounts.toFixed(2)}
+                ${estimatedInitialTotal.toFixed(2)}
               </span>
-              <span className="text-xs font-bold text-chrome">Labor/Travel</span>
+              <span className="text-xs font-bold text-chrome">
+                {initialTravelDisplay.travelFee > 0 ? 'Est. Labor + Travel' : 'Est. Labor & Dispatch'}
+              </span>
             </div>
             <span className="block text-[11px] text-chrome mt-0.5 max-w-xs md:ml-auto">
               {estimateSummary.partsNote}
@@ -1928,7 +2039,11 @@ export function BookNowTab({
                   value={address}
                   onChange={(e) => {
                     setAddress(e.target.value);
-                    if (addressCheckResult) setAddressCheckResult(null);
+                  }}
+                  onBlur={() => {
+                    if (address.trim().length >= 5) {
+                      void runAddressRadiusCheck();
+                    }
                   }}
                   placeholder="e.g. 123 Maple St, South Jordan, UT 84095"
                   className="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
@@ -1939,35 +2054,73 @@ export function BookNowTab({
                   onClick={() => void runAddressRadiusCheck()}
                   className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
                 >
-                  {checkingAddress ? 'Checking...' : 'Check Radius'}
+                  {checkingAddress ? 'Checking...' : 'Check Distance'}
                 </button>
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
-                Must be within our <strong>25-mile mobile service radius</strong> (include city or
-                5-digit ZIP).
+                Free local dispatch within <strong>{FREE_TRAVEL_RADIUS_MILES} miles</strong> ·{' '}
+                <strong>${TRAVEL_RATE_PER_MILE.toFixed(2)}/mi</strong> beyond {FREE_TRAVEL_RADIUS_MILES}{' '}
+                miles (include city or 5-digit ZIP for instant estimate).
               </p>
             </div>
           </div>
 
           {addressCheckResult && (
-            <div className="mt-3" role="status" aria-live="polite">
+            <div className="mt-3" role="status" aria-live="polite" data-testid="address-distance-status">
               {!addressCheckResult.resolved ? (
                 <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-amber-50 border border-amber-300 text-amber-950 font-medium">
                   {addressCheckResult.error}
                 </div>
-              ) : addressCheckResult.withinRadius ? (
+              ) : initialTravelDisplay.tier === 'local' ? (
                 <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-emerald-50 border border-emerald-400 text-emerald-950 flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
                   <div>
                     <p className="font-bold text-emerald-900">
-                      Inside Our 25-Mile Service Area
-                      {addressCheckResult.distanceMiles !== null &&
-                      addressCheckResult.distanceMiles !== undefined
-                        ? ` (~${addressCheckResult.distanceMiles} miles)`
-                        : ''}
+                      Distance from local dispatch area:{' '}
+                      <span className="tabular-nums">
+                        {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
+                      </span>{' '}
+                      · <span className="text-emerald-700">Included — Within 5-Mile Local Zone</span>
                     </p>
                     <p className="text-xs text-emerald-800">
-                      Matched: <strong>{addressCheckResult.matchedLabel}</strong>
+                      Matched: <strong>{addressCheckResult.matchedLabel}</strong> — $0.00 mobile travel fee.
+                    </p>
+                  </div>
+                </div>
+              ) : initialTravelDisplay.tier === 'extended' ? (
+                <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-blue-50 border border-navy/30 text-navy flex items-center gap-2.5">
+                  <MapPin className="w-5 h-5 text-navy shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="font-bold text-navy">
+                      Distance from local dispatch area:{' '}
+                      <span className="tabular-nums">
+                        {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
+                      </span>{' '}
+                      ·{' '}
+                      <span className="text-crimson tabular-nums">
+                        {initialTravelDisplay.amountText} Extended Travel
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-700">
+                      Matched: <strong>{addressCheckResult.matchedLabel}</strong> —{' '}
+                      {initialTravelDisplay.subtext}.
+                    </p>
+                  </div>
+                </div>
+              ) : initialTravelDisplay.tier === 'outside-standard' ? (
+                <div className="rounded-xl p-4 text-xs sm:text-sm bg-amber-50 border border-amber-400 text-amber-950 flex items-start gap-2.5">
+                  <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-slab font-extrabold text-amber-950">
+                      Extended Range Notice · Distance from local dispatch area:{' '}
+                      <span className="tabular-nums">
+                        {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
+                      </span>
+                    </p>
+                    <p className="text-xs text-amber-900 mt-0.5">
+                      {initialTravelDisplay.outsideNotice} Estimated travel:{' '}
+                      <strong className="tabular-nums">{initialTravelDisplay.amountText}</strong> (
+                      {initialTravelDisplay.subtext}).
                     </p>
                   </div>
                 </div>
@@ -1976,16 +2129,11 @@ export function BookNowTab({
                   <AlertCircle className="w-5 h-5 text-crimson shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
                     <p className="font-slab font-extrabold text-crimson">
-                      Outside Our 25-Mile Mileage Restriction
+                      Outside Our Utah Service Territory
                     </p>
                     <p className="text-xs text-slate-700 mt-0.5">
-                      {addressCheckResult.matchedLabel} is{' '}
-                      {addressCheckResult.distanceMiles !== null &&
-                      addressCheckResult.distanceMiles !== undefined
-                        ? `approximately ${addressCheckResult.distanceMiles} miles away`
-                        : 'outside our current territory'}
-                      . Try a workplace address inside Salt Lake Valley, North Utah County, or
-                      Tooele Valley.
+                      {addressCheckResult.matchedLabel} is outside our current service territory.
+                      Try a workplace or residential address in Utah.
                     </p>
                   </div>
                 </div>
@@ -2050,6 +2198,178 @@ export function BookNowTab({
               <Bell className="w-4 h-4 text-crimson-light" aria-hidden="true" />
               <span>{alertBtnText}</span>
             </button>
+          </div>
+        </div>
+
+        {/* Live Itemized Initial Service Estimate Card */}
+        <div
+          data-testid="initial-service-estimate-card"
+          className="rounded-2xl border-2 border-navy/20 bg-white shadow-sm overflow-hidden"
+        >
+          <div className="bg-navy text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-slab text-base sm:text-lg font-extrabold text-white">
+                Initial Service Estimate
+              </h3>
+              <p className="text-[11px] text-chrome">
+                Live itemized preview based on your selected package, add-ons, and service address
+              </p>
+            </div>
+            {initialTravelDisplay.distanceMiles !== null ? (
+              <span
+                data-testid="initial-estimate-distance-label"
+                className="text-xs font-bold bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-chrome-light tabular-nums"
+              >
+                Distance from local dispatch area: {initialTravelDisplay.distanceMiles.toFixed(1)} mi
+              </span>
+            ) : (
+              <span className="text-xs font-semibold text-chrome">
+                {checkingAddress ? 'Calculating distance...' : 'Enter address above for travel calculation'}
+              </span>
+            )}
+          </div>
+
+          <div className="p-5 space-y-3 text-sm">
+            {/* Selected Service Package */}
+            <div className="flex items-start justify-between gap-4 pb-2.5 border-b border-slate-100">
+              <div>
+                <p className="font-bold text-navy">{estimateSummary.pkgName}</p>
+                <p className="text-xs text-slate-500">Base mobile labor &amp; local dispatch</p>
+              </div>
+              <span className="font-bold text-navy tabular-nums shrink-0">
+                ${estimateSummary.laborPrice.toFixed(2)}
+              </span>
+            </div>
+
+            {/* Selected Add-Ons */}
+            {selectedAddons.length > 0 && (
+              <div className="flex items-start justify-between gap-4 pb-2.5 border-b border-slate-100">
+                <div>
+                  <p className="font-semibold text-emerald-800">Add-On Installation Labor</p>
+                  <p className="text-xs text-slate-500">{selectedAddons.join(' · ')}</p>
+                </div>
+                <span className="font-extrabold text-emerald-700 tabular-nums shrink-0">
+                  $0.00 FREE
+                </span>
+              </div>
+            )}
+
+            {/* Oil, Filter & Parts */}
+            <div className="flex items-start justify-between gap-4 pb-2.5 border-b border-slate-100">
+              <div>
+                <p className="font-semibold text-navy">Oil, Filter &amp; Requested Parts</p>
+                <p className="text-xs text-slate-500">{estimateSummary.partsNote}</p>
+              </div>
+              <span className="text-xs font-bold text-slate-600 shrink-0 text-right">
+                {estimateSummary.partsBadge}
+              </span>
+            </div>
+
+            {/* Loyalty / Referral Discounts */}
+            {loyaltyDiscounts.rewardDiscount > 0 && (
+              <div className="flex items-start justify-between gap-4 pb-2.5 border-b border-slate-100 text-amber-900">
+                <div>
+                  <p className="font-bold">Driveway Rewards Labor Credit</p>
+                  <p className="text-xs text-amber-800">Redeemed loyalty reward credit</p>
+                </div>
+                <span className="font-extrabold tabular-nums shrink-0">
+                  -${loyaltyDiscounts.rewardDiscount.toFixed(2)}
+                </span>
+              </div>
+            )}
+
+            {loyaltyDiscounts.referralDiscount > 0 && appliedReferral && (
+              <div className="flex items-start justify-between gap-4 pb-2.5 border-b border-slate-100 text-emerald-900">
+                <div>
+                  <p className="font-bold">New-Customer Referral Discount</p>
+                  <p className="text-xs text-emerald-800">Code {appliedReferral.code}</p>
+                </div>
+                <span className="font-extrabold tabular-nums shrink-0">
+                  -${loyaltyDiscounts.referralDiscount.toFixed(2)}
+                </span>
+              </div>
+            )}
+
+            {/* Mobile Dispatch & Travel Line Item */}
+            <div
+              data-testid="initial-estimate-travel-row"
+              className="flex flex-col gap-2 pb-3 border-b border-slate-200"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-navy">Mobile Dispatch &amp; Travel</span>
+                    {initialTravelDisplay.tier === 'local' && initialTravelDisplay.badgeText && (
+                      <span
+                        data-testid="travel-local-badge"
+                        className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 text-[11px] font-extrabold"
+                      >
+                        {initialTravelDisplay.badgeText}
+                      </span>
+                    )}
+                  </div>
+                  {initialTravelDisplay.subtext && (
+                    <p
+                      data-testid="travel-subtext"
+                      className="text-xs text-slate-600"
+                    >
+                      {initialTravelDisplay.subtext}
+                    </p>
+                  )}
+                </div>
+                <span
+                  data-testid="initial-estimate-travel-amount"
+                  className={`font-extrabold tabular-nums shrink-0 ${
+                    initialTravelDisplay.tier === 'local'
+                      ? 'text-emerald-700'
+                      : initialTravelDisplay.travelFee > 0
+                        ? 'text-crimson'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  {initialTravelDisplay.amountText}
+                </span>
+              </div>
+
+              {initialTravelDisplay.tier === 'outside-standard' &&
+                initialTravelDisplay.outsideNotice && (
+                  <div
+                    data-testid="travel-outside-notice"
+                    className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-950 flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{initialTravelDisplay.outsideNotice}</span>
+                  </div>
+                )}
+            </div>
+
+            {/* Estimated Total */}
+            <div className="flex items-baseline justify-between gap-4 pt-1">
+              <div>
+                <p className="font-slab text-base sm:text-lg font-black text-navy">
+                  Estimated Total
+                </p>
+                {anyMechanicProvidedParts && (
+                  <p className="text-[11px] text-slate-500">
+                    Plus vehicle-specific oil/filter or requested parts quoted before confirmation
+                  </p>
+                )}
+              </div>
+              <span
+                data-testid="initial-estimate-total"
+                className="font-slab text-2xl sm:text-3xl font-black text-crimson tabular-nums"
+              >
+                ${estimatedInitialTotal.toFixed(2)}
+              </span>
+            </div>
+
+            {/* Transparent Dispatch & Quote Confirmation Note */}
+            <p
+              data-testid="initial-estimate-transparency-note"
+              className="text-xs text-slate-600 bg-offwhite border border-slate-200 rounded-xl p-3.5 leading-relaxed"
+            >
+              {INITIAL_ESTIMATE_TRANSPARENCY_NOTE}
+            </p>
           </div>
         </div>
 

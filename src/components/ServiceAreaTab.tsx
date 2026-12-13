@@ -7,6 +7,11 @@ import {
   SERVICE_AREA_REGIONS,
 } from '../utils/constants';
 import { verifyServiceRadius } from '../utils/serviceRadius';
+import {
+  FREE_TRAVEL_RADIUS_MILES,
+  getInitialEstimateTravelDisplay,
+  TRAVEL_RATE_PER_MILE,
+} from '../utils/travelFeeLogic';
 
 interface ServiceAreaTabProps {
   onBookWithAddress: (address: string) => void;
@@ -51,9 +56,10 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
             We provide driveway &amp; workplace mobile oil changes across{' '}
             <strong className="text-white">
               Salt Lake Valley, North Utah County, and Tooele Valley
-            </strong>{' '}
-            within our 25-mile mobile service radius. Check our covered cities below or test your
-            exact address right away.
+            </strong>
+            . Dispatch is <strong className="text-emerald-300">FREE within {FREE_TRAVEL_RADIUS_MILES} miles</strong>{' '}
+            of our local hub and <strong className="text-white">${TRAVEL_RATE_PER_MILE.toFixed(2)}/mile</strong>{' '}
+            beyond {FREE_TRAVEL_RADIUS_MILES} miles within our standard 25-mile service area.
           </p>
         </div>
 
@@ -64,7 +70,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
               htmlFor="quickRadiusInput"
               className="block font-slab font-bold text-navy text-sm sm:text-base mb-2.5"
             >
-              Check My ZIP / City (25-Mile Mobile Service Radius)
+              Check My ZIP / City (5-Mi Free Local Zone · 25-Mi Standard Area)
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
@@ -84,82 +90,104 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
               </button>
             </div>
             <p className="text-[11px] text-slate-500 mt-2">
-              Distances shown are approximate straight-line miles from our service base; final
-              availability is verified by your street address.
+              Distances shown are estimated one-way road miles from our local dispatch area; final
+              mileage and availability are confirmed with your quote.
             </p>
           </form>
 
-          {result && (
-            <div className="mt-4" role="status" aria-live="polite">
-              {!result.resolved ? (
-                <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-amber-50 border border-amber-300 text-amber-950 font-medium">
-                  {result.error}
-                </div>
-              ) : result.withinRadius ? (
-                <div className="rounded-xl p-4 text-xs sm:text-sm bg-emerald-50 border border-emerald-400 text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5">
-                    <CheckCircle2
-                      className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"
+          {result && (() => {
+            const travelDisplay = getInitialEstimateTravelDisplay(
+              result.resolved ? (result.distanceMiles ?? null) : null
+            );
+            return (
+              <div className="mt-4" role="status" aria-live="polite">
+                {!result.resolved ? (
+                  <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-amber-50 border border-amber-300 text-amber-950 font-medium">
+                    {result.error}
+                  </div>
+                ) : result.withinRadius ? (
+                  <div className="rounded-xl p-4 text-xs sm:text-sm bg-emerald-50 border border-emerald-400 text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2
+                        className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <p className="font-bold text-emerald-900">
+                          You&apos;re Inside Our Standard 25-Mile Service Area!
+                          {travelDisplay.distanceMiles !== null
+                            ? ` (Distance from local dispatch area: ${travelDisplay.distanceMiles.toFixed(1)} mi)`
+                            : ''}
+                        </p>
+                        <p className="text-xs text-emerald-800 mt-0.5">
+                          Matched: <strong>{result.matchedLabel}</strong> —{' '}
+                          {travelDisplay.tier === 'local'
+                            ? 'Mobile Dispatch & Travel: $0.00 (Included — Within 5-Mile Local Zone).'
+                            : `Estimated Travel: ${travelDisplay.amountText} (${travelDisplay.subtext}).`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
+                      className="inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors"
+                    >
+                      <span>Book This Area</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : result.distanceMiles !== null && result.distanceMiles !== undefined ? (
+                  <div className="rounded-xl p-4 text-xs sm:text-sm bg-amber-50 border border-amber-400 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle
+                        className="w-5 h-5 text-amber-700 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <div className="space-y-1">
+                        <p className="font-slab font-extrabold text-amber-950 text-sm sm:text-base">
+                          Outside Standard 25-Mile Range (Distance from local dispatch area:{' '}
+                          {result.distanceMiles.toFixed(1)} mi)
+                        </p>
+                        <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
+                          {travelDisplay.outsideNotice} Estimated extended travel:{' '}
+                          <strong>{travelDisplay.amountText}</strong> ({travelDisplay.subtext}).
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
+                      className="inline-flex items-center justify-center gap-1.5 bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors shrink-0"
+                    >
+                      <span>Request Extended Quote</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-xl p-4 text-xs sm:text-sm bg-red-50 border border-crimson text-slate-800 flex items-start gap-3">
+                    <AlertCircle
+                      className="w-5 h-5 text-crimson shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
-                    <div>
-                      <p className="font-bold text-emerald-900">
-                        You&apos;re Inside Our 25-Mile Service Area!
-                        {result.distanceMiles !== null && result.distanceMiles !== undefined
-                          ? ` (~${result.distanceMiles} miles)`
-                          : ''}
+                    <div className="space-y-1">
+                      <p className="font-slab font-extrabold text-crimson text-sm sm:text-base">
+                        Outside Our Utah Service Territory
                       </p>
-                      <p className="text-xs text-emerald-800 mt-0.5">
-                        Matched: <strong>{result.matchedLabel}</strong> — Mobile driveway &amp;
-                        workplace service available.
+                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                        Your location ({result.matchedLabel}) is outside our current service
+                        territory. Commute into Salt Lake Valley, North Utah County, or Tooele? We
+                        can service your vehicle right at your workplace. Call/Text{' '}
+                        <a href={BUSINESS_PHONE_HREF} className="font-bold text-crimson underline">
+                          {BUSINESS_PHONE_DISPLAY}
+                        </a>
+                        .
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
-                    className="inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors"
-                  >
-                    <span>Book This Area</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <div className="rounded-xl p-4 text-xs sm:text-sm bg-red-50 border border-crimson text-slate-800 flex items-start gap-3">
-                  <AlertCircle
-                    className="w-5 h-5 text-crimson shrink-0 mt-0.5"
-                    aria-hidden="true"
-                  />
-                  <div className="space-y-1">
-                    <p className="font-slab font-extrabold text-crimson text-sm sm:text-base">
-                      We&apos;re Sorry — Outside Our Current 25-Mile Mileage Restriction
-                    </p>
-                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                      Thank you for checking out <strong>Skip The Shop L.L.C.</strong> Your
-                      location ({result.matchedLabel}) is{' '}
-                      {result.distanceMiles !== null && result.distanceMiles !== undefined ? (
-                        <>
-                          approximately <strong>{result.distanceMiles} miles</strong> away
-                        </>
-                      ) : (
-                        'outside our current service territory'
-                      )}
-                      , which exceeds our <strong>25-mile mobile service radius</strong>.
-                    </p>
-                    <p className="text-xs text-slate-600 pt-1">
-                      <strong>Tip:</strong> Commute into Salt Lake Valley, North Utah County, or
-                      Tooele? We can service your vehicle right at your workplace. Questions?
-                      Call/Text{' '}
-                      <a href={BUSINESS_PHONE_HREF} className="font-bold text-crimson underline">
-                        {BUSINESS_PHONE_DISPLAY}
-                      </a>
-                      .
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Serviceable City Regions */}

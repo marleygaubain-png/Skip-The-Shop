@@ -46,11 +46,16 @@ import {
   findReferrerForAppointment,
 } from '../../utils/loyaltyLogic';
 import {
+  buildQuoteSmsBody,
   buildQuoteSmsHref,
   computeOwnerKpis,
   computeQuoteTotal,
   filterOwnerAppointments,
 } from '../../utils/ownerLogic';
+import {
+  calculateTravelFeeBreakdown,
+  resolveAppointmentTravelFields,
+} from '../../utils/travelFeeLogic';
 import { ItemizedInvoiceBuilder } from './ItemizedInvoiceBuilder';
 import { QuoteEmailModal, type QuoteEmailModalPayload } from './QuoteEmailModal';
 import { VinPartsDecoderPanel } from './VinPartsDecoderPanel';
@@ -74,6 +79,14 @@ interface OwnerDispatchTabProps {
     totalQuote: number;
     quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
+    distanceMiles: number | null;
+    freeRadiusMiles: number;
+    travelRatePerMile: number;
+    billableTravelMiles: number;
+    calculatedTravelFee: number;
+    finalTravelFee: number;
+    travelFeeWaived: boolean;
+    isOutsideStandardRadius: boolean;
   }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;
   onAwardLoyaltyStamp: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
@@ -145,8 +158,21 @@ function DispatchBookingCard({
   onShowToast,
 }: DispatchCardProps) {
   const normStatus = normalizeStatus(appt.status);
+  const initialTravel = resolveAppointmentTravelFields(appt);
   const [laborInput, setLaborInput] = useState<string>(() =>
     String(appt.laborPrice ?? (appt.packageType === 'Basic Service' ? 35 : 50))
+  );
+  const [distanceInput, setDistanceInput] = useState<string>(() =>
+    initialTravel.distanceMiles !== null ? String(initialTravel.distanceMiles) : ''
+  );
+  const [travelFeeWaived, setTravelFeeWaived] = useState<boolean>(() =>
+    initialTravel.travelFeeWaived
+  );
+  const [manualTravelFeeInput, setManualTravelFeeInput] = useState<string>(() =>
+    !initialTravel.travelFeeWaived &&
+    initialTravel.finalTravelFee !== initialTravel.calculatedTravelFee
+      ? String(initialTravel.finalTravelFee)
+      : ''
   );
   const [quoteLineItems, setQuoteLineItems] = useState<QuoteLineItems>(() =>
     createDefaultQuoteLineItems(appt)
@@ -156,29 +182,69 @@ function DispatchBookingCard({
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [awardingAction, setAwardingAction] = useState<string | null>(null);
   const [copiedVin, setCopiedVin] = useState(false);
+  const [copiedSms, setCopiedSms] = useState(false);
 
   // Sync draft inputs if backend appointment updates externally
   useEffect(() => {
+    const syncedTravel = resolveAppointmentTravelFields(appt);
     setLaborInput(String(appt.laborPrice ?? (appt.packageType === 'Basic Service' ? 35 : 50)));
+    setDistanceInput(
+      syncedTravel.distanceMiles !== null ? String(syncedTravel.distanceMiles) : ''
+    );
+    setTravelFeeWaived(syncedTravel.travelFeeWaived);
+    setManualTravelFeeInput(
+      !syncedTravel.travelFeeWaived &&
+        syncedTravel.finalTravelFee !== syncedTravel.calculatedTravelFee
+        ? String(syncedTravel.finalTravelFee)
+        : ''
+    );
     setQuoteLineItems(createDefaultQuoteLineItems(appt));
     setMechanicNote(appt.mechanicNote || '');
   }, [
     appt.id,
     appt.laborPrice,
+    appt.distanceMiles,
+    appt.distanceFromBaseMiles,
+    appt.finalTravelFee,
+    appt.travelFeeWaived,
     appt.quoteUpdatedAt,
+    appt.updatedAt,
     appt.mechanicNote,
     appt.packageType,
     appt.partsOption,
   ]);
 
   const parsedLabor = Math.max(0, Math.min(500, parseFloat(laborInput) || 0));
+  const parsedDistanceRaw = distanceInput.trim() === '' ? null : parseFloat(distanceInput);
+  const parsedDistance =
+    parsedDistanceRaw !== null && Number.isFinite(parsedDistanceRaw) && parsedDistanceRaw >= 0
+      ? parsedDistanceRaw
+      : null;
+  const parsedManualTravelRaw =
+    manualTravelFeeInput.trim() === '' ? null : parseFloat(manualTravelFeeInput);
+  const parsedManualTravel =
+    !travelFeeWaived &&
+    parsedManualTravelRaw !== null &&
+    Number.isFinite(parsedManualTravelRaw) &&
+    parsedManualTravelRaw >= 0
+      ? parsedManualTravelRaw
+      : null;
+
+  const travelBreakdown = calculateTravelFeeBreakdown(parsedDistance, {
+    waived: travelFeeWaived,
+    manualFinalFee: parsedManualTravel,
+  });
+
   const parsedParts = computeItemizedPartsTotal(quoteLineItems);
-  const liveTotal = computeQuoteTotal(parsedLabor, parsedParts);
+  const liveTotal = computeQuoteTotal(
+    parsedLabor,
+    parsedParts,
+    travelBreakdown.finalTravelFee
+  );
   const vehicleTitle = `${appt.year} ${appt.make} ${appt.model}`.trim() || 'Vehicle';
   const phoneDigits = normalizePhone(appt.phone);
 
-  const smsHref = buildQuoteSmsHref({
-    phone: appt.phone,
+  const smsTemplateParams = {
     customerName: appt.customerName,
     code: appt.code,
     vehicleTitle,
@@ -186,8 +252,28 @@ function DispatchBookingCard({
     timeFrame: appt.timeFrame,
     laborPrice: parsedLabor,
     partsQuote: parsedParts,
+    finalTravelFee: travelBreakdown.finalTravelFee,
+    travelFeeWaived: travelBreakdown.travelFeeWaived,
+    billableTravelMiles: travelBreakdown.billableTravelMiles,
+    travelRatePerMile: travelBreakdown.travelRatePerMile,
     mechanicNote,
+  };
+  const smsBody = buildQuoteSmsBody(smsTemplateParams);
+  const smsHref = buildQuoteSmsHref({
+    phone: appt.phone,
+    ...smsTemplateParams,
   });
+
+  const handleCopySms = async () => {
+    try {
+      await navigator.clipboard.writeText(smsBody);
+      setCopiedSms(true);
+      onShowToast('SMS quote text copied to clipboard!', 'info');
+      setTimeout(() => setCopiedSms(false), 2000);
+    } catch {
+      onShowToast('Could not access clipboard. Use Text Quote (SMS) instead.', 'error');
+    }
+  };
 
   const handleCopyVin = async () => {
     if (!appt.vin) return;
@@ -253,6 +339,14 @@ function DispatchBookingCard({
         totalQuote: liveTotal,
         quoteLineItems: sanitizedItems,
         mechanicNote,
+        distanceMiles: travelBreakdown.distanceMiles,
+        freeRadiusMiles: travelBreakdown.freeRadiusMiles,
+        travelRatePerMile: travelBreakdown.travelRatePerMile,
+        billableTravelMiles: travelBreakdown.billableTravelMiles,
+        calculatedTravelFee: travelBreakdown.calculatedTravelFee,
+        finalTravelFee: travelBreakdown.finalTravelFee,
+        travelFeeWaived: travelBreakdown.travelFeeWaived,
+        isOutsideStandardRadius: travelBreakdown.isOutsideStandardRadius,
       });
     } finally {
       setSavingQuote(false);
@@ -268,8 +362,7 @@ function DispatchBookingCard({
     }
   };
 
-  const distanceOutside =
-    appt.distanceFromBaseMiles !== null && appt.distanceFromBaseMiles > 25;
+  const distanceOutside = travelBreakdown.isOutsideStandardRadius;
 
   return (
     <article
@@ -292,17 +385,27 @@ function DispatchBookingCard({
             >
               {normStatus}
             </span>
-            {appt.distanceFromBaseMiles !== null && (
+            {travelBreakdown.distanceMiles !== null && (
               <span
                 className={`text-xs font-bold px-2.5 py-1 rounded-md border tabular-nums ${
                   distanceOutside
-                    ? 'bg-red-50 text-crimson border-red-200'
-                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    ? 'bg-amber-100 text-amber-950 border-amber-300'
+                    : travelBreakdown.finalTravelFee > 0
+                      ? 'bg-red-50 text-crimson border-red-200'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 }`}
               >
                 {distanceOutside
-                  ? `Outside 25-mi (~${appt.distanceFromBaseMiles} mi)`
-                  : `~${appt.distanceFromBaseMiles} mi from base`}
+                  ? `Outside 25-mi (${travelBreakdown.distanceMiles.toFixed(1)} mi · ${
+                      travelBreakdown.travelFeeWaived
+                        ? 'Waived'
+                        : `+$${formatCurrency(travelBreakdown.finalTravelFee)}`
+                    })`
+                  : travelBreakdown.travelFeeWaived
+                    ? `${travelBreakdown.distanceMiles.toFixed(1)} mi · Travel Waived`
+                    : travelBreakdown.finalTravelFee > 0
+                      ? `${travelBreakdown.distanceMiles.toFixed(1)} mi · +$${formatCurrency(travelBreakdown.finalTravelFee)} travel`
+                      : `${travelBreakdown.distanceMiles.toFixed(1)} mi · Local Free Zone`}
               </span>
             )}
             {appt.applyLoyaltyReward && (
@@ -575,6 +678,13 @@ function DispatchBookingCard({
             appointment={appt}
             laborInput={laborInput}
             onLaborInputChange={setLaborInput}
+            distanceInput={distanceInput}
+            onDistanceInputChange={setDistanceInput}
+            manualTravelFeeInput={manualTravelFeeInput}
+            onManualTravelFeeChange={setManualTravelFeeInput}
+            travelFeeWaived={travelFeeWaived}
+            onTravelFeeWaivedChange={setTravelFeeWaived}
+            travelBreakdown={travelBreakdown}
             quoteLineItems={quoteLineItems}
             onChangeLineItems={setQuoteLineItems}
             mechanicNote={mechanicNote}
@@ -604,6 +714,24 @@ function DispatchBookingCard({
 
             <button
               type="button"
+              onClick={() => void handleCopySms()}
+              className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-100 text-navy border border-slate-300 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
+            >
+              {copiedSms ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                  <span>Copied SMS</span>
+                </>
+              ) : (
+                <>
+                  <ClipboardCopy className="w-4 h-4 text-slate-500" aria-hidden="true" />
+                  <span>Copy Quote SMS</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() =>
                 onOpenEmailPreview({
                   appointment: appt,
@@ -611,6 +739,12 @@ function DispatchBookingCard({
                   partsQuote: parsedParts,
                   quoteLineItems: sanitizeQuoteLineItems(quoteLineItems),
                   mechanicNote,
+                  distanceMiles: travelBreakdown.distanceMiles,
+                  billableTravelMiles: travelBreakdown.billableTravelMiles,
+                  travelRatePerMile: travelBreakdown.travelRatePerMile,
+                  finalTravelFee: travelBreakdown.finalTravelFee,
+                  travelFeeWaived: travelBreakdown.travelFeeWaived,
+                  isOutsideStandardRadius: travelBreakdown.isOutsideStandardRadius,
                 })
               }
               className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-100 text-navy border border-slate-300 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"

@@ -431,7 +431,7 @@ export function MyGarageSection({
               type="text"
               value={savedAddress}
               onChange={(e) => setSavedAddress(e.target.value)}
-              placeholder="13450 S 5600 W, Herriman, UT 84096"
+              placeholder="e.g. 123 Maple St, South Jordan, UT 84095"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
             />
           </div>

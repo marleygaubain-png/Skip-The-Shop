@@ -321,7 +321,7 @@ export const SERVICE_AREA_REGIONS = [
     rangeLabel: '14–17 Mi',
     cities: ['Tooele', 'Stansbury Park', 'Grantsville', 'Erda'],
     outsideNote:
-      'Provo, Spanish Fork, Park City, Heber City, Farmington, Layton & Ogden currently fall outside our 25-mile service radius.',
+      'Outside our standard 25-mile range (such as Provo, Spanish Fork, Park City, Heber City, Farmington, Layton & Ogden)? Submit your request and we will confirm extended availability with your final quote.',
   },
 ] as const;
 
@@ -329,12 +329,12 @@ export const FAQ_ITEMS = [
   {
     question: 'How am I notified when my final quote is ready, and how do I confirm?',
     answer:
-      'Once we verify your vehicle oil capacity and compatible filter (including any brand or OEM preferences you requested), we prepare your itemized Labor/Travel + Parts quote. Signed-in customers see live updates right inside My Appointments, and we can also send your quote via SMS or email if requested, so you can Confirm or Decline with zero pressure.',
+      'Once we verify your vehicle oil capacity, compatible filter (including any brand or OEM preferences you requested), and exact travel distance, we prepare your itemized Labor + Parts + Travel quote. Signed-in customers see live updates right inside My Appointments, and we can also send your quote via SMS or email if requested, so you can Confirm or Decline with zero pressure.',
   },
   {
     question: "What's the difference between the $35 Basic Service and $50 Full Service Package?",
     answer:
-      'Both cover our mobile driveway oil & filter change labor & travel, tire pressure adjustments, battery check, and FREE installation labor on engine air filter and wiper blade replacements (parts quoted separately or customer-supplied). Upgrading to the $50.00 Full Service Package adds fluid top-offs where equipped and accessible: Coolant/Antifreeze (up to 1/2 gal), Transmission fluid (up to 1 qt. if equipped with dipstick), Power steering fluid (if equipped with hydraulic power steering), Wiper fluid (up to 1 gal), and Differential/Transfer Case fluids (up to 1 qt. per if accessible).',
+      'Both cover our mobile driveway oil & filter change labor, free mobile dispatch within 5 miles of our local hub ($3.00/mi beyond 5 miles), tire pressure adjustments, battery check, and FREE installation labor on engine air filter and wiper blade replacements (parts quoted separately or customer-supplied). Upgrading to the $50.00 Full Service Package adds fluid top-offs where equipped and accessible: Coolant/Antifreeze (up to 1/2 gal), Transmission fluid (up to 1 qt. if equipped with dipstick), Power steering fluid (if equipped with hydraulic power steering), Wiper fluid (up to 1 gal), and Differential/Transfer Case fluids (up to 1 qt. per if accessible).',
   },
   {
     question: 'What hourly appointment times are available?',
@@ -344,7 +344,7 @@ export const FAQ_ITEMS = [
   {
     question: 'Can I provide my own parts, or request specific oil & filter brands (including OEM)?',
     answer:
-      'Yes! You can either provide your own oil, oil filter, air filter, or wiper blades and pay ONLY the flat $35.00 or $50.00 Labor/Travel fee, OR have our mechanic supply the parts and choose preferred top brands (or OEM parts) during booking. Please note that brand and OEM requests are preferences only and are not guaranteed—final availability depends on local parts supply for your vehicle and will be confirmed in your quote.',
+      'Yes! You can either provide your own oil, oil filter, air filter, or wiper blades and pay ONLY the flat $35.00 or $50.00 service fee (plus any extended travel beyond 5 miles), OR have our mechanic supply the parts and choose preferred top brands (or OEM parts) during booking. Please note that brand and OEM requests are preferences only and are not guaranteed—final availability depends on local parts supply for your vehicle and will be confirmed in your quote.',
   },
   {
     question: 'Are you licensed & insured, and how do you keep my driveway clean?',
@@ -352,9 +352,9 @@ export const FAQ_ITEMS = [
       'Yes! Skip The Shop L.L.C. is licensed and insured. We use protective ground mats, commercial catch containers, and clean up thoroughly after every job to keep your driveway clean, haul away all used oil for proper recycling, and accept cash, cards, Venmo, or Zelle once the service is complete.',
   },
   {
-    question: 'What cities are inside your 25-mile mobile service radius?',
+    question: 'How does mobile dispatch travel pricing work across your 25-mile service area?',
     answer:
-      'We travel within an approximate 25-mile mobile service radius from our base—covering Salt Lake County (West Valley City, South Jordan, West Jordan, Riverton, Herriman, Draper, Sandy, Bluffdale, Midvale, Murray, Taylorsville, Kearns, Magna, Millcreek, Holladay, Cottonwood Heights, Salt Lake City), North Utah County (Lehi, Saratoga Springs, Eagle Mountain, Highland, Alpine, American Fork, Pleasant Grove, Lindon, Vineyard, Orem), North Salt Lake/Woods Cross, and Tooele/Stansbury Park. Final eligibility is verified by your street address.',
+      'Mobile dispatch is completely FREE ($0.00) within 5.0 miles of our local dispatch hub. Beyond 5.0 miles, extended travel is $3.00 per one-way mile across our standard 25-mile service area (Salt Lake County, North Utah County, and Tooele Valley). Addresses past 25 miles can still be submitted for custom range review and confirmation with your final quote.',
   },
 ] as const;
 

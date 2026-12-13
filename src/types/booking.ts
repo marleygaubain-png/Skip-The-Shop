@@ -193,6 +193,14 @@ export interface Appointment {
   email: string;
   address: string;
   distanceFromBaseMiles: number | null;
+  distanceMiles?: number | null;
+  freeRadiusMiles?: number;
+  travelRatePerMile?: number;
+  billableTravelMiles?: number;
+  calculatedTravelFee?: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  isOutsideStandardRadius?: boolean;
   date: string;
   timeFrame: string;
   vin: string;
@@ -263,6 +271,7 @@ export interface DecodedVinSpecs {
 export interface ServiceRadiusResult {
   resolved: boolean;
   withinRadius?: boolean;
+  isOutsideStandardRadius?: boolean;
   distanceMiles?: number | null;
   matchedLabel?: string;
   error?: string;

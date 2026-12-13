@@ -13,6 +13,7 @@ import {
   normalizePhone,
   normalizeStatus,
 } from './bookingLogic';
+import { formatCustomerTravelLine } from './travelFeeLogic';
 
 export interface OwnerKpiSummary {
   needsQuoteCount: number;
@@ -97,10 +98,44 @@ export function filterOwnerAppointments(
   });
 }
 
-export function computeQuoteTotal(laborPrice: number, partsQuote: number): number {
+export function computeQuoteTotal(
+  laborPrice: number,
+  partsQuote: number,
+  finalTravelFee = 0
+): number {
   const safeLabor = Number.isFinite(laborPrice) ? Math.max(0, laborPrice) : 0;
   const safeParts = Number.isFinite(partsQuote) ? Math.max(0, partsQuote) : 0;
-  return Number((safeLabor + safeParts).toFixed(2));
+  const safeTravel = Number.isFinite(finalTravelFee) ? Math.max(0, finalTravelFee) : 0;
+  return Number((safeLabor + safeParts + safeTravel).toFixed(2));
+}
+
+export function buildQuoteSmsBody(params: {
+  customerName: string;
+  code: string;
+  vehicleTitle: string;
+  date: string;
+  timeFrame: string;
+  laborPrice: number;
+  partsQuote: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  billableTravelMiles?: number;
+  travelRatePerMile?: number;
+  mechanicNote?: string;
+}): string {
+  const travelFee = params.finalTravelFee ?? 0;
+  const total = computeQuoteTotal(params.laborPrice, params.partsQuote, travelFee);
+  const firstName = params.customerName.trim().split(/\s+/)[0] || 'there';
+  const travelLine = formatCustomerTravelLine({
+    finalTravelFee: travelFee,
+    travelFeeWaived: params.travelFeeWaived,
+    billableTravelMiles: params.billableTravelMiles,
+    travelRatePerMile: params.travelRatePerMile,
+  });
+  const noteLine = params.mechanicNote?.trim()
+    ? ` Note: ${params.mechanicNote.trim()}`
+    : '';
+  return `Hi ${firstName}! Skip The Shop L.L.C. quote ready for your ${params.vehicleTitle} (${params.code}) on ${params.date} at ${params.timeFrame}: Labor $${formatCurrency(params.laborPrice)} + Oil/Parts $${formatCurrency(params.partsQuote)} | ${travelLine} | Total $${formatCurrency(total)}.${noteLine} Open My Appointments on our site to Confirm or reply here!`;
 }
 
 export function buildQuoteSmsHref(params: {
@@ -112,15 +147,14 @@ export function buildQuoteSmsHref(params: {
   timeFrame: string;
   laborPrice: number;
   partsQuote: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  billableTravelMiles?: number;
+  travelRatePerMile?: number;
   mechanicNote?: string;
 }): string {
   const digits = normalizePhone(params.phone);
-  const total = computeQuoteTotal(params.laborPrice, params.partsQuote);
-  const firstName = params.customerName.trim().split(/\s+/)[0] || 'there';
-  const noteLine = params.mechanicNote?.trim()
-    ? ` Note: ${params.mechanicNote.trim()}`
-    : '';
-  const body = `Hi ${firstName}! Skip The Shop L.L.C. quote ready for your ${params.vehicleTitle} (${params.code}) on ${params.date} at ${params.timeFrame}: Labor $${formatCurrency(params.laborPrice)} + Oil/Parts $${formatCurrency(params.partsQuote)} = Total $${formatCurrency(total)}.${noteLine} Open My Appointments on our site to Confirm or reply here!`;
+  const body = buildQuoteSmsBody(params);
   return `sms:${digits}?body=${encodeURIComponent(body)}`;
 }
 
@@ -133,12 +167,23 @@ export function buildQuoteEmailHref(params: {
   timeFrame: string;
   laborPrice: number;
   partsQuote: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  billableTravelMiles?: number;
+  travelRatePerMile?: number;
   mechanicNote?: string;
   ownerName?: string;
 }): string {
-  const total = computeQuoteTotal(params.laborPrice, params.partsQuote);
+  const travelFee = params.finalTravelFee ?? 0;
+  const total = computeQuoteTotal(params.laborPrice, params.partsQuote, travelFee);
   const ownerName = params.ownerName?.trim() || 'Ryan Greaux';
   const subject = `Your Mobile Oil Change Quote (${params.code}) — $${formatCurrency(total)} Total | Skip The Shop L.L.C.`;
+  const travelLine = formatCustomerTravelLine({
+    finalTravelFee: travelFee,
+    travelFeeWaived: params.travelFeeWaived,
+    billableTravelMiles: params.billableTravelMiles,
+    travelRatePerMile: params.travelRatePerMile,
+  });
   const noteBlock = params.mechanicNote?.trim()
     ? `\nMechanic Note: ${params.mechanicNote.trim()}\n`
     : '';
@@ -148,8 +193,9 @@ export function buildQuoteEmailHref(params: {
     `Confirmation Code: ${params.code}\n` +
     `Vehicle: ${params.vehicleTitle}\n` +
     `Requested Slot: ${params.date} at ${params.timeFrame}\n` +
-    `Labor / Travel: $${formatCurrency(params.laborPrice)}\n` +
+    `Flat-Rate Mobile Labor: $${formatCurrency(params.laborPrice)}\n` +
     `Oil / Filter / Parts: $${formatCurrency(params.partsQuote)}\n` +
+    `${travelLine}\n` +
     `Estimated Total: $${formatCurrency(total)}\n` +
     `${noteBlock}\n` +
     `Visit My Appointments on our website to Confirm or Decline with one tap, reply to this email, or call/text (385) 333-8263.\n\n` +

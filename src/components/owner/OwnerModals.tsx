@@ -40,6 +40,7 @@ import {
 import { applyOwnerMemberEdit } from '../../utils/loyaltyLogic';
 import { computeQuoteTotal } from '../../utils/ownerLogic';
 import { verifyServiceRadius } from '../../utils/serviceRadius';
+import { calculateTravelFeeBreakdown } from '../../utils/travelFeeLogic';
 
 interface NewBookingModalProps {
   open: boolean;
@@ -103,7 +104,16 @@ export function NewBookingModal({
 
   const laborPrice = SERVICE_PACKAGES[packageType].laborPrice;
   const parsedParts = partsPriceInput.trim() === '' ? null : Math.max(0, parseFloat(partsPriceInput) || 0);
-  const previewTotal = parsedParts !== null ? computeQuoteTotal(laborPrice, parsedParts) : laborPrice;
+  const liveTravel = calculateTravelFeeBreakdown(
+    radiusCheck?.resolved && typeof radiusCheck.distanceMiles === 'number'
+      ? radiusCheck.distanceMiles
+      : null
+  );
+  const previewTotal = computeQuoteTotal(
+    laborPrice,
+    parsedParts ?? 0,
+    liveTravel.finalTravelFee
+  );
 
   const handleDecodeVin = async (overrideVin?: string) => {
     const clean = sanitizeVin(overrideVin ?? vin);
@@ -198,6 +208,12 @@ export function NewBookingModal({
         }
       }
 
+      const travel = calculateTravelFeeBreakdown(distance);
+      const computedTotal =
+        parsedParts !== null
+          ? computeQuoteTotal(laborPrice, parsedParts, travel.finalTravelFee)
+          : null;
+
       const now = Date.now();
       const draft: Omit<Appointment, 'id'> = {
         code: generateConfirmationCode(),
@@ -206,7 +222,15 @@ export function NewBookingModal({
         phone: phone.trim(),
         email: email.trim(),
         address: address.trim(),
-        distanceFromBaseMiles: distance,
+        distanceFromBaseMiles: travel.distanceMiles,
+        distanceMiles: travel.distanceMiles,
+        freeRadiusMiles: travel.freeRadiusMiles,
+        travelRatePerMile: travel.travelRatePerMile,
+        billableTravelMiles: travel.billableTravelMiles,
+        calculatedTravelFee: travel.calculatedTravelFee,
+        finalTravelFee: travel.finalTravelFee,
+        travelFeeWaived: travel.travelFeeWaived,
+        isOutsideStandardRadius: travel.isOutsideStandardRadius,
         date,
         timeFrame: openSlots.includes(timeFrame) ? timeFrame : HOURLY_TIME_FRAMES[0],
         vin: sanitizeVin(vin),
@@ -229,7 +253,7 @@ export function NewBookingModal({
         notifySms: true,
         notifyEmail: Boolean(email.trim()),
         partsQuote: parsedParts,
-        totalQuote: parsedParts !== null ? previewTotal : null,
+        totalQuote: computedTotal,
         mechanicNote: '',
         customerDeclineNote: '',
         status: initialStatus as AppointmentStatus,
@@ -371,8 +395,10 @@ export function NewBookingModal({
                     }`}
                   >
                     {radiusCheck.withinRadius
-                      ? `Inside 25-mi radius (~${radiusCheck.distanceMiles} mi)`
-                      : `Outside 25-mi radius (~${radiusCheck.distanceMiles ?? '?'} mi) — owner override allowed`}
+                      ? liveTravel.finalTravelFee > 0
+                        ? `~${radiusCheck.distanceMiles} mi — +$${formatCurrency(liveTravel.finalTravelFee)} extended travel (${liveTravel.billableTravelMiles.toFixed(1)} mi past 5-mi free zone)`
+                        : `~${radiusCheck.distanceMiles} mi — $0.00 (Within 5-mi free local zone)`
+                      : `Outside 25-mi standard range (~${radiusCheck.distanceMiles ?? '?'} mi — est. +$${formatCurrency(liveTravel.finalTravelFee)} travel, owner review)`}
                   </p>
                 )}
               </div>
@@ -632,6 +658,9 @@ export function NewBookingModal({
                   <span className="text-xs text-chrome-light">
                     Labor ${formatCurrency(laborPrice)}
                     {parsedParts !== null ? ` + Parts $${formatCurrency(parsedParts)}` : ''}
+                    {liveTravel.finalTravelFee > 0
+                      ? ` + Travel $${formatCurrency(liveTravel.finalTravelFee)}`
+                      : ''}
                   </span>
                 </div>
                 <span className="font-slab text-xl font-black tabular-nums">

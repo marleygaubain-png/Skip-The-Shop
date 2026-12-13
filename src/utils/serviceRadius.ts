@@ -1,9 +1,14 @@
 import type { ServiceRadiusResult } from '../types/booking';
+import {
+  estimateRoadMilesFromStraightLine,
+  MAX_STANDARD_RADIUS_MILES,
+} from './travelFeeLogic';
 
+// Internal dispatch base coordinates only — never display a street address publicly.
 export const HOME_BASE_LOCATION = {
   lat: 40.5349,
   lon: -112.0294,
-  maxMiles: 25,
+  maxMiles: MAX_STANDARD_RADIUS_MILES,
 };
 
 export const UTAH_ZIP_COORDS: Record<string, { city: string; lat: number; lon: number }> = {
@@ -194,16 +199,19 @@ export function evaluateLocalFallbackRadius(rawAddress: string): ServiceRadiusRe
       const zip = lastMatch.zip;
       if (UTAH_ZIP_COORDS[zip]) {
         const info = UTAH_ZIP_COORDS[zip];
-        const miles = calculateHaversineMiles(
+        const straightLineMiles = calculateHaversineMiles(
           HOME_BASE_LOCATION.lat,
           HOME_BASE_LOCATION.lon,
           info.lat,
           info.lon
         );
+        const roadMiles = estimateRoadMilesFromStraightLine(straightLineMiles);
+        const withinRadius = roadMiles <= HOME_BASE_LOCATION.maxMiles;
         return {
           resolved: true,
-          withinRadius: miles <= HOME_BASE_LOCATION.maxMiles,
-          distanceMiles: Number(miles.toFixed(1)),
+          withinRadius,
+          isOutsideStandardRadius: !withinRadius,
+          distanceMiles: roadMiles,
           matchedLabel: `${info.city}, UT ${zip}`,
         };
       }
@@ -211,6 +219,7 @@ export function evaluateLocalFallbackRadius(rawAddress: string): ServiceRadiusRe
         return {
           resolved: true,
           withinRadius: false,
+          isOutsideStandardRadius: true,
           distanceMiles: null,
           matchedLabel: `ZIP ${zip} (Outside Utah Service Area)`,
         };
@@ -227,16 +236,19 @@ export function evaluateLocalFallbackRadius(rawAddress: string): ServiceRadiusRe
       const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(`\\b${escaped}\\b`, 'i');
       if (regex.test(lower)) {
-        const miles = calculateHaversineMiles(
+        const straightLineMiles = calculateHaversineMiles(
           HOME_BASE_LOCATION.lat,
           HOME_BASE_LOCATION.lon,
           entry.lat,
           entry.lon
         );
+        const roadMiles = estimateRoadMilesFromStraightLine(straightLineMiles);
+        const withinRadius = roadMiles <= HOME_BASE_LOCATION.maxMiles;
         return {
           resolved: true,
-          withinRadius: miles <= HOME_BASE_LOCATION.maxMiles,
-          distanceMiles: Number(miles.toFixed(1)),
+          withinRadius,
+          isOutsideStandardRadius: !withinRadius,
+          distanceMiles: roadMiles,
           matchedLabel: entry.label,
         };
       }
@@ -299,16 +311,19 @@ export async function verifyServiceRadius(
         const lat = parseFloat(hit.lat);
         const lon = parseFloat(hit.lon);
         if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
-          const miles = calculateHaversineMiles(
+          const straightLineMiles = calculateHaversineMiles(
             HOME_BASE_LOCATION.lat,
             HOME_BASE_LOCATION.lon,
             lat,
             lon
           );
+          const roadMiles = estimateRoadMilesFromStraightLine(straightLineMiles);
+          const withinRadius = roadMiles <= HOME_BASE_LOCATION.maxMiles;
           const result: ServiceRadiusResult = {
             resolved: true,
-            withinRadius: miles <= HOME_BASE_LOCATION.maxMiles,
-            distanceMiles: Number(miles.toFixed(1)),
+            withinRadius,
+            isOutsideStandardRadius: !withinRadius,
+            distanceMiles: roadMiles,
             matchedLabel: (hit.display_name || cleaned).split(',').slice(0, 3).join(',').trim(),
           };
           radiusCache.set(cacheKey, result);

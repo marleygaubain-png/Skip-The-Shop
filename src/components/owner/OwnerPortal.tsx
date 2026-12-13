@@ -56,6 +56,14 @@ interface OwnerPortalProps {
     totalQuote: number;
     quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
+    distanceMiles?: number | null;
+    freeRadiusMiles?: number;
+    travelRatePerMile?: number;
+    billableTravelMiles?: number;
+    calculatedTravelFee?: number;
+    finalTravelFee?: number;
+    travelFeeWaived?: boolean;
+    isOutsideStandardRadius?: boolean;
   }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;
   onAwardLoyaltyStamp: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;

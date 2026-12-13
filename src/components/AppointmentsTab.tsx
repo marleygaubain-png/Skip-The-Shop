@@ -26,6 +26,10 @@ import {
   normalizeStatus,
   resolveAddonSupply,
 } from '../utils/bookingLogic';
+import {
+  formatCustomerTravelLine,
+  resolveAppointmentTravelFields,
+} from '../utils/travelFeeLogic';
 import { BrandLogo } from './BrandLogo';
 
 interface AppointmentsTabProps {
@@ -292,14 +296,17 @@ export function AppointmentsTab({
             {filtered.map((a) => {
               const status = normalizeStatus(a.status);
               const laborDisplay = `$${a.laborPrice.toFixed(2)}`;
+              const travel = resolveAppointmentTravelFields(a);
               const hasTotalQuote = a.totalQuote !== null && a.totalQuote !== undefined;
               const partsNum =
                 a.partsQuote !== null && a.partsQuote !== undefined
                   ? a.partsQuote
                   : hasTotalQuote
-                    ? Math.max(0, (a.totalQuote ?? 0) - a.laborPrice)
+                    ? Math.max(0, (a.totalQuote ?? 0) - a.laborPrice - travel.finalTravelFee)
                     : 0;
-              const totalNum = hasTotalQuote ? (a.totalQuote ?? a.laborPrice) : a.laborPrice;
+              const totalNum = hasTotalQuote
+                ? (a.totalQuote ?? a.laborPrice + travel.finalTravelFee)
+                : Number((a.laborPrice + travel.finalTravelFee).toFixed(2));
 
               const isQuoted = status === 'Quoted';
               const isConfirmed = status === 'Confirmed';
@@ -327,6 +334,10 @@ export function AppointmentsTab({
                 wiperSupply: a.wiperSupply,
                 partsQuote: partsNum,
                 quoteLineItems: a.quoteLineItems ?? null,
+                finalTravelFee: travel.finalTravelFee,
+                travelFeeWaived: travel.travelFeeWaived,
+                billableTravelMiles: travel.billableTravelMiles,
+                travelRatePerMile: travel.travelRatePerMile,
               });
 
               const metaParts = [
@@ -381,6 +392,17 @@ export function AppointmentsTab({
                           </p>
                         )}
                         <p className="text-sm text-slate-600 mt-1">{a.address}</p>
+                        {travel.distanceMiles !== null && (
+                          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                            Distance from local dispatch area:{' '}
+                            <strong className="text-navy">{travel.distanceMiles.toFixed(1)} mi</strong>
+                            {travel.isOutsideStandardRadius && status === 'Estimate Requested' && (
+                              <span className="ml-2 inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
+                                Extended Range Review (&gt;25 mi)
+                              </span>
+                            )}
+                          </p>
+                        )}
                         <p className="text-xs text-slate-500 mt-0.5">
                           <strong>Oil &amp; Parts:</strong> {a.oilType} · {a.partsOption}
                         </p>
@@ -441,13 +463,21 @@ export function AppointmentsTab({
                             ({isConfirmed ? 'Confirmed' : 'Quoted'})
                           </span>
                           <span className="block text-[11px] text-slate-500 tabular-nums">
-                            Labor: {laborDisplay} + Parts: ${formatCurrency(partsNum)}
+                            Labor: {laborDisplay} + Parts: ${formatCurrency(partsNum)} + Travel:{' '}
+                            ${formatCurrency(travel.finalTravelFee)}
+                            {travel.travelFeeWaived && travel.finalTravelFee === 0 ? ' (Waived)' : ''}
                           </span>
                         </div>
                       ) : (
                         <div className="mt-2">
                           <span className="text-navy font-extrabold text-sm tabular-nums">
-                            {laborDisplay} Labor/Travel
+                            Est. ${formatCurrency(totalNum)}
+                          </span>
+                          <span className="block text-[11px] text-slate-500 tabular-nums">
+                            Labor {laborDisplay}
+                            {travel.finalTravelFee > 0
+                              ? ` + Est. Travel $${formatCurrency(travel.finalTravelFee)}`
+                              : ' · Local Dispatch $0.00'}
                           </span>
                           <span className="block text-[11px] text-slate-500">
                             {!isOilCustomerSupplied
@@ -487,27 +517,43 @@ export function AppointmentsTab({
                         {invoiceRows.map((row) => (
                           <div
                             key={row.id}
+                            data-testid={row.isTravel ? `customer-quote-travel-${a.id}` : undefined}
                             className={`flex items-start justify-between gap-3 ${
                               row.isFreeLabor ? 'text-emerald-700 text-xs' : 'text-slate-700'
                             }`}
                           >
                             <div className="min-w-0">
-                              <span
-                                className={
-                                  row.isFreeLabor
-                                    ? 'font-semibold text-emerald-800'
-                                    : 'font-semibold text-navy'
-                                }
-                              >
-                                {row.label}
-                              </span>
-                              {row.detail && (
-                                <span className="block text-xs text-slate-500">{row.detail}</span>
+                              {row.isTravel ? (
+                                <span className="font-semibold text-navy">
+                                  {formatCustomerTravelLine({
+                                    finalTravelFee: travel.finalTravelFee,
+                                    travelFeeWaived: travel.travelFeeWaived,
+                                    billableTravelMiles: travel.billableTravelMiles,
+                                    travelRatePerMile: travel.travelRatePerMile,
+                                  })}
+                                </span>
+                              ) : (
+                                <>
+                                  <span
+                                    className={
+                                      row.isFreeLabor
+                                        ? 'font-semibold text-emerald-800'
+                                        : 'font-semibold text-navy'
+                                    }
+                                  >
+                                    {row.label}
+                                  </span>
+                                  {row.detail && (
+                                    <span className="block text-xs text-slate-500">
+                                      {row.detail}
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                             <span
                               className={`font-bold tabular-nums shrink-0 ${
-                                row.isFreeLabor
+                                row.isFreeLabor || (row.isTravel && row.amount === 0)
                                   ? 'text-emerald-700 font-extrabold'
                                   : row.isCustomerSupplied
                                     ? 'text-slate-500'
@@ -575,7 +621,7 @@ export function AppointmentsTab({
                           Scheduled for {a.date} at {a.timeFrame}.
                         </span>
                       </div>
-                      {a.quoteLineItems && (
+                      {(a.quoteLineItems || hasTotalQuote) && (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
                           <p className="font-extrabold text-navy uppercase tracking-wider text-[11px]">
                             Itemized Quote Breakdown
@@ -586,9 +632,22 @@ export function AppointmentsTab({
                               className="flex items-start justify-between gap-2 text-slate-700"
                             >
                               <div>
-                                <span className="font-semibold text-navy">{row.label}</span>
-                                {row.detail && (
-                                  <span className="text-slate-500"> · {row.detail}</span>
+                                {row.isTravel ? (
+                                  <span className="font-semibold text-navy">
+                                    {formatCustomerTravelLine({
+                                      finalTravelFee: travel.finalTravelFee,
+                                      travelFeeWaived: travel.travelFeeWaived,
+                                      billableTravelMiles: travel.billableTravelMiles,
+                                      travelRatePerMile: travel.travelRatePerMile,
+                                    })}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="font-semibold text-navy">{row.label}</span>
+                                    {row.detail && (
+                                      <span className="text-slate-500"> · {row.detail}</span>
+                                    )}
+                                  </>
                                 )}
                               </div>
                               <span className="font-bold text-navy tabular-nums shrink-0">

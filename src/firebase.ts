@@ -55,6 +55,7 @@ import {
 import { sanitizeGarageVehicleInput } from './utils/garageLogic';
 import { extractAuthErrorCode } from './utils/authError';
 import { OWNER_BLOCK_APPOINTMENT_ID } from './utils/constants';
+import { resolveAppointmentTravelFields } from './utils/travelFeeLogic';
 import {
   applyStampDelta,
   generateBaseReferralCode,
@@ -644,6 +645,16 @@ function toMillis(val: unknown): number {
 function mapDocToAppointment(id: string, data: Record<string, unknown>): Appointment {
   const rawLabor = typeof data.laborPrice === 'number' ? data.laborPrice : Number(data.laborPrice);
   const fallbackLabor = data.packageType === 'Basic Service' ? 35 : 50;
+  const travel = resolveAppointmentTravelFields({
+    distanceFromBaseMiles:
+      typeof data.distanceFromBaseMiles === 'number' ? data.distanceFromBaseMiles : null,
+    distanceMiles: typeof data.distanceMiles === 'number' ? data.distanceMiles : null,
+    freeRadiusMiles: typeof data.freeRadiusMiles === 'number' ? data.freeRadiusMiles : undefined,
+    travelRatePerMile:
+      typeof data.travelRatePerMile === 'number' ? data.travelRatePerMile : undefined,
+    finalTravelFee: typeof data.finalTravelFee === 'number' ? data.finalTravelFee : undefined,
+    travelFeeWaived: Boolean(data.travelFeeWaived),
+  });
   return {
     id,
     code: String(data.code || ''),
@@ -652,8 +663,18 @@ function mapDocToAppointment(id: string, data: Record<string, unknown>): Appoint
     phone: String(data.phone || ''),
     email: String(data.email || ''),
     address: String(data.address || ''),
-    distanceFromBaseMiles:
-      typeof data.distanceFromBaseMiles === 'number' ? data.distanceFromBaseMiles : null,
+    distanceFromBaseMiles: travel.distanceMiles,
+    distanceMiles: travel.distanceMiles,
+    freeRadiusMiles: travel.freeRadiusMiles,
+    travelRatePerMile: travel.travelRatePerMile,
+    billableTravelMiles: travel.billableTravelMiles,
+    calculatedTravelFee: travel.calculatedTravelFee,
+    finalTravelFee: travel.finalTravelFee,
+    travelFeeWaived: travel.travelFeeWaived,
+    isOutsideStandardRadius:
+      typeof data.isOutsideStandardRadius === 'boolean'
+        ? data.isOutsideStandardRadius
+        : travel.isOutsideStandardRadius,
     date: String(data.date || ''),
     timeFrame: String(data.timeFrame || '9:00 AM'),
     vin: String(data.vin || ''),
@@ -862,6 +883,14 @@ export async function createCloudAppointment(
     email: sanitized.email,
     address: sanitized.address,
     distanceFromBaseMiles: sanitized.distanceFromBaseMiles,
+    distanceMiles: sanitized.distanceMiles ?? sanitized.distanceFromBaseMiles,
+    freeRadiusMiles: sanitized.freeRadiusMiles ?? 5,
+    travelRatePerMile: sanitized.travelRatePerMile ?? 3,
+    billableTravelMiles: sanitized.billableTravelMiles ?? 0,
+    calculatedTravelFee: sanitized.calculatedTravelFee ?? 0,
+    finalTravelFee: sanitized.calculatedTravelFee ?? 0,
+    travelFeeWaived: false,
+    isOutsideStandardRadius: Boolean(sanitized.isOutsideStandardRadius),
     date: sanitized.date,
     timeFrame: sanitized.timeFrame,
     vin: sanitized.vin,
@@ -946,6 +975,14 @@ export async function ownerCreateCloudAppointment(
     email: sanitized.email,
     address: sanitized.address,
     distanceFromBaseMiles: sanitized.distanceFromBaseMiles,
+    distanceMiles: sanitized.distanceMiles ?? sanitized.distanceFromBaseMiles,
+    freeRadiusMiles: sanitized.freeRadiusMiles ?? 5,
+    travelRatePerMile: sanitized.travelRatePerMile ?? 3,
+    billableTravelMiles: sanitized.billableTravelMiles ?? 0,
+    calculatedTravelFee: sanitized.calculatedTravelFee ?? 0,
+    finalTravelFee: sanitized.finalTravelFee ?? sanitized.calculatedTravelFee ?? 0,
+    travelFeeWaived: Boolean(sanitized.travelFeeWaived),
+    isOutsideStandardRadius: Boolean(sanitized.isOutsideStandardRadius),
     date: sanitized.date,
     timeFrame: sanitized.timeFrame,
     vin: sanitized.vin,
@@ -1016,8 +1053,23 @@ export async function ownerSendQuoteCloud(params: {
   totalQuote: number;
   quoteLineItems: QuoteLineItems | null;
   mechanicNote: string;
+  distanceMiles?: number | null;
+  freeRadiusMiles?: number;
+  travelRatePerMile?: number;
+  billableTravelMiles?: number;
+  calculatedTravelFee?: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  isOutsideStandardRadius?: boolean;
 }): Promise<void> {
   const path = `appointments/${params.appointmentId}`;
+  const travel = resolveAppointmentTravelFields({
+    distanceMiles: params.distanceMiles ?? null,
+    freeRadiusMiles: params.freeRadiusMiles,
+    travelRatePerMile: params.travelRatePerMile,
+    finalTravelFee: params.finalTravelFee,
+    travelFeeWaived: Boolean(params.travelFeeWaived),
+  });
   try {
     await updateDoc(doc(db, 'appointments', params.appointmentId), {
       laborPrice: params.laborPrice,
@@ -1025,6 +1077,15 @@ export async function ownerSendQuoteCloud(params: {
       totalQuote: params.totalQuote,
       quoteLineItems: sanitizeQuoteLineItems(params.quoteLineItems),
       mechanicNote: params.mechanicNote.trim().slice(0, 600),
+      distanceFromBaseMiles: travel.distanceMiles,
+      distanceMiles: travel.distanceMiles,
+      freeRadiusMiles: travel.freeRadiusMiles,
+      travelRatePerMile: travel.travelRatePerMile,
+      billableTravelMiles: travel.billableTravelMiles,
+      calculatedTravelFee: travel.calculatedTravelFee,
+      finalTravelFee: travel.finalTravelFee,
+      travelFeeWaived: travel.travelFeeWaived,
+      isOutsideStandardRadius: travel.isOutsideStandardRadius,
       status: 'Quoted',
       quoteUpdatedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),

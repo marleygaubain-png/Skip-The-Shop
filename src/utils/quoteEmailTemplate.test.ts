@@ -149,5 +149,92 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
     assert.ok(built.plainText.includes('Wiper Blade — Left (Driver Side)'));
     assert.ok(built.plainText.includes('Wiper Blade — Right (Passenger Side)'));
   });
+
+  it('includes itemized extended, local included, and waived travel lines in HTML, plain text, and Grand Total', () => {
+    const extended = buildBrandedQuoteEmail({
+      email: 'morgan@example.com',
+      customerName: 'Morgan Reid',
+      code: 'STS-9101',
+      vehicleTitle: '2022 Subaru Outback',
+      date: '2026-08-05',
+      timeFrame: '1:00 PM',
+      packageType: 'Full Service Package',
+      oilType: 'Full Synthetic',
+      partsOption: 'Quote oil & filter for my vehicle',
+      addons: [],
+      laborPrice: 50,
+      partsQuote: 40,
+      distanceMiles: 8.5,
+      billableTravelMiles: 3.5,
+      travelRatePerMile: 3,
+      finalTravelFee: 10.5,
+      travelFeeWaived: false,
+      isOutsideStandardRadius: false,
+    });
+    assert.equal(extended.total, 100.5);
+    assert.ok(extended.subject.includes('$100.50'));
+    assert.ok(extended.html.includes('Extended Mobile Travel'));
+    assert.ok(extended.html.includes('3.5 mi beyond 5-mi free zone @ $3.00/mi'));
+    assert.ok(extended.html.includes('$10.50'));
+    assert.ok(
+      extended.plainText.includes(
+        'Extended Mobile Travel: $10.50 (3.5 mi beyond 5-mi free zone @ $3.00/mi)'
+      )
+    );
+
+    const waived = buildBrandedQuoteEmail({
+      email: 'morgan@example.com',
+      customerName: 'Morgan Reid',
+      code: 'STS-9102',
+      vehicleTitle: '2022 Subaru Outback',
+      date: '2026-08-05',
+      timeFrame: '2:00 PM',
+      packageType: 'Full Service Package',
+      oilType: 'Full Synthetic',
+      partsOption: 'Quote oil & filter for my vehicle',
+      addons: [],
+      laborPrice: 50,
+      partsQuote: 40,
+      distanceMiles: 8.5,
+      billableTravelMiles: 3.5,
+      travelRatePerMile: 3,
+      finalTravelFee: 0,
+      travelFeeWaived: true,
+      isOutsideStandardRadius: false,
+    });
+    assert.equal(waived.total, 90);
+    assert.ok(waived.html.includes('Mobile Travel Fee'));
+    assert.ok(waived.html.includes('Waived'));
+    assert.ok(waived.plainText.includes('Mobile Travel Fee: $0.00 (Waived)'));
+
+    const localFree = buildBrandedQuoteEmail({
+      email: 'morgan@example.com',
+      customerName: 'Morgan Reid',
+      code: 'STS-9103',
+      vehicleTitle: '2022 Subaru Outback',
+      date: '2026-08-05',
+      timeFrame: '3:00 PM',
+      packageType: 'Basic Service',
+      oilType: 'Full Synthetic',
+      partsOption: "I'm providing my own oil & filter",
+      addons: [],
+      laborPrice: 35,
+      partsQuote: 0,
+      distanceMiles: 4.2,
+      billableTravelMiles: 0,
+      travelRatePerMile: 3,
+      finalTravelFee: 0,
+      travelFeeWaived: false,
+      isOutsideStandardRadius: false,
+    });
+    assert.equal(localFree.total, 35);
+    assert.ok(localFree.html.includes('Mobile Dispatch &amp; Travel'));
+    assert.ok(localFree.html.includes('Included — 5-Mile Local Zone'));
+    assert.ok(
+      localFree.plainText.includes(
+        'Mobile Dispatch & Travel: $0.00 (Included — 5-Mile Local Zone)'
+      )
+    );
+  });
 });
 

@@ -7,6 +7,7 @@ import {
   DEFAULT_MECHANIC_NAME,
 } from './constants';
 import { computeQuoteTotal } from './ownerLogic';
+import { formatCustomerTravelLine } from './travelFeeLogic';
 
 export interface QuoteEmailParams {
   email: string;
@@ -26,6 +27,12 @@ export interface QuoteEmailParams {
   addons?: string[];
   laborPrice: number;
   partsQuote: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  billableTravelMiles?: number;
+  travelRatePerMile?: number;
+  distanceMiles?: number | null;
+  isOutsideStandardRadius?: boolean;
   quoteLineItems?: QuoteLineItems | null;
   mechanicNote?: string;
   ownerName?: string;
@@ -68,7 +75,8 @@ export function resolveEmailLogoUrl(customLogoDataUrl?: string, origin?: string)
 }
 
 export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmail {
-  const total = computeQuoteTotal(params.laborPrice, params.partsQuote);
+  const travelFee = params.finalTravelFee ?? 0;
+  const total = computeQuoteTotal(params.laborPrice, params.partsQuote, travelFee);
   const ownerName = (params.ownerName || '').trim() || DEFAULT_MECHANIC_NAME;
   const customerDisplay = params.customerName.trim() || 'Valued Customer';
   const firstName = customerDisplay.split(/\s+/)[0] || 'there';
@@ -108,20 +116,30 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     wiperSupply: params.wiperSupply,
     partsQuote: params.partsQuote,
     quoteLineItems: params.quoteLineItems ?? null,
+    finalTravelFee: travelFee,
+    travelFeeWaived: Boolean(params.travelFeeWaived),
+    billableTravelMiles: params.billableTravelMiles ?? 0,
+    travelRatePerMile: params.travelRatePerMile,
   });
 
   const itemizedRowsHtml = invoiceRows
     .map((row) => {
       const amountDisplay = row.isFreeLabor
         ? '<span style="color:#047857;font-weight:800;">$0.00 FREE</span>'
-        : row.isCustomerSupplied
-          ? '<span style="color:#475569;font-weight:700;">$0.00</span>'
-          : `$${formatCurrency(row.amount)}`;
+        : row.isTravel && row.amount === 0
+          ? `<span style="color:#047857;font-weight:800;">$0.00</span>`
+          : row.isCustomerSupplied
+            ? '<span style="color:#475569;font-weight:700;">$0.00</span>'
+            : `$${formatCurrency(row.amount)}`;
+      const badgeHtml =
+        row.isTravel && row.badge
+          ? `<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background-color:#ECFDF5;border:1px solid #A7F3D0;color:#047857;font-size:11px;font-weight:700;">${escapeHtml(row.badge)}</span>`
+          : '';
       return `<tr>
         <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:14px;color:#334155;vertical-align:top;">
-          <strong style="color:#1B2A4A;">${escapeHtml(row.label)}</strong>
+          <strong style="color:#1B2A4A;">${escapeHtml(row.label)}</strong>${badgeHtml}
           ${
-            row.detail
+            row.detail && !row.badge
               ? `<div style="font-size:12px;color:#64748B;margin-top:2px;">${escapeHtml(row.detail)}</div>`
               : ''
           }
@@ -381,6 +399,14 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
 
   const itemizedPlainLines = invoiceRows
     .map((row) => {
+      if (row.isTravel) {
+        return `  ${formatCustomerTravelLine({
+          finalTravelFee: travelFee,
+          travelFeeWaived: Boolean(params.travelFeeWaived),
+          billableTravelMiles: params.billableTravelMiles ?? 0,
+          travelRatePerMile: params.travelRatePerMile,
+        })}`;
+      }
       const amt = row.isFreeLabor
         ? '$0.00 FREE'
         : row.isCustomerSupplied

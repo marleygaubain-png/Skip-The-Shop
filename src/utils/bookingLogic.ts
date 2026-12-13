@@ -25,6 +25,10 @@ import {
   SERVICE_PACKAGES,
   ZERO_LABOR_ADDONS,
 } from './constants';
+import {
+  getTravelInvoiceRowParts,
+  resolveAppointmentTravelFields,
+} from './travelFeeLogic';
 
 export function normalizePhone(phone: string): string {
   return String(phone || '').replace(/\D/g, '');
@@ -482,6 +486,9 @@ export interface FormattedInvoiceRow {
   amount: number;
   isCustomerSupplied?: boolean;
   isFreeLabor?: boolean;
+  isTravel?: boolean;
+  isWaived?: boolean;
+  badge?: string;
 }
 
 export function buildFormattedInvoiceRows(params: {
@@ -494,11 +501,16 @@ export function buildFormattedInvoiceRows(params: {
   wiperSupply?: PartSupplySource;
   partsQuote: number | null;
   quoteLineItems?: QuoteLineItems | null;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  billableTravelMiles?: number;
+  travelRatePerMile?: number;
+  includeTravelRow?: boolean;
 }): FormattedInvoiceRow[] {
   const rows: FormattedInvoiceRow[] = [
     {
       id: 'labor',
-      label: 'Flat-Rate Mobile Labor & Travel',
+      label: 'Flat-Rate Mobile Labor',
       detail: params.packageType || 'Mobile Oil Change Service',
       amount: clampMoney(params.laborPrice, 500),
     },
@@ -654,6 +666,24 @@ export function buildFormattedInvoiceRows(params: {
     });
   }
 
+  if (params.includeTravelRow !== false) {
+    const travelParts = getTravelInvoiceRowParts({
+      finalTravelFee: params.finalTravelFee ?? 0,
+      travelFeeWaived: Boolean(params.travelFeeWaived),
+      billableTravelMiles: params.billableTravelMiles ?? 0,
+      travelRatePerMile: params.travelRatePerMile,
+    });
+    rows.push({
+      id: 'mobile-travel',
+      label: travelParts.label,
+      detail: travelParts.detail,
+      amount: travelParts.amount,
+      isTravel: true,
+      isWaived: Boolean(params.travelFeeWaived && travelParts.amount === 0),
+      badge: travelParts.badge,
+    });
+  }
+
   return rows;
 }
 
@@ -796,12 +826,22 @@ export function filterAppointmentsByLookup(
 }
 
 export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<Appointment, 'id'> {
+  const travel = resolveAppointmentTravelFields(input);
   return {
     ...input,
     customerName: input.customerName.trim().slice(0, BLUEPRINT_LIMITS.customerNameMax),
     phone: input.phone.trim().slice(0, BLUEPRINT_LIMITS.phoneMax),
     email: input.email.trim().slice(0, BLUEPRINT_LIMITS.emailMax),
     address: input.address.trim().slice(0, BLUEPRINT_LIMITS.addressMax),
+    distanceFromBaseMiles: travel.distanceMiles,
+    distanceMiles: travel.distanceMiles,
+    freeRadiusMiles: travel.freeRadiusMiles,
+    travelRatePerMile: travel.travelRatePerMile,
+    billableTravelMiles: travel.billableTravelMiles,
+    calculatedTravelFee: travel.calculatedTravelFee,
+    finalTravelFee: travel.finalTravelFee,
+    travelFeeWaived: travel.travelFeeWaived,
+    isOutsideStandardRadius: travel.isOutsideStandardRadius,
     vin: sanitizeVin(input.vin),
     year: String(input.year || '').trim().slice(0, 4),
     make: input.make.trim().slice(0, BLUEPRINT_LIMITS.makeMax),

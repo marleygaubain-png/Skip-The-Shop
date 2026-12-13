@@ -99,4 +99,23 @@ test('My Garage Subcollection: Master Gate, field validation, and owner isolatio
   assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/loyaltyMembers\/\$\(memberId\)\)/);
 });
 
+test('Travel Fee Validation & Anti-Tamper Rules: all 8 travel fields validated and customer cannot self-waive', () => {
+  for (const field of [
+    'distanceMiles',
+    'freeRadiusMiles',
+    'travelRatePerMile',
+    'billableTravelMiles',
+    'calculatedTravelFee',
+    'finalTravelFee',
+    'travelFeeWaived',
+    'isOutsideStandardRadius',
+  ]) {
+    assert.ok(rules.includes(`'${field}'`), `Expected travel field '${field}' in firestore.rules`);
+  }
+  assert.match(rules, /\(!\('travelFeeWaived' in data\) \|\| data\.travelFeeWaived == false\)/);
+  assert.match(rules, /data\.finalTravelFee == data\.calculatedTravelFee/);
+  assert.match(rules, /'billableTravelMiles', 'calculatedTravelFee', 'finalTravelFee'/);
+});
+
+
 

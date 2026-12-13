@@ -134,7 +134,9 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
-          'distanceFromBaseMiles', 'date', 'timeFrame', 'vin', 'year', 'make',
+          'distanceFromBaseMiles', 'distanceMiles', 'freeRadiusMiles', 'travelRatePerMile',
+          'billableTravelMiles', 'calculatedTravelFee', 'finalTravelFee', 'travelFeeWaived',
+          'isOutsideStandardRadius', 'date', 'timeFrame', 'vin', 'year', 'make',
           'model', 'engine', 'driveType', 'fuelType', 'mileage', 'packageType',
           'laborPrice', 'oilType', 'partsOption', 'airFilterSupply', 'wiperSupply',
           'partBrandPreferences', 'addons', 'notes', 'notifySms', 'notifyEmail',
@@ -151,6 +153,14 @@ service cloud.firestore {
         data.email is string && data.email.size() <= 160 &&
         data.address is string && data.address.size() >= 5 && data.address.size() <= 240 &&
         (data.distanceFromBaseMiles == null || (data.distanceFromBaseMiles is number && data.distanceFromBaseMiles >= 0 && data.distanceFromBaseMiles <= 500)) &&
+        (!('distanceMiles' in data) || data.distanceMiles == null || (data.distanceMiles is number && data.distanceMiles >= 0 && data.distanceMiles <= 500)) &&
+        (!('freeRadiusMiles' in data) || (data.freeRadiusMiles is number && data.freeRadiusMiles >= 0 && data.freeRadiusMiles <= 100)) &&
+        (!('travelRatePerMile' in data) || (data.travelRatePerMile is number && data.travelRatePerMile >= 0 && data.travelRatePerMile <= 50)) &&
+        (!('billableTravelMiles' in data) || (data.billableTravelMiles is number && data.billableTravelMiles >= 0 && data.billableTravelMiles <= 500)) &&
+        (!('calculatedTravelFee' in data) || (data.calculatedTravelFee is number && data.calculatedTravelFee >= 0 && data.calculatedTravelFee <= 2000)) &&
+        (!('finalTravelFee' in data) || (data.finalTravelFee is number && data.finalTravelFee >= 0 && data.finalTravelFee <= 2000)) &&
+        (!('travelFeeWaived' in data) || data.travelFeeWaived is bool) &&
+        (!('isOutsideStandardRadius' in data) || data.isOutsideStandardRadius is bool) &&
         data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
         isValidTimeFrame(data.timeFrame) &&
         data.vin is string && data.vin.size() <= 17 &&
@@ -173,7 +183,7 @@ service cloud.firestore {
         data.notifySms is bool &&
         data.notifyEmail is bool &&
         (data.partsQuote == null || (data.partsQuote is number && data.partsQuote >= 0 && data.partsQuote <= 2000)) &&
-        (data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 2500)) &&
+        (data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 4500)) &&
         (!('quoteLineItems' in data) || isValidQuoteLineItems(data.quoteLineItems)) &&
         data.mechanicNote is string && data.mechanicNote.size() <= 600 &&
         data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400 &&
@@ -195,7 +205,9 @@ service cloud.firestore {
         data.engine.size() >= 1 &&
         ((data.packageType == 'Full Service Package' && data.laborPrice == 50) ||
          (data.packageType == 'Basic Service' && data.laborPrice == 35)) &&
-        (data.distanceFromBaseMiles == null || data.distanceFromBaseMiles <= 25) &&
+        (data.distanceFromBaseMiles == null || data.distanceFromBaseMiles <= 500) &&
+        (!('travelFeeWaived' in data) || data.travelFeeWaived == false) &&
+        (!('finalTravelFee' in data) || !('calculatedTravelFee' in data) || data.finalTravelFee == data.calculatedTravelFee) &&
         data.partsQuote == null &&
         data.totalQuote == null &&
         (!('quoteLineItems' in data) || data.quoteLineItems == null) &&
@@ -368,10 +380,13 @@ service cloud.firestore {
         isSignedIn() &&
         isValidAppointment(incoming()) &&
         isAppointmentImmutablePreserved() && (
-          // Tier 1: Owner / Admin can quote, edit labor, update itemized quoteLineItems, update status, reschedule, or fulfill loyalty flags
+          // Tier 1: Owner / Admin can quote, edit labor & travel fee fields, update itemized quoteLineItems, update status, reschedule, or fulfill loyalty flags
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'laborPrice', 'partsQuote', 'totalQuote', 'quoteLineItems',
+              'distanceFromBaseMiles', 'distanceMiles', 'freeRadiusMiles', 'travelRatePerMile',
+              'billableTravelMiles', 'calculatedTravelFee', 'finalTravelFee',
+              'travelFeeWaived', 'isOutsideStandardRadius',
               'mechanicNote', 'quoteUpdatedAt', 'date', 'timeFrame', 'loyaltyStampAwarded',
               'referrerStampAwarded', 'loyaltyRewardRedeemed', 'updatedAt'
             ])

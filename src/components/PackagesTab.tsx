@@ -56,16 +56,18 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
     >
       <div className="text-center max-w-3xl mx-auto mb-10">
         <p className="text-crimson font-bold text-xs tracking-wide">
-          Transparent Flat-Rate Labor &amp; Travel
+          Transparent Flat-Rate Labor &amp; 5-Mile Free Local Dispatch
         </p>
         <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-navy mt-1.5 text-balance">
           Driveway Service Packages
         </h2>
         <p className="text-slate-600 mt-3 text-base leading-relaxed">
           Upfront, transparent pricing. You pay a flat{' '}
-          <strong className="text-navy">Labor/Travel rate</strong>, and your oil, filter, and any
-          requested add-on parts are quoted upfront for your vehicle—or provide your own parts and
-          pay <strong className="text-navy">ONLY</strong> the flat $35 or $50 fee.
+          <strong className="text-navy">Labor &amp; Local Dispatch rate</strong> (free within 5
+          miles of our local hub; $3.00/mi beyond 5 miles), and your oil, filter, and any requested
+          add-on parts are quoted upfront for your vehicle—or provide your own parts and pay{' '}
+          <strong className="text-navy">ONLY</strong> the flat $35 or $50 fee plus any extended
+          travel.
         </p>
       </div>
 
@@ -76,10 +78,12 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
             How Our Pricing &amp; Quote Approval Works
           </h3>
           <p className="text-xs sm:text-sm text-chrome-light mt-1 leading-relaxed">
-            Choose <strong className="text-white">Full Service ($50.00 Labor/Travel)</strong> or{' '}
-            <strong className="text-white">Basic Service ($35.00 Labor/Travel)</strong> and pick
-            your exact hourly arrival time (8:00 AM – 5:00 PM). We send your itemized quote right
-            here so you can <strong className="text-white">Confirm or Decline</strong> in one tap.
+            Choose <strong className="text-white">Full Service ($50.00)</strong> or{' '}
+            <strong className="text-white">Basic Service ($35.00)</strong> with{' '}
+            <strong className="text-white">free mobile dispatch within 5 miles</strong> ($3.00/mi
+            beyond 5 miles), and pick your exact hourly arrival time (8:00 AM – 5:00 PM). We send
+            your itemized quote right here so you can{' '}
+            <strong className="text-white">Confirm or Decline</strong> in one tap.
           </p>
         </div>
         <button
@@ -111,7 +115,7 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
                 <span className="font-slab font-black text-navy text-3xl tabular-nums">
                   $50.00
                 </span>
-                <span className="block text-xs font-bold text-crimson">Labor / Travel</span>
+                <span className="block text-xs font-bold text-crimson">Labor &amp; Local Hub</span>
               </div>
             </div>
 
@@ -165,7 +169,7 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
                 <span className="font-slab font-black text-navy text-3xl tabular-nums">
                   $35.00
                 </span>
-                <span className="block text-xs font-bold text-slate-500">Labor / Travel</span>
+                <span className="block text-xs font-bold text-slate-500">Labor &amp; Local Hub</span>
               </div>
             </div>
 

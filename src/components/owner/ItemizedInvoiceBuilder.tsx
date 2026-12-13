@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AlertTriangle, MapPin, RotateCcw } from 'lucide-react';
 import type { Appointment, QuoteLineItems } from '../../types/booking';
 import {
   computeItemizedPartsTotal,
@@ -17,11 +18,24 @@ import {
   ZERO_LABOR_ADDONS,
 } from '../../utils/constants';
 import { computeQuoteTotal } from '../../utils/ownerLogic';
+import {
+  FREE_TRAVEL_RADIUS_MILES,
+  TRAVEL_RATE_PER_MILE,
+  formatCustomerTravelLine,
+  type TravelFeeBreakdown,
+} from '../../utils/travelFeeLogic';
 
 interface ItemizedInvoiceBuilderProps {
   appointment: Appointment;
   laborInput: string;
   onLaborInputChange: (value: string) => void;
+  distanceInput: string;
+  onDistanceInputChange: (value: string) => void;
+  manualTravelFeeInput: string;
+  onManualTravelFeeChange: (value: string) => void;
+  travelFeeWaived: boolean;
+  onTravelFeeWaivedChange: (waived: boolean) => void;
+  travelBreakdown: TravelFeeBreakdown;
   quoteLineItems: QuoteLineItems;
   onChangeLineItems: (next: QuoteLineItems) => void;
   mechanicNote: string;
@@ -93,6 +107,13 @@ export function ItemizedInvoiceBuilder({
   appointment,
   laborInput,
   onLaborInputChange,
+  distanceInput,
+  onDistanceInputChange,
+  manualTravelFeeInput,
+  onManualTravelFeeChange,
+  travelFeeWaived,
+  onTravelFeeWaivedChange,
+  travelBreakdown,
   quoteLineItems,
   onChangeLineItems,
   mechanicNote,
@@ -100,13 +121,25 @@ export function ItemizedInvoiceBuilder({
 }: ItemizedInvoiceBuilderProps) {
   const parsedLabor = Math.max(0, Math.min(500, parseFloat(laborInput) || 0));
   const partsSubtotal = computeItemizedPartsTotal(quoteLineItems);
-  const grandTotal = computeQuoteTotal(parsedLabor, partsSubtotal);
+  const grandTotal = computeQuoteTotal(
+    parsedLabor,
+    partsSubtotal,
+    travelBreakdown.finalTravelFee
+  );
 
   const customerProvidingOil = !isMechanicProvidingParts(appointment.partsOption);
   const airFilterRequested = appointment.addons.includes(ZERO_LABOR_ADDONS[0].value);
   const wipersRequested = appointment.addons.includes(ZERO_LABOR_ADDONS[1].value);
   const airSupply = resolveAddonSupply(appointment.airFilterSupply, appointment.partsOption);
   const wiperSupply = resolveAddonSupply(appointment.wiperSupply, appointment.partsOption);
+  const hasManualTravelOverride = !travelFeeWaived && manualTravelFeeInput.trim() !== '';
+
+  const customerTravelPreview = formatCustomerTravelLine({
+    finalTravelFee: travelBreakdown.finalTravelFee,
+    travelFeeWaived: travelBreakdown.travelFeeWaived,
+    billableTravelMiles: travelBreakdown.billableTravelMiles,
+    travelRatePerMile: travelBreakdown.travelRatePerMile,
+  });
 
   const viscosityListId = `oil-viscosity-list-${appointment.id}`;
 
@@ -153,20 +186,20 @@ export function ItemizedInvoiceBuilder({
         ))}
       </datalist>
 
-      {/* Row 1: Labor & Travel + Live Totals */}
+      {/* Row 1: Service Package Labor + Live Totals */}
       <div className="bg-white rounded-xl border border-slate-200 p-3.5 grid sm:grid-cols-12 gap-3 items-end">
-        <div className="sm:col-span-5">
+        <div className="sm:col-span-4">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            Line 1 · Service Package Labor &amp; Travel
+            Line 1 · Service Package Labor
           </p>
           <p className="text-xs font-bold text-navy mt-0.5">{appointment.packageType}</p>
         </div>
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-2">
           <label
             htmlFor={`labor-${appointment.id}`}
             className="block text-[11px] font-bold text-navy mb-1"
           >
-            Labor / Travel ($)
+            Labor ($)
           </label>
           <input
             id={`labor-${appointment.id}`}
@@ -176,22 +209,196 @@ export function ItemizedInvoiceBuilder({
             step="0.01"
             value={laborInput}
             onChange={(e) => onLaborInputChange(e.target.value)}
-            className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
+            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
           />
         </div>
-        <div className="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-center">
-          <span className="block text-[10px] font-bold uppercase text-slate-500">Parts Subtotal</span>
+        <div className="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-center">
+          <span className="block text-[10px] font-bold uppercase text-slate-500">Travel</span>
+          <span
+            className={`font-slab text-sm font-extrabold tabular-nums ${
+              travelBreakdown.travelFeeWaived
+                ? 'text-emerald-700'
+                : travelBreakdown.finalTravelFee > 0
+                  ? 'text-crimson'
+                  : 'text-emerald-700'
+            }`}
+            data-testid={`invoice-travel-total-${appointment.id}`}
+          >
+            ${formatCurrency(travelBreakdown.finalTravelFee)}
+          </span>
+        </div>
+        <div className="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-center">
+          <span className="block text-[10px] font-bold uppercase text-slate-500">Parts</span>
           <span className="font-slab text-sm font-extrabold text-navy tabular-nums">
             ${formatCurrency(partsSubtotal)}
           </span>
         </div>
-        <div className="sm:col-span-2 bg-navy text-white rounded-lg px-3 py-2 text-center border border-slate-700">
+        <div className="sm:col-span-2 bg-navy text-white rounded-lg px-2.5 py-2 text-center border border-slate-700">
           <span className="block text-[10px] font-bold uppercase text-chrome">Final Total</span>
           <span
             className="font-slab text-base font-black text-white tabular-nums"
             data-testid={`invoice-grand-total-${appointment.id}`}
           >
             ${formatCurrency(grandTotal)}
+          </span>
+        </div>
+      </div>
+
+      {/* Line 2: Mobile Dispatch & Extended Travel Fee */}
+      <div
+        className={`rounded-xl border p-3.5 space-y-3 transition-colors ${
+          travelBreakdown.isOutsideStandardRadius
+            ? 'bg-amber-50/70 border-amber-300'
+            : travelBreakdown.finalTravelFee > 0
+              ? 'bg-white border-navy/25'
+              : 'bg-white border-slate-200'
+        }`}
+        data-testid={`travel-fee-section-${appointment.id}`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+              Line 2 · Mobile Dispatch &amp; Travel Fee (Free ≤ {FREE_TRAVEL_RADIUS_MILES} mi · $
+              {TRAVEL_RATE_PER_MILE.toFixed(2)}/mi beyond)
+            </p>
+            <p className="text-xs text-slate-700 mt-0.5 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-crimson shrink-0" aria-hidden="true" />
+              <span className="font-semibold text-navy truncate">{appointment.address}</span>
+            </p>
+          </div>
+          {travelBreakdown.isOutsideStandardRadius ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-md bg-amber-100 text-amber-950 border border-amber-300">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+              <span>Outside 25-mi Standard Range — Review Required</span>
+            </span>
+          ) : travelBreakdown.travelFeeWaived ? (
+            <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300">
+              Travel Fee Waived ($0.00)
+            </span>
+          ) : travelBreakdown.finalTravelFee === 0 ? (
+            <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+              Within 5-Mile Free Local Zone
+            </span>
+          ) : (
+            <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-md bg-red-50 text-crimson border border-red-200 tabular-nums">
+              Extended Travel: +${formatCurrency(travelBreakdown.finalTravelFee)}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+          <div className="sm:col-span-3">
+            <label
+              htmlFor={`travel-distance-${appointment.id}`}
+              className="block text-[11px] font-bold text-slate-600 mb-1"
+            >
+              One-Way Distance (mi)
+            </label>
+            <input
+              id={`travel-distance-${appointment.id}`}
+              data-testid={`travel-distance-${appointment.id}`}
+              type="number"
+              min="0"
+              max="500"
+              step="0.1"
+              placeholder="e.g. 8.5"
+              value={distanceInput}
+              onChange={(e) => onDistanceInputChange(e.target.value)}
+              className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <span className="block text-[11px] font-bold text-slate-600 mb-1">
+              Auto-Calculated ($3/mi)
+            </span>
+            <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">
+              <span
+                className="block text-xs sm:text-sm font-extrabold text-navy tabular-nums"
+                data-testid={`travel-auto-calc-${appointment.id}`}
+              >
+                ${formatCurrency(travelBreakdown.calculatedTravelFee)}
+              </span>
+              <span className="block text-[10px] text-slate-500 tabular-nums truncate">
+                {travelBreakdown.distanceMiles === null
+                  ? 'Enter miles to auto-calc'
+                  : travelBreakdown.billableTravelMiles > 0
+                    ? `${travelBreakdown.billableTravelMiles.toFixed(1)} mi × $3.00/mi`
+                    : `≤ ${FREE_TRAVEL_RADIUS_MILES} mi free`}
+              </span>
+            </div>
+          </div>
+
+          <div className="sm:col-span-3">
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <label
+                htmlFor={`travel-override-${appointment.id}`}
+                className="block text-[11px] font-bold text-slate-600"
+              >
+                Manual Override ($)
+              </label>
+              {hasManualTravelOverride && (
+                <button
+                  type="button"
+                  onClick={() => onManualTravelFeeChange('')}
+                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-crimson hover:underline"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>Auto</span>
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400"
+              >
+                $
+              </span>
+              <input
+                id={`travel-override-${appointment.id}`}
+                data-testid={`travel-fee-override-${appointment.id}`}
+                type="number"
+                min="0"
+                max="2000"
+                step="0.01"
+                disabled={travelFeeWaived}
+                placeholder={travelBreakdown.calculatedTravelFee.toFixed(2)}
+                value={travelFeeWaived ? '0.00' : manualTravelFeeInput}
+                onChange={(e) => onManualTravelFeeChange(e.target.value)}
+                className="w-full bg-white disabled:bg-slate-100 disabled:text-slate-400 border border-slate-300 rounded-lg pl-6 pr-2.5 py-2 text-xs sm:text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50/70 px-3 py-2 cursor-pointer transition-colors">
+              <input
+                type="checkbox"
+                data-testid={`travel-fee-waive-${appointment.id}`}
+                checked={travelFeeWaived}
+                onChange={(e) => onTravelFeeWaivedChange(e.target.checked)}
+                className="w-4 h-4 accent-emerald-600 rounded shrink-0"
+              />
+              <span className="text-xs font-extrabold text-navy leading-tight">
+                Waive Travel Fee ($0.00)
+                <span className="block text-[10px] font-normal text-slate-500">
+                  Multi-car / neighbor stack
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Customer Quote Line:
+          </span>
+          <span
+            className="font-semibold text-navy tabular-nums"
+            data-testid={`travel-customer-preview-${appointment.id}`}
+          >
+            {customerTravelPreview}
           </span>
         </div>
       </div>
