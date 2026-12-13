@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LoyaltyMember } from '../types/booking';
 import {
+  applyOwnerMemberEdit,
   applyStampDelta,
   buildReferralEmailCopy,
   buildReferralSmsCopy,
@@ -301,4 +302,54 @@ test('planCompletionLoyaltyFulfillment auto-awards referrer +1 bonus stamp and c
   );
   assert.equal(rewardPlan.shouldRedeemReward, true);
   assert.equal(rewardPlan.shouldAwardCustomerStamp, false);
+});
+
+test('applyOwnerMemberEdit updates profile and balances, clamps bounds, and records history', () => {
+  const m = createTestMember({
+    firstName: 'John',
+    lastName: 'Doe',
+    name: 'John Doe',
+    phone: '(385) 555-4829',
+    stamps: 1,
+    availableRewards: 0,
+    lifetimeServices: 1,
+  });
+
+  const edited = applyOwnerMemberEdit(m, {
+    firstName: 'Jonathan',
+    lastName: 'Doe-Smith',
+    phone: '(801) 555-9900',
+    stamps: 7, // should clamp to 4
+    availableRewards: 2,
+    lifetimeServices: 6,
+    note: 'Migrated paper punch card visits',
+    now: 1715000000000,
+  });
+
+  assert.equal(edited.uid, m.uid);
+  assert.equal(edited.email, m.email);
+  assert.equal(edited.referralCode, m.referralCode);
+  assert.equal(edited.firstName, 'Jonathan');
+  assert.equal(edited.lastName, 'Doe-Smith');
+  assert.equal(edited.name, 'Jonathan Doe-Smith');
+  assert.equal(edited.phone, '(801) 555-9900');
+  assert.equal(edited.stamps, 4);
+  assert.equal(edited.availableRewards, 2);
+  assert.equal(edited.lifetimeServices, 6);
+  assert.equal(edited.history.length, 1);
+  assert.equal(edited.history[0].note, 'Migrated paper punch card visits');
+  assert.equal(edited.history[0].deltaStamps, 3);
+  assert.equal(edited.history[0].deltaRewards, 2);
+
+  // Unchanged edit should not append a duplicate history item
+  const unchanged = applyOwnerMemberEdit(edited, {
+    firstName: 'Jonathan',
+    lastName: 'Doe-Smith',
+    phone: '(801) 555-9900',
+    stamps: 4,
+    availableRewards: 2,
+    lifetimeServices: 6,
+    now: 1715000005000,
+  });
+  assert.equal(unchanged.history.length, 1);
 });

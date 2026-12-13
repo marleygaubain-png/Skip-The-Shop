@@ -238,6 +238,87 @@ export function redeemLoyaltyReward(
 }
 
 /**
+ * Applies owner edits to a loyalty member's profile details and balances,
+ * clamping numeric fields to Firestore rule boundaries and appending a
+ * concise history entry when values change.
+ */
+export function applyOwnerMemberEdit(
+  member: LoyaltyMember,
+  edits: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    stamps: number;
+    availableRewards: number;
+    lifetimeServices: number;
+    note?: string;
+    now?: number;
+  }
+): LoyaltyMember {
+  const now = edits.now ?? Date.now();
+  const firstName = (edits.firstName.trim() || member.firstName).slice(0, 60);
+  const lastName = (edits.lastName.trim() || member.lastName).slice(0, 60);
+  const name = `${firstName} ${lastName}`.trim().slice(0, 120);
+  const rawPhone = edits.phone.trim().slice(0, 30);
+  const phone = rawPhone.length >= 7 ? rawPhone : member.phone;
+
+  const nextStamps = Math.max(
+    0,
+    Math.min(LOYALTY_STAMPS_PER_REWARD, Math.floor(Number(edits.stamps) || 0))
+  );
+  const nextRewards = Math.max(
+    0,
+    Math.min(100, Math.floor(Number(edits.availableRewards) || 0))
+  );
+  const nextLifetime = Math.max(
+    0,
+    Math.min(1000, Math.floor(Number(edits.lifetimeServices) || 0))
+  );
+
+  const deltaStamps = nextStamps - (member.stamps || 0);
+  const deltaRewards = nextRewards - (member.availableRewards || 0);
+  const lifetimeChanged = nextLifetime !== (member.lifetimeServices || 0);
+  const contactChanged =
+    firstName !== member.firstName ||
+    lastName !== member.lastName ||
+    phone !== member.phone;
+
+  const nextHistory = [...(member.history || [])];
+  if (deltaStamps !== 0 || deltaRewards !== 0 || lifetimeChanged || contactChanged) {
+    const customNote = (edits.note || '').trim();
+    const parts: string[] = [];
+    if (contactChanged) parts.push('updated contact info');
+    if (deltaStamps !== 0) parts.push(`stamps ${member.stamps}→${nextStamps}`);
+    if (deltaRewards !== 0) parts.push(`rewards ${member.availableRewards}→${nextRewards}`);
+    if (lifetimeChanged) parts.push(`lifetime services ${member.lifetimeServices}→${nextLifetime}`);
+    const note = (customNote || `Owner edited member (${parts.join(', ')})`).slice(0, 180);
+
+    nextHistory.unshift({
+      id: makeHistoryId(now),
+      date: formatLoyaltyDate(now),
+      timestamp: now,
+      type: 'manual-adjustment',
+      deltaStamps,
+      deltaRewards,
+      note,
+    });
+  }
+
+  return {
+    ...member,
+    firstName,
+    lastName,
+    name,
+    phone,
+    stamps: nextStamps,
+    availableRewards: nextRewards,
+    lifetimeServices: nextLifetime,
+    history: nextHistory.slice(0, MAX_LOYALTY_HISTORY_ENTRIES),
+    updatedAt: now,
+  };
+}
+
+/**
  * Calculates applicable labor discounts for booking display.
  */
 export function computeLoyaltyDiscounts(params: {

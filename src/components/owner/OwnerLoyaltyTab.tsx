@@ -7,9 +7,11 @@ import {
   History,
   Mail,
   Minus,
+  Pencil,
   Phone,
   Plus,
   Search,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import type { LoyaltyMember } from '../../types/booking';
@@ -22,12 +24,16 @@ interface OwnerLoyaltyTabProps {
   members: LoyaltyMember[];
   onManualAdjustStamps: (member: LoyaltyMember, delta: 1 | -1) => Promise<void>;
   onManualRedeemReward: (member: LoyaltyMember) => Promise<void>;
+  onRequestEditMember: (member: LoyaltyMember) => void;
+  onRequestDeleteMember: (member: LoyaltyMember) => void;
 }
 
 export function OwnerLoyaltyTab({
   members,
   onManualAdjustStamps,
   onManualRedeemReward,
+  onRequestEditMember,
+  onRequestDeleteMember,
 }: OwnerLoyaltyTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [busyUid, setBusyUid] = useState<string | null>(null);
@@ -266,6 +272,30 @@ export function OwnerLoyaltyTab({
                       ) : (
                         <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => onRequestEditMember(member)}
+                      aria-label={`Edit ${member.name}`}
+                      data-testid={`edit-loyalty-member-${member.referralCode}`}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-navy hover:text-white disabled:opacity-50 text-navy border border-slate-300 font-bold text-xs px-3 py-2.5 rounded-xl transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Edit</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => onRequestDeleteMember(member)}
+                      aria-label={`Delete ${member.name}`}
+                      data-testid={`delete-loyalty-member-${member.referralCode}`}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 hover:border-red-300 hover:text-crimson disabled:opacity-50 text-slate-600 border border-slate-300 font-bold text-xs px-3 py-2.5 rounded-xl transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Delete</span>
                     </button>
                   </div>
                 </div>

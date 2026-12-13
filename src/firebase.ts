@@ -593,6 +593,10 @@ export async function ownerUpdateLoyaltyMemberCloud(
   const path = `loyaltyMembers/${nextMember.uid}`;
   try {
     await updateDoc(doc(db, 'loyaltyMembers', nextMember.uid), {
+      firstName: nextMember.firstName.trim().slice(0, 60),
+      lastName: nextMember.lastName.trim().slice(0, 60),
+      name: nextMember.name.trim().slice(0, 120),
+      phone: nextMember.phone.trim().slice(0, 30),
       stamps: nextMember.stamps,
       availableRewards: nextMember.availableRewards,
       lifetimeServices: nextMember.lifetimeServices,
@@ -601,6 +605,25 @@ export async function ownerUpdateLoyaltyMemberCloud(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function ownerDeleteLoyaltyMemberCloud(
+  member: LoyaltyMember
+): Promise<void> {
+  const path = `loyaltyMembers/${member.uid}`;
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'loyaltyMembers', member.uid));
+
+  const normCode = normalizeReferralCodeInput(member.referralCode || '');
+  if (normCode.length >= 5 && normCode.length <= 16) {
+    batch.delete(doc(db, 'referralCodes', normCode));
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

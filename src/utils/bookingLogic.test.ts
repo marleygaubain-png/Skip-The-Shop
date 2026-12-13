@@ -7,13 +7,17 @@ import {
 import {
   calculateEstimateSummary,
   computeSmartSuggestions,
+  createEmptyBookingDraft,
   filterAppointmentsByLookup,
   formatEngineFromNHTSA,
   formatPartBrandPreferences,
   getAvailableSlotsForDate,
+  hasSubstantialBookingDraft,
   isMechanicProvidingParts,
   parseMileageValue,
+  sanitizeBookingDraft,
   sanitizeVin,
+  splitFullName,
 } from './bookingLogic';
 import { DEFAULT_BRAND_PREFERENCE, OEM_PART_OPTION } from './constants';
 import type { Appointment } from '../types/booking';
@@ -269,4 +273,42 @@ test('Part brand & OEM preferences apply only when mechanic provides parts and m
     },
   });
   assert.equal(mechanicNoPref, '');
+});
+
+test('Booking draft helpers detect filled progress, sanitize saved drafts, and split customer names for signup prefill', () => {
+  const empty = createEmptyBookingDraft();
+  assert.equal(hasSubstantialBookingDraft(empty), false);
+
+  const filled = {
+    ...empty,
+    year: '2022',
+    make: 'Toyota',
+    model: 'RAV4 XLE',
+    engine: '2.5L I4 Gas',
+    customerName: 'Sarah Michelle Chen',
+    phone: '(385) 555-1024',
+    email: 'sarah@example.com',
+    address: '1234 S Redwood Rd, South Jordan, UT 84095',
+    selectedSlot: '11:00 AM',
+  };
+  assert.equal(hasSubstantialBookingDraft(filled), true);
+
+  const restored = sanitizeBookingDraft({
+    ...filled,
+    preferredDate: '2020-01-01', // expired date should refresh to tomorrow
+  });
+  assert.equal(restored.year, '2022');
+  assert.equal(restored.make, 'Toyota');
+  assert.equal(restored.engine, '2.5L I4 Gas');
+  assert.equal(restored.selectedSlot, '11:00 AM');
+  assert.equal(restored.customerName, 'Sarah Michelle Chen');
+  assert.notEqual(restored.preferredDate, '2020-01-01');
+
+  assert.deepEqual(splitFullName('Sarah Chen'), { firstName: 'Sarah', lastName: 'Chen' });
+  assert.deepEqual(splitFullName('Sarah Michelle Chen'), {
+    firstName: 'Sarah',
+    lastName: 'Michelle Chen',
+  });
+  assert.deepEqual(splitFullName('Sarah'), { firstName: 'Sarah', lastName: '' });
+  assert.deepEqual(splitFullName('   '), { firstName: '', lastName: '' });
 });

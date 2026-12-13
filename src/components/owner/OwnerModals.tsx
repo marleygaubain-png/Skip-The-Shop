@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Loader2,
   MapPin,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -14,6 +15,7 @@ import type {
   Appointment,
   AppointmentStatus,
   BookedSlot,
+  LoyaltyMember,
   PackageName,
   ServiceRadiusResult,
 } from '../../types/booking';
@@ -35,6 +37,7 @@ import {
   sanitizeVin,
   toTitleCase,
 } from '../../utils/bookingLogic';
+import { applyOwnerMemberEdit } from '../../utils/loyaltyLogic';
 import { computeQuoteTotal } from '../../utils/ownerLogic';
 import { verifyServiceRadius } from '../../utils/serviceRadius';
 
@@ -813,6 +816,334 @@ export function ResetDbModal({
             className="px-5 py-2 rounded-xl text-sm font-extrabold bg-crimson hover:bg-crimson-dark text-white shadow disabled:opacity-60"
           >
             {resetting ? 'Wiping...' : 'Reset All Bookings'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface EditLoyaltyMemberModalProps {
+  member: LoyaltyMember | null;
+  onClose: () => void;
+  onSaveMember: (updatedMember: LoyaltyMember) => Promise<void>;
+}
+
+export function EditLoyaltyMemberModal({
+  member,
+  onClose,
+  onSaveMember,
+}: EditLoyaltyMemberModalProps) {
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [stamps, setStamps] = useState('0');
+  const [availableRewards, setAvailableRewards] = useState('0');
+  const [lifetimeServices, setLifetimeServices] = useState('0');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!member) return;
+    setFirstName(member.firstName || '');
+    setLastName(member.lastName || '');
+    setPhone(member.phone || '');
+    setStamps(String(member.stamps ?? 0));
+    setAvailableRewards(String(member.availableRewards ?? 0));
+    setLifetimeServices(String(member.lifetimeServices ?? 0));
+    setNote('');
+    setError('');
+  }, [member]);
+
+  if (!member) return null;
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (!firstName.trim() || !lastName.trim()) {
+      setError('First name and last name are required.');
+      return;
+    }
+    if (phone.replace(/\D/g, '').length < 7) {
+      setError('Please enter a valid phone number (at least 7 digits).');
+      return;
+    }
+
+    const updated = applyOwnerMemberEdit(member, {
+      firstName,
+      lastName,
+      phone,
+      stamps: Number(stamps),
+      availableRewards: Number(availableRewards),
+      lifetimeServices: Number(lifetimeServices),
+      note,
+    });
+
+    setSaving(true);
+    try {
+      await onSaveMember(updated);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update loyalty member.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-navy-dark/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-loyalty-member-title"
+    >
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden my-auto">
+        <div className="bg-navy text-white px-5 py-4 flex items-center justify-between border-b border-slate-700">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Pencil className="w-4 h-4 text-crimson-light shrink-0" aria-hidden="true" />
+            <h2
+              id="edit-loyalty-member-title"
+              className="font-slab text-base sm:text-lg font-extrabold truncate"
+            >
+              Edit Loyalty Member
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close edit member modal"
+            className="p-1.5 rounded-lg text-chrome hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 sm:p-6 space-y-4">
+          {/* Read-only identity strip */}
+          <div className="rounded-xl bg-offwhite border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-600 truncate">
+              Login Email: <strong className="text-navy">{member.email || '—'}</strong>
+            </span>
+            <span className="font-mono font-black px-2 py-0.5 rounded bg-navy text-white tracking-wider">
+              {member.referralCode}
+            </span>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-lm-first" className="block text-xs font-bold text-navy mb-1">
+                First Name *
+              </label>
+              <input
+                id="edit-lm-first"
+                type="text"
+                required
+                maxLength={60}
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm text-navy focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-lm-last" className="block text-xs font-bold text-navy mb-1">
+                Last Name *
+              </label>
+              <input
+                id="edit-lm-last"
+                type="text"
+                required
+                maxLength={60}
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm text-navy focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="edit-lm-phone" className="block text-xs font-bold text-navy mb-1">
+              Mobile Phone Number *
+            </label>
+            <input
+              id="edit-lm-phone"
+              type="tel"
+              required
+              maxLength={30}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 pt-1 border-t border-slate-200">
+            <div>
+              <label htmlFor="edit-lm-stamps" className="block text-xs font-bold text-navy mb-1">
+                Stamps (0–4)
+              </label>
+              <input
+                id="edit-lm-stamps"
+                type="number"
+                min={0}
+                max={4}
+                step={1}
+                value={stamps}
+                onChange={(e) => setStamps(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-lm-rewards" className="block text-xs font-bold text-navy mb-1">
+                $35 Rewards
+              </label>
+              <input
+                id="edit-lm-rewards"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={availableRewards}
+                onChange={(e) => setAvailableRewards(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-lm-lifetime" className="block text-xs font-bold text-navy mb-1">
+                Lifetime Visits
+              </label>
+              <input
+                id="edit-lm-lifetime"
+                type="number"
+                min={0}
+                max={1000}
+                step={1}
+                value={lifetimeServices}
+                onChange={(e) => setLifetimeServices(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-navy tabular-nums focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="edit-lm-note" className="block text-xs font-bold text-navy mb-1">
+              Adjustment Note <span className="font-normal text-slate-400">(Optional)</span>
+            </label>
+            <input
+              id="edit-lm-note"
+              type="text"
+              maxLength={140}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. Updated phone number or credited prior oil changes"
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm text-navy focus:outline-none focus:ring-2 focus:ring-navy"
+            />
+          </div>
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-crimson"
+            >
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              data-testid="save-loyalty-member-btn"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-extrabold bg-crimson hover:bg-crimson-dark text-white shadow disabled:opacity-60"
+            >
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface DeleteLoyaltyMemberModalProps {
+  member: LoyaltyMember | null;
+  onClose: () => void;
+  onConfirmDelete: (member: LoyaltyMember) => Promise<void>;
+}
+
+export function DeleteLoyaltyMemberModal({
+  member,
+  onClose,
+  onConfirmDelete,
+}: DeleteLoyaltyMemberModalProps) {
+  const [deleting, setDeleting] = useState(false);
+
+  if (!member) return null;
+
+  const displayName = member.name || `${member.firstName} ${member.lastName}`.trim() || 'this member';
+
+  const handleConfirm = async () => {
+    setDeleting(true);
+    try {
+      await onConfirmDelete(member);
+      onClose();
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-navy-dark/70 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-loyalty-member-title"
+    >
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-red-100 text-crimson flex items-center justify-center shrink-0">
+            <Trash2 className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2
+              id="delete-loyalty-member-title"
+              className="font-slab text-lg font-extrabold text-navy"
+            >
+              Delete Loyalty Member?
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              This permanently deletes <strong>{displayName}</strong>&apos;s Driveway Rewards card (
+              <span className="font-mono font-bold text-navy">{member.referralCode}</span>,{' '}
+              {member.stamps}/4 stamps, {member.availableRewards} available reward
+              {member.availableRewards === 1 ? '' : 's'}) and removes their referral code.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100"
+          >
+            Keep Member
+          </button>
+          <button
+            type="button"
+            disabled={deleting}
+            data-testid="confirm-delete-loyalty-member-btn"
+            onClick={() => void handleConfirm()}
+            className="px-5 py-2 rounded-xl text-sm font-extrabold bg-crimson hover:bg-crimson-dark text-white shadow disabled:opacity-60"
+          >
+            {deleting ? 'Deleting...' : 'Yes, Delete'}
           </button>
         </div>
       </div>

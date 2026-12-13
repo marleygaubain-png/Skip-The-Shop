@@ -13,6 +13,7 @@ import {
   ownerBlockSlotCloud,
   ownerCreateCloudAppointment,
   ownerDeleteCloudAppointment,
+  ownerDeleteLoyaltyMemberCloud,
   ownerRedeemAppointmentRewardCloud,
   ownerSendQuoteCloud,
   ownerUnblockSlotCloud,
@@ -38,6 +39,7 @@ import type {
   Appointment,
   AppointmentStatus,
   BookedSlot,
+  BookingFormDraft,
   CustomerNotification,
   LoyaltyMember,
   PackageName,
@@ -49,10 +51,14 @@ import type {
 } from './types/booking';
 import {
   buildSlotId,
+  createEmptyBookingDraft,
   formatCurrency,
   getBookedSlotsForDate,
+  hasSubstantialBookingDraft,
   normalizeStatus,
   sanitizeAppointmentInput,
+  sanitizeBookingDraft,
+  splitFullName,
 } from './utils/bookingLogic';
 import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
 import { formatEmailAuthError, formatGoogleAuthError } from './utils/authError';
@@ -86,6 +92,7 @@ const LOCAL_APPOINTMENTS_KEY = 'sts_customer_appointments_v1';
 const LOCAL_BLOCKS_KEY = 'sts_owner_manual_blocks_v1';
 const LOCAL_BRANDING_KEY = 'sts_site_branding_v1';
 const LOCAL_LOYALTY_MEMBERS_KEY = 'sts_loyalty_members_v1';
+const SESSION_BOOKING_DRAFT_KEY = 'sts_booking_draft_v1';
 
 const EMPTY_BRANDING: SiteBranding = {
   logoDataUrl: '',
@@ -173,6 +180,24 @@ function saveLocalLoyaltyMembers(members: LoyaltyMember[]): void {
   }
 }
 
+function loadSessionBookingDraft(): BookingFormDraft {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_BOOKING_DRAFT_KEY);
+    if (!raw) return createEmptyBookingDraft();
+    return sanitizeBookingDraft(JSON.parse(raw));
+  } catch {
+    return createEmptyBookingDraft();
+  }
+}
+
+function saveSessionBookingDraft(draft: BookingFormDraft): void {
+  try {
+    window.sessionStorage.setItem(SESSION_BOOKING_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export default function App() {
   const [viewMode, setViewMode] = useState<'customer' | 'owner'>(() =>
     window.location.pathname.startsWith('/owner') || window.location.hash === '#owner'
@@ -182,8 +207,11 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<TabKey>('how-it-works');
   const [selectedPackage, setSelectedPackage] = useState<PackageName>('Full Service Package');
-  const [prefillAddress, setPrefillAddress] = useState('');
+  const [bookingDraft, setBookingDraft] = useState<BookingFormDraft>(loadSessionBookingDraft);
   const [pendingApplyReward, setPendingApplyReward] = useState(false);
+  const [returnToBookingAfterAuth, setReturnToBookingAfterAuth] = useState(false);
+  const [showRewardsTutorial, setShowRewardsTutorial] = useState(false);
+  const [scrollToBookingReferral, setScrollToBookingReferral] = useState(false);
 
   // Auth & Firestore state
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -265,6 +293,10 @@ export default function App() {
   useEffect(() => {
     saveLocalLoyaltyMembers(localLoyaltyMembers);
   }, [localLoyaltyMembers]);
+
+  useEffect(() => {
+    saveSessionBookingDraft(bookingDraft);
+  }, [bookingDraft]);
 
   // Sync browser back/forward navigation between / and /owner
   useEffect(() => {
@@ -595,6 +627,49 @@ export default function App() {
     }
   }, [showToast]);
 
+  const handleUpdateBookingDraft = useCallback(
+    (updater: Partial<BookingFormDraft> | ((prev: BookingFormDraft) => BookingFormDraft)) => {
+      setBookingDraft((prev) =>
+        typeof updater === 'function' ? updater(prev) : { ...prev, ...updater }
+      );
+    },
+    []
+  );
+
+  const handleResetBookingDraft = useCallback(
+    (preserveContact?: { customerName: string; phone: string; email: string }) => {
+      const next = createEmptyBookingDraft();
+      if (preserveContact) {
+        next.customerName = preserveContact.customerName;
+        next.phone = preserveContact.phone;
+        next.email = preserveContact.email;
+      }
+      setBookingDraft(next);
+      setReturnToBookingAfterAuth(false);
+      try {
+        window.sessionStorage.removeItem(SESSION_BOOKING_DRAFT_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    []
+  );
+
+  const savedBookingDraftExists = useMemo(
+    () => hasSubstantialBookingDraft(bookingDraft),
+    [bookingDraft]
+  );
+
+  const loyaltyDraftPrefill = useMemo(() => {
+    const { firstName, lastName } = splitFullName(bookingDraft.customerName);
+    return {
+      firstName,
+      lastName,
+      email: bookingDraft.email.trim(),
+      phone: bookingDraft.phone.trim(),
+    };
+  }, [bookingDraft.customerName, bookingDraft.email, bookingDraft.phone]);
+
   // ==================== LOYALTY AUTH & REFERRAL HANDLERS ====================
   const handleLoyaltySignUp = useCallback(
     async (params: {
@@ -607,6 +682,7 @@ export default function App() {
       try {
         const { member } = await signUpLoyaltyWithEmailPasswordCloud(params);
         setCloudLoyaltyMember(member);
+        setShowRewardsTutorial(true);
         showToast(
           `Welcome to Driveway Rewards, ${member.firstName}! Your referral code is ${member.referralCode}.`
         );
@@ -631,6 +707,7 @@ export default function App() {
       }
       const member = await createLoyaltyProfileCloud(authUser.uid, params);
       setCloudLoyaltyMember(member);
+      setShowRewardsTutorial(true);
       showToast(
         `Driveway Rewards activated! Your referral code is ${member.referralCode}.`
       );
@@ -642,6 +719,9 @@ export default function App() {
     async (email: string, password: string) => {
       try {
         await signInWithEmailPasswordCloud(email, password);
+        if (returnToBookingAfterAuth || savedBookingDraftExists) {
+          setShowRewardsTutorial(true);
+        }
         showToast('Signed in to Driveway Rewards!');
       } catch (err) {
         const formatted = formatEmailAuthError(err);
@@ -649,7 +729,7 @@ export default function App() {
         throw new Error(formatted.message);
       }
     },
-    [showToast]
+    [returnToBookingAfterAuth, savedBookingDraftExists, showToast]
   );
 
   const handleLoyaltyForgotPassword = useCallback(
@@ -668,17 +748,26 @@ export default function App() {
 
   const handleBookWithLoyaltyReward = useCallback(() => {
     setPendingApplyReward(true);
+    setShowRewardsTutorial(false);
     handleSwitchTab('book-now');
     showToast('$35 Driveway Rewards Labor Credit pre-applied to your booking!');
   }, [handleSwitchTab, showToast]);
 
   const handleOpenLoyaltyAuth = useCallback(
     (mode: 'signin' | 'signup') => {
+      setReturnToBookingAfterAuth(true);
       setLoyaltyAuthModeIntent(mode);
       handleSwitchTab('loyalty');
     },
     [handleSwitchTab]
   );
+
+  const handleReturnToBookingFromRewards = useCallback(() => {
+    setShowRewardsTutorial(false);
+    setReturnToBookingAfterAuth(false);
+    setScrollToBookingReferral(true);
+    setActiveTab('book-now');
+  }, []);
 
   const handleLookupReferralCode = useCallback(
     async (rawCode: string): Promise<ReferralCodeLookupResult> => {
@@ -1117,6 +1206,31 @@ export default function App() {
     [isVerifiedOwner, showToast]
   );
 
+  const handleOwnerEditLoyaltyMember = useCallback(
+    async (updatedMember: LoyaltyMember) => {
+      if (isVerifiedOwner && updatedMember.source === 'cloud') {
+        await ownerUpdateLoyaltyMemberCloud(updatedMember);
+      } else {
+        setLocalLoyaltyMembers((prev) =>
+          prev.map((m) => (m.uid === updatedMember.uid ? updatedMember : m))
+        );
+      }
+      showToast(`Saved changes for ${updatedMember.name}.`);
+    },
+    [isVerifiedOwner, showToast]
+  );
+
+  const handleOwnerDeleteLoyaltyMember = useCallback(
+    async (member: LoyaltyMember) => {
+      if (isVerifiedOwner && member.source === 'cloud') {
+        await ownerDeleteLoyaltyMemberCloud(member);
+      }
+      setLocalLoyaltyMembers((prev) => prev.filter((m) => m.uid !== member.uid));
+      showToast(`Deleted loyalty member ${member.name || member.referralCode}.`, 'info');
+    },
+    [isVerifiedOwner, showToast]
+  );
+
   const handleOwnerUpdateStatus = useCallback(
     async (appointment: Appointment, newStatus: AppointmentStatus) => {
       if (newStatus === 'Confirmed') {
@@ -1328,6 +1442,8 @@ export default function App() {
         onRedeemAppointmentReward={handleOwnerRedeemAppointmentReward}
         onManualAdjustStamps={handleOwnerManualAdjustStamps}
         onManualRedeemReward={handleOwnerManualRedeemReward}
+        onEditLoyaltyMember={handleOwnerEditLoyaltyMember}
+        onDeleteLoyaltyMember={handleOwnerDeleteLoyaltyMember}
         onDeleteBooking={handleOwnerDeleteBooking}
         onBlockSlot={handleOwnerBlockSlot}
         onUnblockSlot={handleOwnerUnblockSlot}
@@ -1380,7 +1496,11 @@ export default function App() {
           <BookNowTab
             selectedPackage={selectedPackage}
             onChangePackage={setSelectedPackage}
-            prefillAddress={prefillAddress}
+            bookingDraft={bookingDraft}
+            onUpdateBookingDraft={handleUpdateBookingDraft}
+            onResetBookingDraft={handleResetBookingDraft}
+            scrollToReferralSection={scrollToBookingReferral}
+            onClearScrollToReferral={() => setScrollToBookingReferral(false)}
             appointments={mergedAppointments}
             publicBookedSlots={combinedBookedSlots}
             isSignedIn={Boolean(authUser?.uid)}
@@ -1409,7 +1529,7 @@ export default function App() {
         {activeTab === 'service-area' && (
           <ServiceAreaTab
             onBookWithAddress={(addr) => {
-              setPrefillAddress(addr);
+              handleUpdateBookingDraft({ address: addr });
               handleSwitchTab('book-now');
             }}
           />
@@ -1447,6 +1567,11 @@ export default function App() {
             authDisplayName={authUser?.displayName ?? null}
             isSignedInWithoutProfile={Boolean(authUser?.uid && !activeLoyaltyMember)}
             initialAuthMode={loyaltyAuthModeIntent}
+            bookingDraftPrefill={loyaltyDraftPrefill}
+            hasSavedBookingDraft={savedBookingDraftExists}
+            showTutorial={showRewardsTutorial}
+            onDismissTutorial={() => setShowRewardsTutorial(false)}
+            onReturnToBooking={handleReturnToBookingFromRewards}
             onSignUp={handleLoyaltySignUp}
             onCompleteProfile={handleCompleteLoyaltyProfile}
             onSignIn={handleLoyaltySignIn}

@@ -2,6 +2,7 @@ import type {
   Appointment,
   AppointmentStatus,
   BookedSlot,
+  BookingFormDraft,
   DecodedVinSpecs,
   PackageName,
   PartBrandPreferenceSelections,
@@ -12,6 +13,8 @@ import {
   DEFAULT_BRAND_PREFERENCE,
   HOURLY_TIME_FRAMES,
   LOCKED_SLOT_STATUSES,
+  OIL_TYPES,
+  PARTS_OPTIONS,
   SERVICE_PACKAGES,
 } from './constants';
 
@@ -419,5 +422,119 @@ export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<A
     loyaltyStampAwarded: Boolean(input.loyaltyStampAwarded),
     referrerStampAwarded: Boolean(input.referrerStampAwarded),
     loyaltyRewardRedeemed: Boolean(input.loyaltyRewardRedeemed),
+  };
+}
+
+export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {
+  return {
+    vin: '',
+    decodedSpecs: null,
+    year: '',
+    make: '',
+    model: '',
+    engine: '',
+    mileageDisplay: '',
+    oilType: OIL_TYPES[0].value,
+    partsOption: PARTS_OPTIONS[0].value,
+    selectedAddons: [],
+    preferOemParts: false,
+    oilBrandPref: DEFAULT_BRAND_PREFERENCE,
+    oilFilterBrandPref: DEFAULT_BRAND_PREFERENCE,
+    airFilterBrandPref: DEFAULT_BRAND_PREFERENCE,
+    wiperBrandPref: DEFAULT_BRAND_PREFERENCE,
+    preferredDate: getDefaultTomorrowDate(),
+    selectedSlot: '9:00 AM',
+    customerName: '',
+    phone: '',
+    email: '',
+    address: prefillAddress,
+    notes: '',
+    notifySms: true,
+    notifyEmail: false,
+  };
+}
+
+export function hasSubstantialBookingDraft(draft: BookingFormDraft): boolean {
+  return Boolean(
+    draft.year.trim() ||
+      draft.make.trim() ||
+      draft.model.trim() ||
+      draft.engine.trim() ||
+      draft.vin.trim() ||
+      draft.customerName.trim() ||
+      draft.phone.trim() ||
+      draft.address.trim()
+  );
+}
+
+export function splitFullName(fullName: string): { firstName: string; lastName: string } {
+  const parts = String(fullName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return { firstName: '', lastName: '' };
+  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  };
+}
+
+export function sanitizeBookingDraft(
+  raw: unknown,
+  fallbackAddress = ''
+): BookingFormDraft {
+  const base = createEmptyBookingDraft(fallbackAddress);
+  if (!raw || typeof raw !== 'object') return base;
+  const src = raw as Partial<BookingFormDraft>;
+  const today = getTodayDateString();
+  const preferredDate =
+    typeof src.preferredDate === 'string' && src.preferredDate >= today
+      ? src.preferredDate
+      : base.preferredDate;
+
+  return {
+    vin: typeof src.vin === 'string' ? sanitizeVin(src.vin) : base.vin,
+    decodedSpecs:
+      src.decodedSpecs && typeof src.decodedSpecs === 'object' ? src.decodedSpecs : null,
+    year: typeof src.year === 'string' ? src.year : base.year,
+    make: typeof src.make === 'string' ? src.make : base.make,
+    model: typeof src.model === 'string' ? src.model : base.model,
+    engine: typeof src.engine === 'string' ? src.engine : base.engine,
+    mileageDisplay:
+      typeof src.mileageDisplay === 'string' ? src.mileageDisplay : base.mileageDisplay,
+    oilType: typeof src.oilType === 'string' && src.oilType ? src.oilType : base.oilType,
+    partsOption:
+      typeof src.partsOption === 'string' && src.partsOption ? src.partsOption : base.partsOption,
+    selectedAddons: Array.isArray(src.selectedAddons)
+      ? src.selectedAddons.filter((a): a is string => typeof a === 'string')
+      : base.selectedAddons,
+    preferOemParts: Boolean(src.preferOemParts),
+    oilBrandPref:
+      typeof src.oilBrandPref === 'string' && src.oilBrandPref
+        ? src.oilBrandPref
+        : base.oilBrandPref,
+    oilFilterBrandPref:
+      typeof src.oilFilterBrandPref === 'string' && src.oilFilterBrandPref
+        ? src.oilFilterBrandPref
+        : base.oilFilterBrandPref,
+    airFilterBrandPref:
+      typeof src.airFilterBrandPref === 'string' && src.airFilterBrandPref
+        ? src.airFilterBrandPref
+        : base.airFilterBrandPref,
+    wiperBrandPref:
+      typeof src.wiperBrandPref === 'string' && src.wiperBrandPref
+        ? src.wiperBrandPref
+        : base.wiperBrandPref,
+    preferredDate,
+    selectedSlot: typeof src.selectedSlot === 'string' ? src.selectedSlot : base.selectedSlot,
+    customerName: typeof src.customerName === 'string' ? src.customerName : base.customerName,
+    phone: typeof src.phone === 'string' ? src.phone : base.phone,
+    email: typeof src.email === 'string' ? src.email : base.email,
+    address:
+      typeof src.address === 'string' && src.address ? src.address : base.address,
+    notes: typeof src.notes === 'string' ? src.notes : base.notes,
+    notifySms: typeof src.notifySms === 'boolean' ? src.notifySms : base.notifySms,
+    notifyEmail: typeof src.notifyEmail === 'boolean' ? src.notifyEmail : base.notifyEmail,
   };
 }

@@ -30,6 +30,8 @@ import { OwnerLoyaltyTab } from './OwnerLoyaltyTab';
 import { OwnerBrandingTab } from './OwnerBrandingTab';
 import {
   DeleteBookingModal,
+  DeleteLoyaltyMemberModal,
+  EditLoyaltyMemberModal,
   NewBookingModal,
   ResetDbModal,
 } from './OwnerModals';
@@ -59,6 +61,8 @@ interface OwnerPortalProps {
   onRedeemAppointmentReward: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
   onManualAdjustStamps: (member: LoyaltyMember, delta: 1 | -1) => Promise<void>;
   onManualRedeemReward: (member: LoyaltyMember) => Promise<void>;
+  onEditLoyaltyMember: (updatedMember: LoyaltyMember) => Promise<void>;
+  onDeleteLoyaltyMember: (member: LoyaltyMember) => Promise<void>;
   onDeleteBooking: (appointment: Appointment) => Promise<void>;
   onBlockSlot: (date: string, timeFrame: string) => Promise<void>;
   onUnblockSlot: (date: string, timeFrame: string) => Promise<void>;
@@ -88,6 +92,8 @@ export function OwnerPortal({
   onRedeemAppointmentReward,
   onManualAdjustStamps,
   onManualRedeemReward,
+  onEditLoyaltyMember,
+  onDeleteLoyaltyMember,
   onDeleteBooking,
   onBlockSlot,
   onUnblockSlot,
@@ -101,6 +107,8 @@ export function OwnerPortal({
   const [highlightAppointmentId, setHighlightAppointmentId] = useState<string | null>(null);
   const [newBookingOpen, setNewBookingOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Appointment | null>(null);
+  const [editMemberTarget, setEditMemberTarget] = useState<LoyaltyMember | null>(null);
+  const [deleteMemberTarget, setDeleteMemberTarget] = useState<LoyaltyMember | null>(null);
   const [resetDbOpen, setResetDbOpen] = useState(false);
 
   const kpis = useMemo(() => computeOwnerKpis(appointments), [appointments]);
@@ -365,6 +373,8 @@ export function OwnerPortal({
             members={loyaltyMembers}
             onManualAdjustStamps={onManualAdjustStamps}
             onManualRedeemReward={onManualRedeemReward}
+            onRequestEditMember={(member) => setEditMemberTarget(member)}
+            onRequestDeleteMember={(member) => setDeleteMemberTarget(member)}
           />
         )}
 
@@ -391,6 +401,18 @@ export function OwnerPortal({
         appointment={deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirmDelete={onDeleteBooking}
+      />
+
+      <EditLoyaltyMemberModal
+        member={editMemberTarget}
+        onClose={() => setEditMemberTarget(null)}
+        onSaveMember={onEditLoyaltyMember}
+      />
+
+      <DeleteLoyaltyMemberModal
+        member={deleteMemberTarget}
+        onClose={() => setDeleteMemberTarget(null)}
+        onConfirmDelete={onDeleteLoyaltyMember}
       />
 
       <ResetDbModal

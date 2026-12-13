@@ -18,6 +18,7 @@ import {
 import type {
   Appointment,
   BookedSlot,
+  BookingFormDraft,
   DecodedVinSpecs,
   LoyaltyMember,
   PackageName,
@@ -49,7 +50,6 @@ import {
   formatPartBrandPreferences,
   generateConfirmationCode,
   getAvailableSlotsForDate,
-  getDefaultTomorrowDate,
   getTodayDateString,
   isMechanicProvidingParts,
   parseMileageValue,
@@ -63,7 +63,17 @@ import { BrandLogo } from './BrandLogo';
 interface BookNowTabProps {
   selectedPackage: PackageName;
   onChangePackage: (pkg: PackageName) => void;
-  prefillAddress: string;
+  bookingDraft: BookingFormDraft;
+  onUpdateBookingDraft: (
+    updater: Partial<BookingFormDraft> | ((prev: BookingFormDraft) => BookingFormDraft)
+  ) => void;
+  onResetBookingDraft: (preserveContact?: {
+    customerName: string;
+    phone: string;
+    email: string;
+  }) => void;
+  scrollToReferralSection: boolean;
+  onClearScrollToReferral: () => void;
   appointments: Appointment[];
   publicBookedSlots: BookedSlot[];
   isSignedIn: boolean;
@@ -84,7 +94,11 @@ interface BookNowTabProps {
 export function BookNowTab({
   selectedPackage,
   onChangePackage,
-  prefillAddress,
+  bookingDraft,
+  onUpdateBookingDraft,
+  onResetBookingDraft,
+  scrollToReferralSection,
+  onClearScrollToReferral,
   appointments,
   publicBookedSlots,
   isSignedIn,
@@ -101,44 +115,65 @@ export function BookNowTab({
   onSwitchTab,
   onShowToast,
 }: BookNowTabProps) {
-  // Vehicle state
-  const [vin, setVin] = useState('');
+  // Lifted form fields from bookingDraft (preserved across Loyalty sign-up/sign-in & tab switches)
+  const {
+    vin,
+    decodedSpecs,
+    year,
+    make,
+    model,
+    engine,
+    mileageDisplay,
+    oilType,
+    partsOption,
+    selectedAddons,
+    preferOemParts,
+    oilBrandPref,
+    oilFilterBrandPref,
+    airFilterBrandPref,
+    wiperBrandPref,
+    preferredDate,
+    selectedSlot,
+    customerName,
+    phone,
+    email,
+    address,
+    notes,
+    notifySms,
+    notifyEmail,
+  } = bookingDraft;
+
+  const setVin = (v: string) => onUpdateBookingDraft({ vin: v });
+  const setDecodedSpecs = (v: DecodedVinSpecs | null) =>
+    onUpdateBookingDraft({ decodedSpecs: v });
+  const setYear = (v: string) => onUpdateBookingDraft({ year: v });
+  const setMake = (v: string) => onUpdateBookingDraft({ make: v });
+  const setModel = (v: string) => onUpdateBookingDraft({ model: v });
+  const setEngine = (v: string) => onUpdateBookingDraft({ engine: v });
+  const setMileageDisplay = (v: string) => onUpdateBookingDraft({ mileageDisplay: v });
+  const setOilType = (v: string) => onUpdateBookingDraft({ oilType: v });
+  const setPartsOption = (v: string) => onUpdateBookingDraft({ partsOption: v });
+  const setOilBrandPref = (v: string) => onUpdateBookingDraft({ oilBrandPref: v });
+  const setOilFilterBrandPref = (v: string) => onUpdateBookingDraft({ oilFilterBrandPref: v });
+  const setAirFilterBrandPref = (v: string) => onUpdateBookingDraft({ airFilterBrandPref: v });
+  const setWiperBrandPref = (v: string) => onUpdateBookingDraft({ wiperBrandPref: v });
+  const setPreferredDate = (v: string) => onUpdateBookingDraft({ preferredDate: v });
+  const setSelectedSlot = (v: string) => onUpdateBookingDraft({ selectedSlot: v });
+  const setCustomerName = (v: string) => onUpdateBookingDraft({ customerName: v });
+  const setPhone = (v: string) => onUpdateBookingDraft({ phone: v });
+  const setEmail = (v: string) => onUpdateBookingDraft({ email: v });
+  const setAddress = (v: string) => onUpdateBookingDraft({ address: v });
+  const setNotes = (v: string) => onUpdateBookingDraft({ notes: v });
+  const setNotifySms = (v: boolean) => onUpdateBookingDraft({ notifySms: v });
+  const setNotifyEmail = (v: boolean) => onUpdateBookingDraft({ notifyEmail: v });
+
+  // Transient UI state
   const [vinDecoding, setVinDecoding] = useState(false);
   const [vinStatus, setVinStatus] = useState<{
     message: string;
     tone: 'info' | 'error' | 'success';
   } | null>(null);
-  const [decodedSpecs, setDecodedSpecs] = useState<DecodedVinSpecs | null>(null);
-  const lastAutoDecodedVinRef = useRef('');
-
-  const [year, setYear] = useState('');
-  const [make, setMake] = useState('');
-  const [model, setModel] = useState('');
-  const [engine, setEngine] = useState('');
-  const [mileageDisplay, setMileageDisplay] = useState('');
-
-  // Package & options
-  const [oilType, setOilType] = useState<string>(OIL_TYPES[0].value);
-  const [partsOption, setPartsOption] = useState<string>(PARTS_OPTIONS[0].value);
-  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
-  const [preferOemParts, setPreferOemParts] = useState(false);
-  const [oilBrandPref, setOilBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
-  const [oilFilterBrandPref, setOilFilterBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
-  const [airFilterBrandPref, setAirFilterBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
-  const [wiperBrandPref, setWiperBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
-
-  // Schedule
-  const [preferredDate, setPreferredDate] = useState<string>(getDefaultTomorrowDate);
-  const [selectedSlot, setSelectedSlot] = useState<string>('9:00 AM');
-
-  // Contact & location
-  const [customerName, setCustomerName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [address, setAddress] = useState(prefillAddress);
-  const [notes, setNotes] = useState('');
-  const [notifySms, setNotifySms] = useState(true);
-  const [notifyEmail, setNotifyEmail] = useState(false);
+  const lastAutoDecodedVinRef = useRef(vin);
 
   // Radius check & submission state
   const [checkingAddress, setCheckingAddress] = useState(false);
@@ -147,6 +182,8 @@ export function BookNowTab({
   const [submittingLabel, setSubmittingLabel] = useState('');
   const [confirmedAppt, setConfirmedAppt] = useState<Appointment | null>(null);
   const confirmationRef = useRef<HTMLDivElement | null>(null);
+  const section5Ref = useRef<HTMLDivElement | null>(null);
+  const [returnedFromRewardsBanner, setReturnedFromRewardsBanner] = useState(false);
 
   // Loyalty Reward & Referral Code state
   const [applyLoyaltyReward, setApplyLoyaltyReward] = useState(false);
@@ -158,19 +195,39 @@ export function BookNowTab({
   } | null>(null);
   const [referralError, setReferralError] = useState('');
 
-  useEffect(() => {
-    if (prefillAddress && !address.trim()) {
-      setAddress(prefillAddress);
-    }
-  }, [prefillAddress, address]);
-
-  // Auto-fill contact details when signed into a Driveway Rewards account
+  // Auto-fill empty contact details when signed into a Driveway Rewards account
   useEffect(() => {
     if (!loyaltyMember) return;
-    setCustomerName((prev) => (prev.trim() ? prev : loyaltyMember.name));
-    setPhone((prev) => (prev.trim() ? prev : loyaltyMember.phone));
-    setEmail((prev) => (prev.trim() ? prev : loyaltyMember.email));
-  }, [loyaltyMember]);
+    onUpdateBookingDraft((prev) => {
+      const nextName = prev.customerName.trim() ? prev.customerName : loyaltyMember.name;
+      const nextPhone = prev.phone.trim() ? prev.phone : loyaltyMember.phone;
+      const nextEmail = prev.email.trim() ? prev.email : loyaltyMember.email;
+      if (
+        nextName === prev.customerName &&
+        nextPhone === prev.phone &&
+        nextEmail === prev.email
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        customerName: nextName,
+        phone: nextPhone,
+        email: nextEmail,
+      };
+    });
+  }, [loyaltyMember, onUpdateBookingDraft]);
+
+  // Smoothly scroll directly to Section 5 (Referral Code & Submit) when returning from Rewards
+  useEffect(() => {
+    if (!scrollToReferralSection) return;
+    setReturnedFromRewardsBanner(true);
+    const timer = window.setTimeout(() => {
+      section5Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      onClearScrollToReferral();
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [scrollToReferralSection, onClearScrollToReferral]);
 
   // Honor 1-click "Book Now & Apply $35 Reward" from My Rewards dashboard
   useEffect(() => {
@@ -274,20 +331,41 @@ export function BookNowTab({
   const mechanicProvidesParts = isMechanicProvidingParts(partsOption);
 
   const handleTogglePreferOem = (checked: boolean) => {
-    setPreferOemParts(checked);
-    if (checked) {
-      if (oilBrandPref === DEFAULT_BRAND_PREFERENCE) {
-        setOilBrandPref(OEM_OIL_OPTION);
+    onUpdateBookingDraft((prev) => {
+      if (checked) {
+        return {
+          ...prev,
+          preferOemParts: true,
+          oilBrandPref:
+            prev.oilBrandPref === DEFAULT_BRAND_PREFERENCE ? OEM_OIL_OPTION : prev.oilBrandPref,
+          oilFilterBrandPref: OEM_PART_OPTION,
+          airFilterBrandPref: prev.selectedAddons.includes(airFilterValue)
+            ? OEM_PART_OPTION
+            : prev.airFilterBrandPref,
+          wiperBrandPref: prev.selectedAddons.includes(wiperValue)
+            ? OEM_PART_OPTION
+            : prev.wiperBrandPref,
+        };
       }
-      setOilFilterBrandPref(OEM_PART_OPTION);
-      if (airFilterSelected) setAirFilterBrandPref(OEM_PART_OPTION);
-      if (wipersSelected) setWiperBrandPref(OEM_PART_OPTION);
-    } else {
-      if (oilBrandPref === OEM_OIL_OPTION) setOilBrandPref(DEFAULT_BRAND_PREFERENCE);
-      if (oilFilterBrandPref === OEM_PART_OPTION) setOilFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
-      if (airFilterBrandPref === OEM_PART_OPTION) setAirFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
-      if (wiperBrandPref === OEM_PART_OPTION) setWiperBrandPref(DEFAULT_BRAND_PREFERENCE);
-    }
+      return {
+        ...prev,
+        preferOemParts: false,
+        oilBrandPref:
+          prev.oilBrandPref === OEM_OIL_OPTION ? DEFAULT_BRAND_PREFERENCE : prev.oilBrandPref,
+        oilFilterBrandPref:
+          prev.oilFilterBrandPref === OEM_PART_OPTION
+            ? DEFAULT_BRAND_PREFERENCE
+            : prev.oilFilterBrandPref,
+        airFilterBrandPref:
+          prev.airFilterBrandPref === OEM_PART_OPTION
+            ? DEFAULT_BRAND_PREFERENCE
+            : prev.airFilterBrandPref,
+        wiperBrandPref:
+          prev.wiperBrandPref === OEM_PART_OPTION
+            ? DEFAULT_BRAND_PREFERENCE
+            : prev.wiperBrandPref,
+      };
+    });
   };
 
   const smartSuggestions = useMemo(
@@ -318,12 +396,15 @@ export function BookNowTab({
   );
 
   const applyDecodedSpecs = (specs: DecodedVinSpecs) => {
-    setVin(specs.vin);
-    if (specs.year) setYear(specs.year);
-    if (specs.make) setMake(specs.make);
-    if (specs.model) setModel(specs.model);
-    if (specs.engine) setEngine(specs.engine);
-    setDecodedSpecs(specs);
+    onUpdateBookingDraft((prev) => ({
+      ...prev,
+      vin: specs.vin,
+      year: specs.year || prev.year,
+      make: specs.make || prev.make,
+      model: specs.model || prev.model,
+      engine: specs.engine || prev.engine,
+      decodedSpecs: specs,
+    }));
     lastAutoDecodedVinRef.current = specs.vin;
     setVinStatus(null);
     onShowToast(`Vehicle decoded: ${specs.year} ${specs.make} ${specs.model}`);
@@ -424,29 +505,49 @@ export function BookNowTab({
         setOilType('High-Mileage Full Synthetic');
         break;
       case 'air-filter':
-        setSelectedAddons((prev) =>
-          prev.includes(airFilterValue) ? prev : [...prev, airFilterValue]
-        );
+        onUpdateBookingDraft((prev) => ({
+          ...prev,
+          selectedAddons: prev.selectedAddons.includes(airFilterValue)
+            ? prev.selectedAddons
+            : [...prev.selectedAddons, airFilterValue],
+        }));
         break;
       case 'wipers':
-        setSelectedAddons((prev) => (prev.includes(wiperValue) ? prev : [...prev, wiperValue]));
+        onUpdateBookingDraft((prev) => ({
+          ...prev,
+          selectedAddons: prev.selectedAddons.includes(wiperValue)
+            ? prev.selectedAddons
+            : [...prev.selectedAddons, wiperValue],
+        }));
         break;
     }
     onShowToast(`Applied: ${suggestion.title}`);
   };
 
   const toggleAddon = (val: string) => {
-    setSelectedAddons((prev) => {
-      const removing = prev.includes(val);
-      if (!removing && preferOemParts) {
-        if (val === airFilterValue && airFilterBrandPref === DEFAULT_BRAND_PREFERENCE) {
-          setAirFilterBrandPref(OEM_PART_OPTION);
-        }
-        if (val === wiperValue && wiperBrandPref === DEFAULT_BRAND_PREFERENCE) {
-          setWiperBrandPref(OEM_PART_OPTION);
-        }
-      }
-      return removing ? prev.filter((item) => item !== val) : [...prev, val];
+    onUpdateBookingDraft((prev) => {
+      const removing = prev.selectedAddons.includes(val);
+      const nextAddons = removing
+        ? prev.selectedAddons.filter((item) => item !== val)
+        : [...prev.selectedAddons, val];
+      return {
+        ...prev,
+        selectedAddons: nextAddons,
+        airFilterBrandPref:
+          !removing &&
+          prev.preferOemParts &&
+          val === airFilterValue &&
+          prev.airFilterBrandPref === DEFAULT_BRAND_PREFERENCE
+            ? OEM_PART_OPTION
+            : prev.airFilterBrandPref,
+        wiperBrandPref:
+          !removing &&
+          prev.preferOemParts &&
+          val === wiperValue &&
+          prev.wiperBrandPref === DEFAULT_BRAND_PREFERENCE
+            ? OEM_PART_OPTION
+            : prev.wiperBrandPref,
+      };
     });
   };
 
@@ -566,36 +667,23 @@ export function BookNowTab({
       onShowToast(`Request submitted! Confirmation code: ${saved.code}`);
 
       // Reset form cleanly (preserve loyalty member contact details for convenience)
-      setVin('');
-      setDecodedSpecs(null);
+      onResetBookingDraft(
+        loyaltyMember
+          ? {
+              customerName: loyaltyMember.name,
+              phone: loyaltyMember.phone,
+              email: loyaltyMember.email,
+            }
+          : undefined
+      );
       setVinStatus(null);
       lastAutoDecodedVinRef.current = '';
-      setYear('');
-      setMake('');
-      setModel('');
-      setEngine('');
-      setMileageDisplay('');
-      setOilType(OIL_TYPES[0].value);
-      setPartsOption(PARTS_OPTIONS[0].value);
-      setSelectedAddons([]);
-      setPreferOemParts(false);
-      setOilBrandPref(DEFAULT_BRAND_PREFERENCE);
-      setOilFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
-      setAirFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
-      setWiperBrandPref(DEFAULT_BRAND_PREFERENCE);
-      setPreferredDate(getDefaultTomorrowDate());
-      setCustomerName(loyaltyMember ? loyaltyMember.name : '');
-      setPhone(loyaltyMember ? loyaltyMember.phone : '');
-      setEmail(loyaltyMember ? loyaltyMember.email : '');
-      setAddress('');
-      setNotes('');
-      setNotifySms(true);
-      setNotifyEmail(false);
       setAddressCheckResult(null);
       setApplyLoyaltyReward(false);
       setReferralCodeInput('');
       setAppliedReferral(null);
       setReferralError('');
+      setReturnedFromRewardsBanner(false);
 
       setTimeout(() => {
         confirmationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1676,7 +1764,38 @@ export function BookNowTab({
         </div>
 
         {/* 5. Driveway Rewards & Referral Code */}
-        <div className="bg-offwhite border border-slate-200 rounded-2xl p-5 space-y-4">
+        <div
+          ref={section5Ref}
+          className="scroll-mt-24 bg-offwhite border border-slate-200 rounded-2xl p-5 space-y-4"
+        >
+          {returnedFromRewardsBanner && (
+            <div
+              role="status"
+              data-testid="booking-draft-restored-banner"
+              className="rounded-xl bg-emerald-50 border border-emerald-400 px-4 py-3 flex items-start sm:items-center justify-between gap-3 text-xs sm:text-sm text-emerald-950"
+            >
+              <div className="flex items-start sm:items-center gap-2.5">
+                <CheckCircle2
+                  className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0"
+                  aria-hidden="true"
+                />
+                <p className="font-semibold">
+                  <strong>All your appointment details are saved above!</strong>{' '}
+                  {isSignedIn
+                    ? 'Enter a referral code below (optional), then hit Submit Estimate & Appointment Request.'
+                    : 'Review your form or hit Submit Estimate & Appointment Request below.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReturnedFromRewardsBanner(false)}
+                className="text-xs font-bold text-emerald-800 hover:text-crimson shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
             <div className="flex items-center gap-2">
               <Award className="w-5 h-5 text-crimson" aria-hidden="true" />
@@ -1688,7 +1807,7 @@ export function BookNowTab({
             {!loyaltyMember ? (
               <button
                 type="button"
-                onClick={() => onSwitchTab('loyalty')}
+                onClick={() => onOpenLoyaltyAuth('signin')}
                 className="text-xs font-bold text-crimson hover:underline"
               >
                 Sign in to Driveway Rewards →

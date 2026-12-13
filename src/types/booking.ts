@@ -193,3 +193,30 @@ export interface ToastMessage {
   message: string;
   tone: 'success' | 'error' | 'info';
 }
+
+export interface BookingFormDraft {
+  vin: string;
+  decodedSpecs: DecodedVinSpecs | null;
+  year: string;
+  make: string;
+  model: string;
+  engine: string;
+  mileageDisplay: string;
+  oilType: string;
+  partsOption: string;
+  selectedAddons: string[];
+  preferOemParts: boolean;
+  oilBrandPref: string;
+  oilFilterBrandPref: string;
+  airFilterBrandPref: string;
+  wiperBrandPref: string;
+  preferredDate: string;
+  selectedSlot: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  address: string;
+  notes: string;
+  notifySms: boolean;
+  notifyEmail: boolean;
+}
