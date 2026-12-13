@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #1B2A4A;
+  --color-navy-dark: #111C33;
+  --color-navy-light: #2A3F6E;
+  --color-crimson: #D62828;
+  --color-crimson-dark: #B01E1E;
+  --color-crimson-light: #EF4444;
+  --color-offwhite: #F8F9FA;
+  --color-chrome-light: #E2E8F0;
+  --color-chrome: #C5CBD3;
+  --color-chrome-dark: #94A3B8;
+
+  --font-slab: "Roboto Slab", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer utilities {
+  .chrome-border {
+    border: 1px solid #D4DAE2;
+    box-shadow: 0 2px 10px rgba(27, 42, 74, 0.06);
+  }
+
+  .chrome-divider {
+    height: 3px;
+    background: linear-gradient(90deg, #1B2A4A 0%, #94A3B8 25%, #F8F9FA 50%, #94A3B8 75%, #D62828 100%);
+  }
+
+  .hero-bg {
+    background: radial-gradient(circle at top right, #2A3F6E 0%, #1B2A4A 58%, #111C33 100%);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@keyframes fadeTabIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tab-panel-active {
+  animation: fadeTabIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel-active {
+    animation: none;
+  }
+}

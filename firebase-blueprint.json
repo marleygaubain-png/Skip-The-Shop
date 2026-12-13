@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "Appointment": {
+      "title": "Appointment",
+      "description": "A customer mobile oil change estimate request and scheduled appointment shared between the Customer site and Owner & Dispatch Portal.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 12,
+          "pattern": "^STS-[0-9]{4,6}$",
+          "description": "Human-readable appointment confirmation code (e.g. STS-4821)."
+        },
+        "customerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the customer (or owner for manual phone bookings)."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Customer full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30,
+          "description": "Customer mobile phone number."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional customer email address."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 240,
+          "description": "Service driveway or workplace street address."
+        },
+        "distanceFromBaseMiles": {
+          "type": "number",
+          "description": "Calculated Haversine distance in miles from base location (null if unknown)."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Preferred service date (YYYY-MM-DD)."
+        },
+        "timeFrame": {
+          "type": "string",
+          "enum": [
+            "8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM",
+            "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM"
+          ],
+          "description": "Selected hourly arrival time slot (8:00 AM – 5:00 PM)."
+        },
+        "vin": {
+          "type": "string",
+          "maxLength": 17,
+          "description": "Optional 17-character vehicle identification number."
+        },
+        "year": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$",
+          "description": "Vehicle model year."
+        },
+        "make": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Vehicle make."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Vehicle model and trim."
+        },
+        "engine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Required vehicle engine specification (e.g. 2.7L V6, 1.5L I4)."
+        },
+        "driveType": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional decoded drivetrain."
+        },
+        "fuelType": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional decoded fuel type."
+        },
+        "mileage": {
+          "type": "number",
+          "description": "Optional vehicle mileage (0 if not provided)."
+        },
+        "packageType": {
+          "type": "string",
+          "enum": ["Full Service Package", "Basic Service"],
+          "description": "Selected flat-rate mobile labor package."
+        },
+        "laborPrice": {
+          "type": "number",
+          "description": "Labor/travel fee ($35 or $50 for customer bookings; owner-adjustable up to $500)."
+        },
+        "oilType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Selected preferred oil grade/type."
+        },
+        "partsOption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Whether parts are quoted by mechanic or supplied by customer."
+        },
+        "partBrandPreferences": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Optional non-guaranteed customer brand and OEM preferences when mechanic provides parts."
+        },
+        "addons": {
+          "type": "array",
+          "description": "Selected zero-labor package add-ons (max 5 items)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional driveway, gate code, or vehicle notes."
+        },
+        "notifySms": {
+          "type": "boolean",
+          "description": "Whether customer opted into SMS quote alerts."
+        },
+        "notifyEmail": {
+          "type": "boolean",
+          "description": "Whether customer opted into Email quote alerts."
+        },
+        "partsQuote": {
+          "type": "number",
+          "description": "Owner-provided parts quote amount in USD (null until quoted)."
+        },
+        "totalQuote": {
+          "type": "number",
+          "description": "Owner-provided total quote amount in USD (null until quoted)."
+        },
+        "mechanicNote": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Optional mechanic quote note visible to customer."
+        },
+        "customerDeclineNote": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional reason when customer declines a quote."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Estimate Requested",
+            "Quoted",
+            "Confirmed",
+            "En Route",
+            "Completed",
+            "Quote Declined",
+            "Cancelled"
+          ],
+          "description": "Current workflow state of the appointment."
+        },
+        "quoteUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest quote update (null until quoted)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "code",
+        "customerUid",
+        "customerName",
+        "phone",
+        "email",
+        "address",
+        "distanceFromBaseMiles",
+        "date",
+        "timeFrame",
+        "vin",
+        "year",
+        "make",
+        "model",
+        "engine",
+        "driveType",
+        "fuelType",
+        "mileage",
+        "packageType",
+        "laborPrice",
+        "oilType",
+        "partsOption",
+        "addons",
+        "notes",
+        "notifySms",
+        "notifyEmail",
+        "partsQuote",
+        "totalQuote",
+        "mechanicNote",
+        "customerDeclineNote",
+        "status",
+        "quoteUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookedSlot": {
+      "title": "BookedSlot",
+      "description": "Public, non-PII schedule lock indicating a confirmed hourly arrival slot or owner-blocked hour is unavailable.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Locked date (YYYY-MM-DD)."
+        },
+        "timeFrame": {
+          "type": "string",
+          "enum": [
+            "8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM",
+            "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM"
+          ],
+          "description": "Locked hourly time frame (8:00 AM – 5:00 PM)."
+        },
+        "appointmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the confirmed appointment holding this slot, or OWNER_BLOCK for manual owner blocks."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Confirmed", "En Route", "Completed", "Blocked"],
+          "description": "Active locked status."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the slot lock."
+        }
+      },
+      "required": ["date", "timeFrame", "appointmentId", "status", "updatedAt"]
+    },
+    "SiteBranding": {
+      "title": "SiteBranding",
+      "description": "Public customer-site branding overrides (compressed hero banner, custom logo, headline, subheadline) published from the Owner Portal.",
+      "type": "object",
+      "properties": {
+        "logoDataUrl": {
+          "type": "string",
+          "maxLength": 200000,
+          "description": "Optional compressed custom logo data URL (empty string for default shield logo)."
+        },
+        "bannerDataUrl": {
+          "type": "string",
+          "maxLength": 400000,
+          "description": "Optional compressed wide hero banner JPEG data URL (empty string for default navy hero)."
+        },
+        "heroHeadline": {
+          "type": "string",
+          "maxLength": 110,
+          "description": "Optional custom hero headline override."
+        },
+        "heroSubheadline": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Optional custom hero subheadline override."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest branding publish."
+        }
+      },
+      "required": ["logoDataUrl", "bannerDataUrl", "heroHeadline", "heroSubheadline", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Owner/admin role record granting full access to the Owner & Dispatch Portal.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified owner email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "mechanic"],
+          "description": "Administrative role level."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Private customer mobile oil change appointments containing PII; readable only by the owning customer or verified shop owner/admin."
+    },
+    "/bookedSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/BookedSlot" },
+      "description": "Non-PII public schedule locks for confirmed 8:00 AM – 5:00 PM hourly time slots and owner-blocked hours."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteBranding" },
+      "description": "Public customer-site branding configuration (document ID: branding); writable only by verified shop owner/admin."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Owner and mechanic RBAC directory."
+    }
+  }
+}

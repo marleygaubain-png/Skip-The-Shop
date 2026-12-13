@@ -1,0 +1,291 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser() && request.auth.token.email == 'marleygaubain@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidTimeFrame(val) {
+      return val in [
+        '8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM',
+        '1:00 PM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM'
+      ];
+    }
+
+    function isValidStatus(val) {
+      return val in [
+        'Estimate Requested',
+        'Quoted',
+        'Confirmed',
+        'En Route',
+        'Completed',
+        'Quote Declined',
+        'Cancelled'
+      ];
+    }
+
+    function isValidAddonsList(listVal) {
+      return listVal is list &&
+        listVal.size() <= 5 &&
+        listVal.hasOnly([
+          'Engine Air Filter Replacement ($0 FREE Labor)',
+          'Wiper Blade Replacement ($0 FREE Labor)'
+        ]);
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll([
+          'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
+          'distanceFromBaseMiles', 'date', 'timeFrame', 'vin', 'year', 'make',
+          'model', 'engine', 'driveType', 'fuelType', 'mileage', 'packageType',
+          'laborPrice', 'oilType', 'partsOption', 'addons', 'notes', 'notifySms',
+          'notifyEmail', 'partsQuote', 'totalQuote', 'mechanicNote',
+          'customerDeclineNote', 'status', 'quoteUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
+          'distanceFromBaseMiles', 'date', 'timeFrame', 'vin', 'year', 'make',
+          'model', 'engine', 'driveType', 'fuelType', 'mileage', 'packageType',
+          'laborPrice', 'oilType', 'partsOption', 'partBrandPreferences', 'addons',
+          'notes', 'notifySms', 'notifyEmail', 'partsQuote', 'totalQuote',
+          'mechanicNote', 'customerDeclineNote', 'status', 'quoteUpdatedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.code is string && data.code.size() >= 7 && data.code.size() <= 12 && data.code.matches('^STS-[0-9]{4,6}$') &&
+        isValidId(data.customerUid) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 240 &&
+        (data.distanceFromBaseMiles == null || (data.distanceFromBaseMiles is number && data.distanceFromBaseMiles >= 0 && data.distanceFromBaseMiles <= 500)) &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidTimeFrame(data.timeFrame) &&
+        data.vin is string && data.vin.size() <= 17 &&
+        data.year is string && data.year.size() == 4 && data.year.matches('^[0-9]{4}$') &&
+        data.make is string && data.make.size() >= 1 && data.make.size() <= 60 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+        data.engine is string && data.engine.size() <= 80 &&
+        data.driveType is string && data.driveType.size() <= 60 &&
+        data.fuelType is string && data.fuelType.size() <= 40 &&
+        data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000 &&
+        data.packageType in ['Full Service Package', 'Basic Service'] &&
+        data.laborPrice is number && data.laborPrice >= 0 && data.laborPrice <= 500 &&
+        data.oilType is string && data.oilType.size() >= 1 && data.oilType.size() <= 80 &&
+        data.partsOption is string && data.partsOption.size() >= 1 && data.partsOption.size() <= 120 &&
+        (!('partBrandPreferences' in data) || (data.partBrandPreferences is string && data.partBrandPreferences.size() <= 320)) &&
+        isValidAddonsList(data.addons) &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.notifySms is bool &&
+        data.notifyEmail is bool &&
+        (data.partsQuote == null || (data.partsQuote is number && data.partsQuote >= 0 && data.partsQuote <= 2000)) &&
+        (data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 2500)) &&
+        data.mechanicNote is string && data.mechanicNote.size() <= 600 &&
+        data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400 &&
+        isValidStatus(data.status) &&
+        (data.quoteUpdatedAt == null || data.quoteUpdatedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerInitialAppointment(data) {
+      return data.customerUid == request.auth.uid &&
+        data.status == 'Estimate Requested' &&
+        data.engine.size() >= 1 &&
+        ((data.packageType == 'Full Service Package' && data.laborPrice == 50) ||
+         (data.packageType == 'Basic Service' && data.laborPrice == 35)) &&
+        (data.distanceFromBaseMiles == null || data.distanceFromBaseMiles <= 25) &&
+        data.partsQuote == null &&
+        data.totalQuote == null &&
+        data.mechanicNote == '' &&
+        data.customerDeclineNote == '' &&
+        data.quoteUpdatedAt == null;
+    }
+
+    function isValidBookedSlot(data) {
+      return data.keys().hasAll(['date', 'timeFrame', 'appointmentId', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'timeFrame', 'appointmentId', 'status', 'updatedAt']) &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidTimeFrame(data.timeFrame) &&
+        isValidId(data.appointmentId) &&
+        data.status in ['Confirmed', 'En Route', 'Completed', 'Blocked'] &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteBranding(data) {
+      return data.keys().hasAll(['logoDataUrl', 'bannerDataUrl', 'heroHeadline', 'heroSubheadline', 'updatedAt']) &&
+        data.keys().hasOnly(['logoDataUrl', 'bannerDataUrl', 'heroHeadline', 'heroSubheadline', 'updatedAt']) &&
+        data.logoDataUrl is string && data.logoDataUrl.size() <= 200000 &&
+        data.bannerDataUrl is string && data.bannerDataUrl.size() <= 400000 &&
+        data.heroHeadline is string && data.heroHeadline.size() <= 110 &&
+        data.heroSubheadline is string && data.heroSubheadline.size() <= 180 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['owner', 'mechanic'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isNonTerminalAppointment() {
+      return !(existing().status in ['Completed', 'Cancelled']);
+    }
+
+    function isAppointmentImmutablePreserved() {
+      return incoming().customerUid == existing().customerUid &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+    }
+
+    // ==================== COLLECTIONS ====================
+
+    // 1. Appointments (Contains Customer PII — Owner or Owning Customer Only)
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isVerifiedUser() && (
+        existing().customerUid == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        resource.data.customerUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isValidId(appointmentId) &&
+        isVerifiedUser() &&
+        isValidAppointment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isValidCustomerInitialAppointment(incoming()) ||
+          (isAdmin() &&
+            incoming().customerUid == request.auth.uid &&
+            incoming().status in ['Estimate Requested', 'Quoted', 'Confirmed'] &&
+            (incoming().quoteUpdatedAt == null || incoming().quoteUpdatedAt == request.time))
+        );
+
+      allow update: if isValidId(appointmentId) &&
+        isVerifiedUser() &&
+        isValidAppointment(incoming()) &&
+        isAppointmentImmutablePreserved() && (
+          // Tier 1: Owner / Admin can quote, edit labor, update status, or reschedule
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'laborPrice', 'partsQuote', 'totalQuote', 'mechanicNote',
+              'quoteUpdatedAt', 'date', 'timeFrame', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Owning Customer Action-Based Transitions (Non-terminal only)
+          (existing().customerUid == request.auth.uid && isNonTerminalAppointment() && (
+            // Action: Confirm Quote (Quoted -> Confirmed)
+            (existing().status == 'Quoted' &&
+              incoming().status == 'Confirmed' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Action: Decline Quote (Quoted -> Quote Declined)
+            (existing().status == 'Quoted' &&
+              incoming().status == 'Quote Declined' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'customerDeclineNote', 'updatedAt'])) ||
+            // Action: Reschedule Date / Hourly Time Frame
+            (incoming().diff(existing()).affectedKeys().hasOnly(['date', 'timeFrame', 'updatedAt'])) ||
+            // Action: Cancel Appointment
+            (incoming().status == 'Cancelled' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ))
+        );
+
+      allow delete: if isValidId(appointmentId) && isAdmin();
+    }
+
+    // 2. Booked Slots (Public Non-PII Availability Locks + Owner Manual Blocks)
+    match /bookedSlots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if true;
+
+      allow create, update: if isValidId(slotId) &&
+        isVerifiedUser() &&
+        isValidBookedSlot(incoming()) && (
+          // Owner manual hour block (no appointment document required)
+          (isAdmin() &&
+            incoming().status == 'Blocked' &&
+            incoming().appointmentId == 'OWNER_BLOCK') ||
+          // Atomic appointment slot lock
+          (incoming().status in ['Confirmed', 'En Route', 'Completed'] &&
+            existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)) &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status in ['Confirmed', 'En Route', 'Completed'] && (
+              isAdmin() ||
+              getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.customerUid == request.auth.uid
+            ))
+        );
+
+      allow delete: if isValidId(slotId) &&
+        isVerifiedUser() && (
+          isAdmin() ||
+          (exists(/databases/$(database)/documents/appointments/$(existing().appointmentId)) &&
+           get(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.customerUid == request.auth.uid)
+        );
+    }
+
+    // 3. Site Settings / Live Branding (Public Read for Customer Site, Owner Write Only)
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'branding';
+      allow list: if false;
+
+      allow create, update: if isValidId(settingId) &&
+        settingId == 'branding' &&
+        isVerifiedUser() &&
+        isValidSiteBranding(incoming()) &&
+        isAdmin();
+
+      allow delete: if isValidId(settingId) &&
+        settingId == 'branding' &&
+        isAdmin();
+    }
+
+    // 4. Admins Directory (RBAC)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerifiedUser() && (
+        request.auth.uid == adminId || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isVerifiedUser() && isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time && isAdmin();
+      allow update: if isValidId(adminId) && isVerifiedUser() && isValidAdminUser(incoming()) &&
+        incoming().createdAt == existing().createdAt && isAdmin();
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+  }
+}

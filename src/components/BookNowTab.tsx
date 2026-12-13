@@ -1,0 +1,1542 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Bell,
+  Check,
+  CheckCircle2,
+  ScanLine,
+  Search,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
+import type {
+  Appointment,
+  BookedSlot,
+  DecodedVinSpecs,
+  PackageName,
+  ServiceRadiusResult,
+  SmartSuggestion,
+  TabKey,
+} from '../types/booking';
+import {
+  AIR_FILTER_BRAND_OPTIONS,
+  BUSINESS_PHONE_DISPLAY,
+  BUSINESS_PHONE_HREF,
+  DEFAULT_BRAND_PREFERENCE,
+  HOURLY_TIME_FRAMES,
+  OEM_OIL_OPTION,
+  OEM_PART_OPTION,
+  OIL_BRAND_OPTIONS,
+  OIL_FILTER_BRAND_OPTIONS,
+  OIL_TYPES,
+  PARTS_OPTIONS,
+  WIPER_BLADE_BRAND_OPTIONS,
+  ZERO_LABOR_ADDONS,
+} from '../utils/constants';
+import {
+  calculateEstimateSummary,
+  computeSmartSuggestions,
+  formatEngineFromNHTSA,
+  formatNumberWithCommas,
+  formatPartBrandPreferences,
+  generateConfirmationCode,
+  getAvailableSlotsForDate,
+  getDefaultTomorrowDate,
+  getTodayDateString,
+  isMechanicProvidingParts,
+  parseMileageValue,
+  sanitizeVin,
+  toTitleCase,
+} from '../utils/bookingLogic';
+import { verifyServiceRadius } from '../utils/serviceRadius';
+import { BrandLogo } from './BrandLogo';
+
+interface BookNowTabProps {
+  selectedPackage: PackageName;
+  onChangePackage: (pkg: PackageName) => void;
+  prefillAddress: string;
+  appointments: Appointment[];
+  publicBookedSlots: BookedSlot[];
+  isSignedIn: boolean;
+  onSignInWithGoogle: () => void;
+  browserNotifPermission: NotificationPermission | 'unsupported';
+  onRequestBrowserAlerts: () => void;
+  onCreateAppointment: (draft: Omit<Appointment, 'id'>) => Promise<Appointment>;
+  onOutsideRadiusBlocked: (result: ServiceRadiusResult) => void;
+  onSwitchTab: (tab: TabKey) => void;
+  onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
+}
+
+export function BookNowTab({
+  selectedPackage,
+  onChangePackage,
+  prefillAddress,
+  appointments,
+  publicBookedSlots,
+  isSignedIn,
+  onSignInWithGoogle,
+  browserNotifPermission,
+  onRequestBrowserAlerts,
+  onCreateAppointment,
+  onOutsideRadiusBlocked,
+  onSwitchTab,
+  onShowToast,
+}: BookNowTabProps) {
+  // Vehicle state
+  const [vin, setVin] = useState('');
+  const [vinDecoding, setVinDecoding] = useState(false);
+  const [vinStatus, setVinStatus] = useState<{
+    message: string;
+    tone: 'info' | 'error' | 'success';
+  } | null>(null);
+  const [decodedSpecs, setDecodedSpecs] = useState<DecodedVinSpecs | null>(null);
+  const lastAutoDecodedVinRef = useRef('');
+
+  const [year, setYear] = useState('');
+  const [make, setMake] = useState('');
+  const [model, setModel] = useState('');
+  const [engine, setEngine] = useState('');
+  const [mileageDisplay, setMileageDisplay] = useState('');
+
+  // Package & options
+  const [oilType, setOilType] = useState<string>(OIL_TYPES[0].value);
+  const [partsOption, setPartsOption] = useState<string>(PARTS_OPTIONS[0].value);
+  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [preferOemParts, setPreferOemParts] = useState(false);
+  const [oilBrandPref, setOilBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
+  const [oilFilterBrandPref, setOilFilterBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
+  const [airFilterBrandPref, setAirFilterBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
+  const [wiperBrandPref, setWiperBrandPref] = useState<string>(DEFAULT_BRAND_PREFERENCE);
+
+  // Schedule
+  const [preferredDate, setPreferredDate] = useState<string>(getDefaultTomorrowDate);
+  const [selectedSlot, setSelectedSlot] = useState<string>('9:00 AM');
+
+  // Contact & location
+  const [customerName, setCustomerName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [address, setAddress] = useState(prefillAddress);
+  const [notes, setNotes] = useState('');
+  const [notifySms, setNotifySms] = useState(true);
+  const [notifyEmail, setNotifyEmail] = useState(false);
+
+  // Radius check & submission state
+  const [checkingAddress, setCheckingAddress] = useState(false);
+  const [addressCheckResult, setAddressCheckResult] = useState<ServiceRadiusResult | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittingLabel, setSubmittingLabel] = useState('');
+  const [confirmedAppt, setConfirmedAppt] = useState<Appointment | null>(null);
+  const confirmationRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (prefillAddress && !address.trim()) {
+      setAddress(prefillAddress);
+    }
+  }, [prefillAddress, address]);
+
+  const availableSlots = useMemo(
+    () => getAvailableSlotsForDate(preferredDate, appointments, publicBookedSlots),
+    [preferredDate, appointments, publicBookedSlots]
+  );
+
+  const bookedCountForDate = HOURLY_TIME_FRAMES.length - availableSlots.length;
+
+  useEffect(() => {
+    if (availableSlots.length === 0) {
+      setSelectedSlot('');
+    } else if (!availableSlots.includes(selectedSlot)) {
+      setSelectedSlot(availableSlots.includes('9:00 AM') ? '9:00 AM' : availableSlots[0]);
+    }
+  }, [availableSlots, selectedSlot]);
+
+  const estimateSummary = useMemo(
+    () =>
+      calculateEstimateSummary({
+        packageType: selectedPackage,
+        partsOption,
+        selectedAddons,
+      }),
+    [selectedPackage, partsOption, selectedAddons]
+  );
+
+  const numericMileage = parseMileageValue(mileageDisplay);
+  const airFilterValue = ZERO_LABOR_ADDONS[0].value;
+  const wiperValue = ZERO_LABOR_ADDONS[1].value;
+  const airFilterSelected = selectedAddons.includes(airFilterValue);
+  const wipersSelected = selectedAddons.includes(wiperValue);
+  const mechanicProvidesParts = isMechanicProvidingParts(partsOption);
+
+  const handleTogglePreferOem = (checked: boolean) => {
+    setPreferOemParts(checked);
+    if (checked) {
+      if (oilBrandPref === DEFAULT_BRAND_PREFERENCE) {
+        setOilBrandPref(OEM_OIL_OPTION);
+      }
+      setOilFilterBrandPref(OEM_PART_OPTION);
+      if (airFilterSelected) setAirFilterBrandPref(OEM_PART_OPTION);
+      if (wipersSelected) setWiperBrandPref(OEM_PART_OPTION);
+    } else {
+      if (oilBrandPref === OEM_OIL_OPTION) setOilBrandPref(DEFAULT_BRAND_PREFERENCE);
+      if (oilFilterBrandPref === OEM_PART_OPTION) setOilFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
+      if (airFilterBrandPref === OEM_PART_OPTION) setAirFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
+      if (wiperBrandPref === OEM_PART_OPTION) setWiperBrandPref(DEFAULT_BRAND_PREFERENCE);
+    }
+  };
+
+  const smartSuggestions = useMemo(
+    () =>
+      computeSmartSuggestions({
+        mileage: numericMileage,
+        year,
+        model,
+        engine,
+        packageType: selectedPackage,
+        oilType,
+        airFilterChecked: selectedAddons.includes(airFilterValue),
+        wipersChecked: selectedAddons.includes(wiperValue),
+        decodedSpecs,
+      }),
+    [
+      numericMileage,
+      year,
+      model,
+      engine,
+      selectedPackage,
+      oilType,
+      selectedAddons,
+      airFilterValue,
+      wiperValue,
+      decodedSpecs,
+    ]
+  );
+
+  const applyDecodedSpecs = (specs: DecodedVinSpecs) => {
+    setVin(specs.vin);
+    if (specs.year) setYear(specs.year);
+    if (specs.make) setMake(specs.make);
+    if (specs.model) setModel(specs.model);
+    if (specs.engine) setEngine(specs.engine);
+    setDecodedSpecs(specs);
+    lastAutoDecodedVinRef.current = specs.vin;
+    setVinStatus(null);
+    onShowToast(`Vehicle decoded: ${specs.year} ${specs.make} ${specs.model}`);
+  };
+
+  const decodeVin = async (rawVin: string) => {
+    const clean = sanitizeVin(rawVin);
+    setVin(clean);
+
+    if (!clean) {
+      setVinStatus({
+        tone: 'error',
+        message:
+          'Enter your 17-character VIN above to auto-fill your vehicle specs, or enter Year/Make/Model below.',
+      });
+      return;
+    }
+
+    if (clean.length !== 17) {
+      setVinStatus({
+        tone: 'error',
+        message: `VIN must be 17 characters (currently ${clean.length}/17). Note: VINs do not contain I, O, or Q.`,
+      });
+      return;
+    }
+
+    setVinDecoding(true);
+    setVinStatus({
+      tone: 'info',
+      message: 'Looking up vehicle specs in official NHTSA database...',
+    });
+
+    try {
+      const resp = await fetch(
+        `https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/${encodeURIComponent(clean)}?format=json`
+      );
+      if (!resp.ok) throw new Error('Network error reaching NHTSA');
+      const data = (await resp.json()) as {
+        Results?: Array<Record<string, string | undefined>>;
+      };
+      const res = data?.Results?.[0];
+
+      if (!res || (!res.Make && !res.ModelYear)) {
+        setVinStatus({
+          tone: 'error',
+          message:
+            'Could not decode that VIN. Please enter your Year, Make, and Model manually below.',
+        });
+        setDecodedSpecs(null);
+        return;
+      }
+
+      const decodedYear = (res.ModelYear || '').trim();
+      const decodedMake = toTitleCase((res.Make || '').trim());
+      const baseModel = (res.Model || '').trim();
+      const trim = (res.Trim || res.Series || '').trim();
+      const modelCombined = [baseModel, trim].filter(Boolean).join(' ').trim();
+      const engineStr = formatEngineFromNHTSA(res);
+
+      applyDecodedSpecs({
+        vin: clean,
+        year: decodedYear,
+        make: decodedMake,
+        model: modelCombined,
+        engine: engineStr,
+        bodyClass: (res.BodyClass || '').trim(),
+        driveType: (res.DriveType || '').trim(),
+        fuelType: (res.FuelTypePrimary || '').trim(),
+      });
+    } catch {
+      setVinStatus({
+        tone: 'error',
+        message:
+          'Unable to reach NHTSA VIN service right now. You can enter Year, Make, and Model manually below.',
+      });
+    } finally {
+      setVinDecoding(false);
+    }
+  };
+
+  const handleVinInputChange = (value: string) => {
+    const clean = sanitizeVin(value);
+    setVin(clean);
+    if (clean.length === 17 && clean !== lastAutoDecodedVinRef.current) {
+      void decodeVin(clean);
+    }
+  };
+
+  const handleApplySuggestion = (suggestion: SmartSuggestion) => {
+    switch (suggestion.actionType) {
+      case 'diesel-oil':
+        setOilType('Heavy-Duty / Diesel Synthetic');
+        break;
+      case 'full-service':
+        onChangePackage('Full Service Package');
+        break;
+      case 'high-mileage-oil':
+        setOilType('High-Mileage Full Synthetic');
+        break;
+      case 'air-filter':
+        setSelectedAddons((prev) =>
+          prev.includes(airFilterValue) ? prev : [...prev, airFilterValue]
+        );
+        break;
+      case 'wipers':
+        setSelectedAddons((prev) => (prev.includes(wiperValue) ? prev : [...prev, wiperValue]));
+        break;
+    }
+    onShowToast(`Applied: ${suggestion.title}`);
+  };
+
+  const toggleAddon = (val: string) => {
+    setSelectedAddons((prev) => {
+      const removing = prev.includes(val);
+      if (!removing && preferOemParts) {
+        if (val === airFilterValue && airFilterBrandPref === DEFAULT_BRAND_PREFERENCE) {
+          setAirFilterBrandPref(OEM_PART_OPTION);
+        }
+        if (val === wiperValue && wiperBrandPref === DEFAULT_BRAND_PREFERENCE) {
+          setWiperBrandPref(OEM_PART_OPTION);
+        }
+      }
+      return removing ? prev.filter((item) => item !== val) : [...prev, val];
+    });
+  };
+
+  const runAddressRadiusCheck = async (): Promise<ServiceRadiusResult | null> => {
+    const trimmed = address.trim();
+    if (!trimmed) {
+      setAddressCheckResult(null);
+      return null;
+    }
+    setCheckingAddress(true);
+    const res = await verifyServiceRadius(trimmed);
+    setAddressCheckResult(res);
+    setCheckingAddress(false);
+    return res;
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+
+    if (!engine.trim()) {
+      onShowToast('Please enter your vehicle engine size/type (e.g. 2.7L V6 or 1.5L I4).', 'error');
+      return;
+    }
+
+    if (!selectedSlot || !availableSlots.includes(selectedSlot)) {
+      onShowToast(
+        'That time slot is already confirmed for this date. Please pick an available hour.',
+        'error'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setSubmittingLabel('Verifying 25-Mile Service Radius...');
+
+    const radiusCheck = await verifyServiceRadius(address);
+    setAddressCheckResult(radiusCheck);
+
+    if (!radiusCheck.resolved) {
+      setSubmitting(false);
+      setSubmittingLabel('');
+      onShowToast(
+        'Please include your Utah city and 5-digit ZIP code so we can verify our 25-mile radius.',
+        'error'
+      );
+      return;
+    }
+
+    if (!radiusCheck.withinRadius) {
+      setSubmitting(false);
+      setSubmittingLabel('');
+      onOutsideRadiusBlocked(radiusCheck);
+      return;
+    }
+
+    setSubmittingLabel('Submitting Request...');
+
+    const now = Date.now();
+    const draft: Omit<Appointment, 'id'> = {
+      code: generateConfirmationCode(),
+      customerUid: null,
+      customerName: customerName.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      address: address.trim(),
+      distanceFromBaseMiles: radiusCheck.distanceMiles ?? null,
+      date: preferredDate,
+      timeFrame: selectedSlot,
+      vin: sanitizeVin(vin),
+      year: year.trim(),
+      make: make.trim(),
+      model: model.trim(),
+      engine: engine.trim(),
+      driveType: decodedSpecs?.driveType || '',
+      fuelType: decodedSpecs?.fuelType || '',
+      mileage: numericMileage,
+      packageType: selectedPackage,
+      laborPrice: estimateSummary.laborPrice,
+      oilType,
+      partsOption,
+      partBrandPreferences: formatPartBrandPreferences({
+        partsOption,
+        airFilterSelected,
+        wipersSelected,
+        selections: {
+          preferOem: preferOemParts,
+          oilBrand: oilBrandPref,
+          oilFilterBrand: oilFilterBrandPref,
+          airFilterBrand: airFilterBrandPref,
+          wiperBrand: wiperBrandPref,
+        },
+      }),
+      addons: selectedAddons,
+      notes: notes.trim(),
+      notifySms,
+      notifyEmail,
+      partsQuote: null,
+      totalQuote: null,
+      mechanicNote: '',
+      customerDeclineNote: '',
+      status: 'Estimate Requested',
+      quoteUpdatedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      const saved = await onCreateAppointment(draft);
+      setConfirmedAppt(saved);
+      onShowToast(`Request submitted! Confirmation code: ${saved.code}`);
+
+      // Reset form cleanly
+      setVin('');
+      setDecodedSpecs(null);
+      setVinStatus(null);
+      lastAutoDecodedVinRef.current = '';
+      setYear('');
+      setMake('');
+      setModel('');
+      setEngine('');
+      setMileageDisplay('');
+      setOilType(OIL_TYPES[0].value);
+      setPartsOption(PARTS_OPTIONS[0].value);
+      setSelectedAddons([]);
+      setPreferOemParts(false);
+      setOilBrandPref(DEFAULT_BRAND_PREFERENCE);
+      setOilFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
+      setAirFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
+      setWiperBrandPref(DEFAULT_BRAND_PREFERENCE);
+      setPreferredDate(getDefaultTomorrowDate());
+      setCustomerName('');
+      setPhone('');
+      setEmail('');
+      setAddress('');
+      setNotes('');
+      setNotifySms(true);
+      setNotifyEmail(false);
+      setAddressCheckResult(null);
+
+      setTimeout(() => {
+        confirmationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    } catch {
+      onShowToast(
+        `Something went wrong. Please try again or call ${BUSINESS_PHONE_DISPLAY}.`,
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
+      setSubmittingLabel('');
+    }
+  };
+
+  const alertBtnText =
+    browserNotifPermission === 'granted'
+      ? 'Browser Notifications Enabled'
+      : browserNotifPermission === 'denied'
+        ? 'In-Page Quote Alerts Active'
+        : 'Enable Browser Notifications';
+
+  return (
+    <section
+      aria-label="Request an Estimate and Appointment"
+      className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto"
+    >
+      <div className="text-center max-w-2xl mx-auto mb-8">
+        <p className="text-crimson font-bold text-xs tracking-wide">
+          Book Now <span aria-hidden="true">·</span> Hourly Slots 8:00 AM – 5:00 PM
+        </p>
+        <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-navy mt-1.5 text-balance">
+          Request an Estimate &amp; Appointment
+        </h2>
+        <p className="text-slate-600 mt-2 text-sm sm:text-base">
+          Auto-fill your vehicle by VIN or enter it manually, choose your hourly driveway time slot,
+          and get notified as soon as your quote is ready to confirm.
+        </p>
+      </div>
+
+      {/* Confirmation Card */}
+      {confirmedAppt && (
+        <div
+          ref={confirmationRef}
+          className="scroll-mt-24 bg-white rounded-2xl p-6 sm:p-8 border-2 border-emerald-500 shadow-xl mb-8"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div className="flex items-center gap-4">
+              <BrandLogo variant="light-surface" className="h-16 w-16 shrink-0" />
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-emerald-700 text-xs font-bold">
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {confirmedAppt.source === 'cloud'
+                      ? 'Request Sent · Live Quote Updates Active'
+                      : 'Saved on This Device · Sign In Below to Send Live'}
+                  </span>
+                </p>
+                <h3 className="font-slab text-2xl font-extrabold text-navy mt-0.5">
+                  {confirmedAppt.source === 'cloud'
+                    ? "We're Preparing Your Itemized Quote!"
+                    : 'Estimate Request Saved!'}
+                </h3>
+                <p className="text-sm text-slate-600">
+                  {confirmedAppt.source === 'cloud' ? (
+                    <>
+                      Save your code below. Once our mechanic prepares your itemized quote, you can{' '}
+                      <strong>Confirm or Decline</strong> in My Appointments.
+                    </>
+                  ) : (
+                    <>
+                      Save your code below and sign in with Google to sync this request to our live
+                      mechanic queue, or call/text {BUSINESS_PHONE_DISPLAY}.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="bg-navy text-white px-5 py-3 rounded-xl text-center shrink-0">
+              <span className="block text-[10px] uppercase tracking-widest text-chrome">
+                Confirmation Code
+              </span>
+              <span
+                data-testid="confirm-code"
+                className="font-mono text-xl font-bold tracking-wider text-crimson-light"
+              >
+                {confirmedAppt.code}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3.5 py-5 text-sm text-slate-700">
+            <div>
+              <strong>Package:</strong> {confirmedAppt.packageType} ($
+              {confirmedAppt.laborPrice.toFixed(2)} Labor/Travel)
+            </div>
+            <div>
+              <strong>Vehicle:</strong> {confirmedAppt.year} {confirmedAppt.make}{' '}
+              {confirmedAppt.model}
+              {confirmedAppt.engine ? ` (${confirmedAppt.engine})` : ''}
+            </div>
+            <div>
+              <strong>Requested Slot:</strong> {confirmedAppt.date} at{' '}
+              <span className="text-crimson font-bold">{confirmedAppt.timeFrame}</span>
+            </div>
+            <div>
+              <strong>Oil &amp; Parts:</strong> {confirmedAppt.oilType} ·{' '}
+              {confirmedAppt.partsOption}
+            </div>
+            <div className="sm:col-span-2">
+              <strong>Service Address:</strong> {confirmedAppt.address}
+            </div>
+            {confirmedAppt.partBrandPreferences && (
+              <div className="sm:col-span-2 text-navy bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                <strong>Part Brand Preferences</strong>{' '}
+                <span className="text-slate-500">(preference only — not guaranteed):</span>{' '}
+                {confirmedAppt.partBrandPreferences}
+              </div>
+            )}
+            {confirmedAppt.addons.length > 0 && (
+              <div className="sm:col-span-2 text-emerald-700 font-medium">
+                <strong>$0.00 FREE Labor Add-Ons:</strong> {confirmedAppt.addons.join(', ')}
+              </div>
+            )}
+          </div>
+
+          {!isSignedIn && (
+            <div className="mb-4 rounded-xl bg-blue-50 border border-blue-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
+              <p className="text-navy">
+                <strong>Sync Live Updates:</strong> Sign in with Google to push this request
+                straight to our live mechanic queue and receive quote updates across any device.
+              </p>
+              <button
+                type="button"
+                onClick={onSignInWithGoogle}
+                className="bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-lg whitespace-nowrap transition-colors shrink-0"
+              >
+                Sign In with Google
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => onSwitchTab('appointments')}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-bold text-sm px-6 py-3 rounded-xl shadow transition-colors"
+            >
+              <span>View in My Appointments</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onRequestBrowserAlerts}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light text-white font-semibold text-sm px-5 py-3 rounded-xl transition-colors"
+            >
+              <Bell className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+              <span>{alertBtnText}</span>
+            </button>
+            <a
+              href={BUSINESS_PHONE_HREF}
+              className="inline-flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-navy font-bold text-sm px-4 py-3 rounded-xl transition-colors tabular-nums"
+            >
+              Call/Text: {BUSINESS_PHONE_DISPLAY}
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* Booking Form */}
+      <form
+        onSubmit={handleSubmit}
+        className="bg-white rounded-2xl p-6 sm:p-8 chrome-border space-y-8"
+      >
+        {/* Live Estimate Summary Banner */}
+        <div className="bg-navy text-white rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-slate-700">
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-crimson-light">Live Estimate Summary</p>
+            <p className="text-sm sm:text-base font-bold text-white">
+              {estimateSummary.labelText}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-chrome-light">
+              <span>
+                Add-On Labor: <strong className="text-emerald-300">$0.00 FREE</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Oil &amp; Parts: <strong className="text-white">{estimateSummary.partsBadge}</strong>
+              </span>
+            </div>
+            <p className="text-xs text-emerald-300 font-medium">{estimateSummary.addonsText}</p>
+          </div>
+          <div className="text-left md:text-right shrink-0">
+            <div className="flex items-baseline md:justify-end gap-1.5">
+              <span className="font-slab text-2xl sm:text-3xl font-black text-white tabular-nums">
+                {estimateSummary.priceNumberText}
+              </span>
+              <span className="text-xs font-bold text-chrome">Labor/Travel</span>
+            </div>
+            <span className="block text-[11px] text-chrome mt-0.5 max-w-xs md:ml-auto">
+              {estimateSummary.partsNote}
+            </span>
+          </div>
+        </div>
+
+        {/* 1. Vehicle Info, VIN Decoder & Mileage */}
+        <div>
+          <h3 className="font-slab text-lg font-bold text-navy mb-4 pb-2 border-b border-slate-200">
+            1. Vehicle Details, Optional VIN Decoder &amp; Mileage
+          </h3>
+
+          {/* VIN Decoder Box */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <label
+                htmlFor="vehicleVin"
+                className="text-sm font-bold text-navy flex items-center gap-2"
+              >
+                <ScanLine className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+                <span>
+                  17-Digit VIN{' '}
+                  <span className="text-slate-500 font-normal">
+                    (Optional — Auto-Fill Exact Engine &amp; Drivetrain)
+                  </span>
+                </span>
+              </label>
+              <span
+                className={`text-xs font-mono font-bold tabular-nums ${
+                  vin.length === 17 ? 'text-emerald-700' : 'text-slate-500'
+                }`}
+              >
+                {vin.length}/17
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="vehicleVin"
+                name="vehicleVin"
+                type="text"
+                maxLength={17}
+                autoComplete="off"
+                spellCheck={false}
+                value={vin}
+                onChange={(e) => handleVinInputChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void decodeVin(vin);
+                  }
+                }}
+                placeholder="Enter 17-digit VIN (lower windshield or driver door jamb)"
+                className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-mono uppercase tracking-wider focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              />
+              <button
+                type="button"
+                disabled={vinDecoding}
+                onClick={() => void decodeVin(vin)}
+                className="inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap"
+              >
+                <Search className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+                <span>{vinDecoding ? 'Decoding...' : 'Decode VIN'}</span>
+              </button>
+            </div>
+
+            {vinStatus && (
+              <div
+                className={`mt-3 text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
+                  vinStatus.tone === 'error'
+                    ? 'bg-red-50 text-crimson border-red-200'
+                    : vinStatus.tone === 'success'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-blue-50 text-navy border-blue-200'
+                }`}
+              >
+                {vinStatus.message}
+              </div>
+            )}
+
+            {decodedSpecs && (
+              <div className="mt-3 bg-white border border-emerald-300 rounded-xl p-3.5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                    <span className="font-slab font-bold text-sm text-navy">
+                      {decodedSpecs.year} {decodedSpecs.make} {decodedSpecs.model} — Verified Specs
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVin('');
+                      setDecodedSpecs(null);
+                      setVinStatus(null);
+                      lastAutoDecodedVinRef.current = '';
+                    }}
+                    className="text-xs font-semibold text-slate-500 hover:text-crimson"
+                  >
+                    Clear VIN
+                  </button>
+                </div>
+                <p className="text-xs text-slate-600 mt-2">
+                  {[
+                    decodedSpecs.engine && `Engine: ${decodedSpecs.engine}`,
+                    decodedSpecs.driveType && `Drivetrain: ${decodedSpecs.driveType}`,
+                    decodedSpecs.bodyClass && `Body: ${decodedSpecs.bodyClass}`,
+                    decodedSpecs.fuelType && `Fuel: ${decodedSpecs.fuelType}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Year / Make / Model / Engine / Mileage */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label htmlFor="vehicleYear" className="block text-sm font-semibold text-slate-700 mb-1">
+                Year *
+              </label>
+              <input
+                id="vehicleYear"
+                name="vehicleYear"
+                type="number"
+                min={1960}
+                max={2028}
+                required
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+                placeholder="2020"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
+              />
+            </div>
+            <div>
+              <label htmlFor="vehicleMake" className="block text-sm font-semibold text-slate-700 mb-1">
+                Make *
+              </label>
+              <input
+                id="vehicleMake"
+                name="vehicleMake"
+                type="text"
+                required
+                value={make}
+                onChange={(e) => setMake(e.target.value)}
+                placeholder="Honda"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="vehicleModel"
+                className="block text-sm font-semibold text-slate-700 mb-1"
+              >
+                Model *
+              </label>
+              <input
+                id="vehicleModel"
+                name="vehicleModel"
+                type="text"
+                required
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder="CR-V EX"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="vehicleEngine"
+                className="block text-sm font-semibold text-slate-700 mb-1"
+              >
+                Engine *
+              </label>
+              <input
+                id="vehicleEngine"
+                name="vehicleEngine"
+                type="text"
+                required
+                value={engine}
+                onChange={(e) => setEngine(e.target.value)}
+                placeholder="e.g. 1.5L I4 Gas"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="vehicleMileage"
+                className="block text-sm font-semibold text-slate-700 mb-1"
+              >
+                Mileage <span className="text-slate-400 font-normal">(Opt.)</span>
+              </label>
+              <div className="relative">
+                <input
+                  id="vehicleMileage"
+                  name="vehicleMileage"
+                  type="text"
+                  inputMode="numeric"
+                  value={mileageDisplay}
+                  onChange={(e) => {
+                    const num = parseMileageValue(e.target.value);
+                    setMileageDisplay(num > 0 ? formatNumberWithCommas(num) : '');
+                  }}
+                  placeholder="e.g. 78,500"
+                  className="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-9 py-2.5 text-sm font-semibold text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                  mi
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Smart Recommendations + Package, Oil & Free-Labor Add-Ons */}
+        <div>
+          <h3 className="font-slab text-lg font-bold text-navy mb-4 pb-2 border-b border-slate-200">
+            2. Service Package, Oil Type &amp; Free-Labor Add-Ons
+          </h3>
+
+          {smartSuggestions.length > 0 && (
+            <div className="mb-5 rounded-2xl border border-navy/20 bg-slate-50 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <Wrench className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+                  <div>
+                    <h4 className="font-slab font-extrabold text-sm sm:text-base text-navy leading-tight">
+                      Smart Mechanic Recommendations
+                    </h4>
+                    <p className="text-xs text-slate-600">
+                      Tailored for{' '}
+                      {[
+                        decodedSpecs
+                          ? `${decodedSpecs.year} ${decodedSpecs.make} ${decodedSpecs.model}`
+                          : year
+                            ? `${year} Vehicle`
+                            : '',
+                        numericMileage > 0 ? `${formatNumberWithCommas(numericMileage)} mi` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}{' '}
+                      — optional 1-click apply
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-semibold text-slate-500">No pressure</span>
+              </div>
+
+              <div className="space-y-2.5">
+                {smartSuggestions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="bg-white rounded-xl p-3.5 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold">
+                        <span className={s.badgeTone}>{s.badge}</span>
+                        <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="font-bold text-navy text-xs sm:text-sm">{s.title}</span>
+                      </p>
+                      <p className="text-xs text-slate-600 leading-relaxed">{s.desc}</p>
+                    </div>
+                    <div className="shrink-0">
+                      {s.applied ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 px-3 py-1.5">
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{s.appliedLabel}</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleApplySuggestion(s)}
+                          className="w-full sm:w-auto bg-navy hover:bg-crimson text-white font-bold text-xs px-4 py-2 rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          {s.actionLabel}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Package Radio Cards */}
+          <fieldset className="mb-5">
+            <legend className="block text-sm font-semibold text-slate-700 mb-2">
+              Choose Service Package *
+            </legend>
+            <div className="grid sm:grid-cols-2 gap-3.5">
+              <label
+                className={`relative flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                  selectedPackage === 'Full Service Package'
+                    ? 'border-crimson bg-crimson/5'
+                    : 'border-slate-200 bg-offwhite hover:border-crimson/50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="packageType"
+                  value="Full Service Package"
+                  checked={selectedPackage === 'Full Service Package'}
+                  onChange={() => onChangePackage('Full Service Package')}
+                  className="mt-1 w-4 h-4 accent-crimson"
+                />
+                <div className="flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-slab font-bold text-navy text-sm sm:text-base">
+                      Full Service Package
+                    </span>
+                    <span className="font-slab font-extrabold text-crimson text-sm sm:text-base tabular-nums">
+                      $50.00
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-bold text-crimson mt-0.5">Most Popular</p>
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    Labor/Travel + Coolant, Trans (w/ dipstick), Power Steering, Wiper,
+                    Diff/Transfer Case top-offs, tire pressure, battery check &amp; FREE wiper/air
+                    filter labor.
+                  </p>
+                </div>
+              </label>
+
+              <label
+                className={`relative flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                  selectedPackage === 'Basic Service'
+                    ? 'border-navy bg-navy/5'
+                    : 'border-slate-200 bg-offwhite hover:border-navy/50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="packageType"
+                  value="Basic Service"
+                  checked={selectedPackage === 'Basic Service'}
+                  onChange={() => onChangePackage('Basic Service')}
+                  className="mt-1 w-4 h-4 accent-navy"
+                />
+                <div className="flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-slab font-bold text-navy text-sm sm:text-base">
+                      Basic Service
+                    </span>
+                    <span className="font-slab font-extrabold text-navy text-sm sm:text-base tabular-nums">
+                      $35.00
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-500 mt-0.5">Essential</p>
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    Labor/Travel + Driveway oil &amp; filter change, tire pressure adjustments,
+                    battery check &amp; FREE wiper/air filter labor.
+                  </p>
+                </div>
+              </label>
+            </div>
+          </fieldset>
+
+          {/* Oil Type & Parts Option */}
+          <div className="grid sm:grid-cols-2 gap-4 mb-5">
+            <div>
+              <label htmlFor="oilType" className="block text-sm font-semibold text-slate-700 mb-1">
+                Preferred Oil Type *
+              </label>
+              <select
+                id="oilType"
+                value={oilType}
+                onChange={(e) => setOilType(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              >
+                {OIL_TYPES.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="partsOption"
+                className="block text-sm font-semibold text-slate-700 mb-1"
+              >
+                Oil &amp; Filter Parts Preference *
+              </label>
+              <select
+                id="partsOption"
+                value={partsOption}
+                onChange={(e) => setPartsOption(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              >
+                {PARTS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Zero-Labor Add-Ons */}
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
+              <span className="text-sm font-semibold text-slate-700">
+                Included Zero-Labor Add-Ons{' '}
+                <span className="text-emerald-700 font-bold">($0.00 FREE Install Labor)</span>
+              </span>
+              <span className="text-xs text-slate-500">
+                Parts not included — provide your own or we&apos;ll quote parts
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {ZERO_LABOR_ADDONS.map((addon) => {
+                const checked = selectedAddons.includes(addon.value);
+                return (
+                  <label
+                    key={addon.id}
+                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                      checked
+                        ? 'border-emerald-600 bg-emerald-50'
+                        : 'border-emerald-200 hover:border-emerald-500 bg-emerald-50/40'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleAddon(addon.value)}
+                      className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
+                    />
+                    <div className="text-sm">
+                      <span className="font-bold text-navy block">{addon.title}</span>
+                      <span className="text-xs font-bold text-emerald-700 block">
+                        {addon.subtitle}
+                      </span>
+                      <span className="text-[11px] text-slate-500">{addon.helper}</span>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Conditional Part Brand & OEM Preferences (Only when Mechanic Provides Parts) */}
+          {mechanicProvidesParts && (
+            <div
+              data-testid="brand-preferences-section"
+              className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 sm:p-5 space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <div>
+                  <h4 className="font-slab font-bold text-sm sm:text-base text-navy">
+                    Part Brand &amp; OEM Preferences{' '}
+                    <span className="text-slate-500 font-normal text-xs">(Optional)</span>
+                  </h4>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    <strong className="text-amber-900">Preference only — not guaranteed.</strong>{' '}
+                    Final brand and OEM availability depends on local parts supply for your vehicle
+                    and will be confirmed in your itemized quote.
+                  </p>
+                </div>
+              </div>
+
+              {/* OEM Parts Preference Option */}
+              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-navy/20 bg-white cursor-pointer hover:border-navy/50 transition-colors">
+                <input
+                  id="preferOemParts"
+                  type="checkbox"
+                  checked={preferOemParts}
+                  onChange={(e) => handleTogglePreferOem(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-navy rounded"
+                />
+                <div className="text-xs sm:text-sm">
+                  <span className="font-bold text-navy block">
+                    Prefer OEM / Factory Genuine Parts (where available)
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    Requests factory OEM oil filter{airFilterSelected ? ', air filter' : ''}
+                    {wipersSelected ? ', and wiper blades' : ''} when available locally — OEM parts
+                    may carry higher parts pricing and are quoted before you confirm.
+                  </span>
+                </div>
+              </label>
+
+              {/* Top Brand Dropdowns */}
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="oilBrandPref"
+                    className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
+                  >
+                    Preferred Motor Oil Brand
+                  </label>
+                  <select
+                    id="oilBrandPref"
+                    value={oilBrandPref}
+                    onChange={(e) => setOilBrandPref(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                  >
+                    {OIL_BRAND_OPTIONS.map((brand) => (
+                      <option key={brand} value={brand}>
+                        {brand}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="oilFilterBrandPref"
+                    className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
+                  >
+                    Preferred Oil Filter Brand
+                  </label>
+                  <select
+                    id="oilFilterBrandPref"
+                    value={oilFilterBrandPref}
+                    onChange={(e) => setOilFilterBrandPref(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                  >
+                    {OIL_FILTER_BRAND_OPTIONS.map((brand) => (
+                      <option key={brand} value={brand}>
+                        {brand}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {airFilterSelected && (
+                  <div>
+                    <label
+                      htmlFor="airFilterBrandPref"
+                      className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
+                    >
+                      Preferred Engine Air Filter Brand
+                    </label>
+                    <select
+                      id="airFilterBrandPref"
+                      value={airFilterBrandPref}
+                      onChange={(e) => setAirFilterBrandPref(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                    >
+                      {AIR_FILTER_BRAND_OPTIONS.map((brand) => (
+                        <option key={brand} value={brand}>
+                          {brand}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {wipersSelected && (
+                  <div>
+                    <label
+                      htmlFor="wiperBrandPref"
+                      className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1"
+                    >
+                      Preferred Wiper Blade Brand
+                    </label>
+                    <select
+                      id="wiperBrandPref"
+                      value={wiperBrandPref}
+                      onChange={(e) => setWiperBrandPref(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                    >
+                      {WIPER_BLADE_BRAND_OPTIONS.map((brand) => (
+                        <option key={brand} value={brand}>
+                          {brand}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Date & Hourly Arrival Slots (8 AM – 5 PM) */}
+        <div>
+          <h3 className="font-slab text-lg font-bold text-navy mb-4 pb-2 border-b border-slate-200">
+            3. Preferred Date &amp; Hourly Arrival Time (8:00 AM – 5:00 PM)
+          </h3>
+          <div className="grid sm:grid-cols-12 gap-5 items-start">
+            <div className="sm:col-span-4">
+              <label
+                htmlFor="preferredDate"
+                className="block text-sm font-semibold text-slate-700 mb-1.5"
+              >
+                Preferred Date *
+              </label>
+              <input
+                id="preferredDate"
+                type="date"
+                required
+                min={getTodayDateString()}
+                value={preferredDate}
+                onChange={(e) => setPreferredDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
+              />
+              <p className="text-xs text-slate-500 mt-2">
+                Selected Slot:{' '}
+                <strong className="text-crimson">{selectedSlot || 'Fully Booked'}</strong>
+              </p>
+            </div>
+
+            <div className="sm:col-span-8">
+              <span className="block text-sm font-semibold text-slate-700 mb-1.5">
+                Select Hourly Time Frame (Every Hour 8:00 AM – 5:00 PM) *
+              </span>
+
+              {availableSlots.length === 0 ? (
+                <div className="bg-red-50 border border-red-200 text-crimson rounded-xl p-4 text-xs sm:text-sm font-semibold">
+                  All 8:00 AM – 5:00 PM appointments are confirmed for {preferredDate}. Please
+                  select another date.
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                  {availableSlots.map((slot) => {
+                    const isSelected = slot === selectedSlot;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedSlot(slot)}
+                        className={`rounded-xl border px-2.5 py-2.5 text-xs sm:text-sm text-center transition-colors tabular-nums ${
+                          isSelected
+                            ? 'bg-crimson text-white border-crimson shadow font-extrabold'
+                            : 'bg-offwhite hover:bg-navy/5 text-navy border-slate-300 hover:border-navy font-semibold'
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {bookedCountForDate > 0 && availableSlots.length > 0 && (
+                <p className="text-xs text-slate-500 mt-2">
+                  {availableSlots.length} open time slot{availableSlots.length === 1 ? '' : 's'}{' '}
+                  shown for {preferredDate} (confirmed appointments are removed automatically).
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 4. Contact Info, Driveway Address & Alerts */}
+        <div>
+          <h3 className="font-slab text-lg font-bold text-navy mb-4 pb-2 border-b border-slate-200">
+            4. Your Contact Info, Service Address &amp; Quote Alerts
+          </h3>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="customerName"
+                className="block text-sm font-semibold text-slate-700 mb-1"
+              >
+                Full Name *
+              </label>
+              <input
+                id="customerName"
+                type="text"
+                required
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="e.g. Jordan Miller"
+                className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="phone" className="block text-sm font-semibold text-slate-700 mb-1">
+                Mobile Phone Number *
+              </label>
+              <input
+                id="phone"
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="(385) 555-0199"
+                className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="email" className="block text-sm font-semibold text-slate-700 mb-1">
+                Email Address <span className="text-slate-400 font-normal">(Optional)</span>
+              </label>
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="jordan@example.com"
+                className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="address" className="block text-sm font-semibold text-slate-700">
+                  Service Driveway or Workplace Address *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onSwitchTab('service-area')}
+                  className="text-[11px] font-bold text-crimson hover:underline"
+                >
+                  25-Mi Radius List
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  id="address"
+                  type="text"
+                  required
+                  value={address}
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    if (addressCheckResult) setAddressCheckResult(null);
+                  }}
+                  placeholder="e.g. 123 Maple St, South Jordan, UT 84095"
+                  className="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={checkingAddress}
+                  onClick={() => void runAddressRadiusCheck()}
+                  className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
+                >
+                  {checkingAddress ? 'Checking...' : 'Check Radius'}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Must be within our <strong>25-mile mobile service radius</strong> (include city or
+                5-digit ZIP).
+              </p>
+            </div>
+          </div>
+
+          {addressCheckResult && (
+            <div className="mt-3" role="status" aria-live="polite">
+              {!addressCheckResult.resolved ? (
+                <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-amber-50 border border-amber-300 text-amber-950 font-medium">
+                  {addressCheckResult.error}
+                </div>
+              ) : addressCheckResult.withinRadius ? (
+                <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-emerald-50 border border-emerald-400 text-emerald-950 flex items-center gap-2.5">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="font-bold text-emerald-900">
+                      Inside Our 25-Mile Service Area
+                      {addressCheckResult.distanceMiles !== null &&
+                      addressCheckResult.distanceMiles !== undefined
+                        ? ` (~${addressCheckResult.distanceMiles} miles)`
+                        : ''}
+                    </p>
+                    <p className="text-xs text-emerald-800">
+                      Matched: <strong>{addressCheckResult.matchedLabel}</strong>
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl p-4 text-xs sm:text-sm bg-red-50 border border-crimson text-slate-800 flex items-start gap-2.5">
+                  <AlertCircle className="w-5 h-5 text-crimson shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-slab font-extrabold text-crimson">
+                      Outside Our 25-Mile Mileage Restriction
+                    </p>
+                    <p className="text-xs text-slate-700 mt-0.5">
+                      {addressCheckResult.matchedLabel} is{' '}
+                      {addressCheckResult.distanceMiles !== null &&
+                      addressCheckResult.distanceMiles !== undefined
+                        ? `approximately ${addressCheckResult.distanceMiles} miles away`
+                        : 'outside our current territory'}
+                      . Try a workplace address inside Salt Lake Valley, North Utah County, or
+                      Tooele Valley.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="mt-4">
+            <label htmlFor="notes" className="block text-sm font-semibold text-slate-700 mb-1">
+              Driveway, Gate Code, or Vehicle Notes{' '}
+              <span className="text-slate-400 font-normal">(Optional)</span>
+            </label>
+            <textarea
+              id="notes"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Gate code, parking spot details, or any special vehicle notes..."
+              className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+            />
+          </div>
+
+          {/* Quote Alert Preferences */}
+          <div className="mt-4 bg-blue-50/70 border border-blue-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-bold text-navy">
+                  Preferred Quote Contact Method
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                Quotes appear in My Appointments (when signed in), and our mechanic can also text or
+                email your quote directly.
+              </p>
+              <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-700">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={notifySms}
+                    onChange={(e) => setNotifySms(e.target.checked)}
+                    className="w-4 h-4 accent-crimson rounded"
+                  />
+                  <span className="font-medium">Text / SMS Quote</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={notifyEmail}
+                    onChange={(e) => setNotifyEmail(e.target.checked)}
+                    className="w-4 h-4 accent-navy rounded"
+                  />
+                  <span className="font-medium">Email Quote</span>
+                </label>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onRequestBrowserAlerts}
+              className="self-start sm:self-center inline-flex items-center gap-1.5 bg-navy hover:bg-navy-light text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
+            >
+              <Bell className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+              <span>{alertBtnText}</span>
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-bold text-base py-4 rounded-xl shadow-lg shadow-crimson/20 transition-all active:scale-[0.99] flex items-center justify-center gap-2"
+        >
+          <span>{submitting ? submittingLabel : 'Submit Estimate & Appointment Request'}</span>
+          {!submitting && <ArrowRight className="w-5 h-5" aria-hidden="true" />}
+        </button>
+      </form>
+    </section>
+  );
+}

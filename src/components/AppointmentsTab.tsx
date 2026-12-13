@@ -1,0 +1,572 @@
+import { useState, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  Bell,
+  Check,
+  CheckCircle2,
+  Cloud,
+  LogOut,
+  Phone,
+  Search,
+} from 'lucide-react';
+import type { Appointment, TabKey } from '../types/booking';
+import {
+  BUSINESS_PHONE_DISPLAY,
+  BUSINESS_PHONE_HREF,
+  STATUS_STEPS,
+} from '../utils/constants';
+import {
+  filterAppointmentsByLookup,
+  formatCurrency,
+  formatNumberWithCommas,
+  formatRelativeTime,
+  normalizeStatus,
+} from '../utils/bookingLogic';
+import { BrandLogo } from './BrandLogo';
+
+interface AppointmentsTabProps {
+  appointments: Appointment[];
+  userEmail: string | null;
+  isSignedIn: boolean;
+  onSignInWithGoogle: () => void;
+  onSignOut: () => void;
+  browserNotifPermission: NotificationPermission | 'unsupported';
+  onRequestBrowserAlerts: () => void;
+  onConfirmQuote: (appt: Appointment) => Promise<void>;
+  onOpenDecline: (appt: Appointment) => void;
+  onOpenReschedule: (appt: Appointment) => void;
+  onOpenCancel: (appt: Appointment) => void;
+  onSwitchTab: (tab: TabKey) => void;
+  highlightAppointmentId: string | null;
+}
+
+function StatusStepper({ status }: { status: Appointment['status'] }) {
+  const norm = normalizeStatus(status);
+
+  if (norm === 'Cancelled') {
+    return (
+      <div className="bg-red-50 border border-red-200 text-crimson font-bold text-xs px-3.5 py-2 rounded-lg inline-block">
+        Appointment Cancelled
+      </div>
+    );
+  }
+
+  if (norm === 'Quote Declined') {
+    return (
+      <div className="bg-amber-50 border border-amber-300 text-amber-900 font-bold text-xs px-3.5 py-2 rounded-lg inline-block">
+        Quote Declined — Call or text {BUSINESS_PHONE_DISPLAY} anytime if you&apos;d like an
+        adjusted quote
+      </div>
+    );
+  }
+
+  const currentIdx = STATUS_STEPS.indexOf(norm as (typeof STATUS_STEPS)[number]);
+
+  return (
+    <div className="grid grid-cols-5 gap-1.5 sm:gap-2 mt-3" aria-label={`Status: ${norm}`}>
+      {STATUS_STEPS.map((step, i) => {
+        const active = i <= currentIdx;
+        const isCurrent = i === currentIdx;
+        const label = step === 'Quoted' ? 'Quote Ready' : step;
+        return (
+          <div key={step} className="flex flex-col items-center text-center">
+            <div
+              className={`w-full h-2 rounded-full ${
+                active ? (isCurrent ? 'bg-crimson' : 'bg-navy') : 'bg-slate-200'
+              }`}
+            />
+            <span
+              className={`text-[10px] sm:text-xs mt-1.5 font-semibold ${
+                active ? (isCurrent ? 'text-crimson font-extrabold' : 'text-navy') : 'text-slate-400'
+              }`}
+            >
+              {label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AppointmentsTab({
+  appointments,
+  userEmail,
+  isSignedIn,
+  onSignInWithGoogle,
+  onSignOut,
+  browserNotifPermission,
+  onRequestBrowserAlerts,
+  onConfirmQuote,
+  onOpenDecline,
+  onOpenReschedule,
+  onOpenCancel,
+  onSwitchTab,
+  highlightAppointmentId,
+}: AppointmentsTabProps) {
+  const [lookupInput, setLookupInput] = useState('');
+  const [activeLookupQuery, setActiveLookupQuery] = useState('');
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
+  const filtered = filterAppointmentsByLookup(appointments, activeLookupQuery);
+
+  const handleLookupSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setActiveLookupQuery(lookupInput.trim());
+  };
+
+  const handleClearLookup = () => {
+    setLookupInput('');
+    setActiveLookupQuery('');
+  };
+
+  const handleConfirmClick = async (appt: Appointment) => {
+    setConfirmingId(appt.id);
+    try {
+      await onConfirmQuote(appt);
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
+  const alertBtnLabel =
+    browserNotifPermission === 'granted'
+      ? 'Browser Notifications Enabled'
+      : browserNotifPermission === 'denied'
+        ? 'In-Page Quote Alerts Active'
+        : 'Enable Browser Notifications';
+
+  return (
+    <section
+      aria-label="My Appointments and Quote Approval Portal"
+      className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8"
+    >
+      <div className="max-w-5xl mx-auto">
+        <div className="text-center max-w-2xl mx-auto mb-8">
+          <p className="text-crimson font-bold text-xs tracking-wide">
+            Live Quote Alerts &amp; Appointment Tracker
+          </p>
+          <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-navy mt-1.5">
+            My Appointments
+          </h2>
+          <p className="text-slate-600 mt-2 text-sm sm:text-base">
+            Look up your appointment by Phone Number or Confirmation Code (
+            <span className="font-mono text-xs font-bold text-navy">STS-XXXX</span>) to review your
+            itemized quote and <strong>Confirm or Decline</strong> in one tap.
+          </p>
+        </div>
+
+        {/* Real-Time Quote Watcher & Cloud Sync Bar */}
+        <div className="bg-navy text-white rounded-2xl p-5 mb-5 shadow-md border border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5 text-crimson-light" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="font-slab font-bold text-sm sm:text-base">
+                Real-Time Quote Watcher
+              </h3>
+              <p className="text-xs text-chrome mt-0.5">
+                {isSignedIn && appointments.length > 0
+                  ? `Syncing ${appointments.length} appointment${appointments.length === 1 ? '' : 's'} — quote updates appear right here when ready.`
+                  : 'Sign in with Google to sync your requests to our mechanic queue and receive live quote updates across devices.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isSignedIn ? (
+              <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl px-3.5 py-2 text-xs">
+                <Cloud className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                <span className="truncate max-w-[180px] text-chrome-light">{userEmail}</span>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="text-white hover:text-crimson-light font-bold inline-flex items-center gap-1 ml-1"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onSignInWithGoogle}
+                className="inline-flex items-center gap-1.5 bg-white text-navy hover:bg-offwhite font-bold text-xs px-4 py-2.5 rounded-xl shadow transition-colors whitespace-nowrap"
+              >
+                <Cloud className="w-3.5 h-3.5 text-crimson" aria-hidden="true" />
+                <span>Sign In to Sync Live Quotes</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onRequestBrowserAlerts}
+              className="bg-crimson hover:bg-crimson-dark text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition-colors whitespace-nowrap"
+            >
+              {alertBtnLabel}
+            </button>
+          </div>
+        </div>
+
+        {/* Lookup Bar */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 chrome-border mb-8">
+          <form onSubmit={handleLookupSubmit} className="flex flex-col sm:flex-row gap-3">
+            <label htmlFor="lookupInput" className="sr-only">
+              Search by phone number or confirmation code
+            </label>
+            <input
+              id="lookupInput"
+              type="text"
+              value={lookupInput}
+              onChange={(e) => setLookupInput(e.target.value)}
+              placeholder="Enter Phone Number (e.g. 385-555-0199) or Code (e.g. STS-4821)"
+              className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+            />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light text-white font-semibold text-sm px-6 py-3 rounded-xl shadow transition-colors whitespace-nowrap"
+              >
+                <Search className="w-4 h-4" aria-hidden="true" />
+                <span>Find My Appointment</span>
+              </button>
+              {activeLookupQuery && (
+                <button
+                  type="button"
+                  onClick={handleClearLookup}
+                  className="bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-sm px-4 py-3 rounded-xl transition-colors whitespace-nowrap"
+                >
+                  Show All
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+
+        {/* Appointment Cards List */}
+        {filtered.length === 0 ? (
+          <div className="bg-white rounded-2xl p-10 text-center chrome-border">
+            <p className="font-slab text-xl font-bold text-navy">
+              {activeLookupQuery
+                ? 'No matching appointments found.'
+                : 'No saved appointments on this device yet.'}
+            </p>
+            <p className="text-sm text-slate-600 mt-2 max-w-lg mx-auto">
+              {activeLookupQuery
+                ? `Double-check your phone number or STS-XXXX confirmation code, or call/text ${BUSINESS_PHONE_DISPLAY}.`
+                : 'Submit an estimate request in Book Now or sign in with Google to view live quotes from our team.'}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => onSwitchTab('book-now')}
+                className="inline-flex items-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-bold text-sm px-6 py-3 rounded-xl shadow transition-colors"
+              >
+                <span>Book Now &amp; Request Estimate</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+              {!isSignedIn && (
+                <button
+                  type="button"
+                  onClick={onSignInWithGoogle}
+                  className="inline-flex items-center gap-2 bg-navy hover:bg-navy-light text-white font-semibold text-sm px-5 py-3 rounded-xl transition-colors"
+                >
+                  <Cloud className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+                  <span>Sign In with Google</span>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6" data-testid="appointments-list">
+            {filtered.map((a) => {
+              const status = normalizeStatus(a.status);
+              const laborDisplay = `$${a.laborPrice.toFixed(2)}`;
+              const hasTotalQuote = a.totalQuote !== null && a.totalQuote !== undefined;
+              const partsNum =
+                a.partsQuote !== null && a.partsQuote !== undefined
+                  ? a.partsQuote
+                  : hasTotalQuote
+                    ? Math.max(0, (a.totalQuote ?? 0) - a.laborPrice)
+                    : 0;
+              const totalNum = hasTotalQuote ? (a.totalQuote ?? a.laborPrice) : a.laborPrice;
+
+              const isQuoted = status === 'Quoted';
+              const isConfirmed = status === 'Confirmed';
+              const isDeclined = status === 'Quote Declined';
+              const isTerminal = status === 'Cancelled' || status === 'Completed';
+              const isCustomerSupplied = a.partsOption.toLowerCase().includes('providing my own');
+              const isHighlighted = highlightAppointmentId === a.id;
+
+              const metaParts = [
+                a.vin ? `VIN: ${a.vin}` : '',
+                a.mileage > 0 ? `${formatNumberWithCommas(a.mileage)} mi` : '',
+                a.driveType || '',
+              ].filter(Boolean);
+
+              return (
+                <article
+                  key={a.id}
+                  id={`appt-card-${a.id}`}
+                  className={`bg-white rounded-2xl p-5 sm:p-6 transition-all ${
+                    isQuoted || isHighlighted
+                      ? 'border-2 border-crimson shadow-xl'
+                      : 'chrome-border'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
+                    <div className="flex items-start gap-3.5">
+                      <BrandLogo
+                        variant="light-surface"
+                        className="h-12 w-12 hidden sm:flex shrink-0"
+                      />
+                      <div>
+                        <p className="text-xs font-semibold text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-mono font-bold text-navy">{a.code}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-crimson font-bold">{a.packageType}</span>
+                          {isQuoted && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-crimson font-extrabold">Action Required</span>
+                            </>
+                          )}
+                          {isConfirmed && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-emerald-700 font-bold">Confirmed</span>
+                            </>
+                          )}
+                        </p>
+
+                        <h3 className="font-slab text-xl font-bold text-navy mt-1">
+                          {a.year} {a.make} {a.model}
+                          {a.engine ? ` · ${a.engine}` : ''}
+                        </h3>
+
+                        {metaParts.length > 0 && (
+                          <p className="text-xs font-mono text-slate-500 mt-0.5">
+                            {metaParts.join(' · ')}
+                          </p>
+                        )}
+                        <p className="text-sm text-slate-600 mt-1">{a.address}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          <strong>Oil &amp; Parts:</strong> {a.oilType} · {a.partsOption}
+                        </p>
+                        {a.partBrandPreferences && (
+                          <p className="text-xs text-navy mt-1">
+                            <strong>Brand Preferences</strong>{' '}
+                            <span className="text-slate-500">(preference only, not guaranteed):</span>{' '}
+                            {a.partBrandPreferences}
+                          </p>
+                        )}
+                        {a.addons.length > 0 && (
+                          <p className="text-xs text-emerald-700 font-medium mt-1">
+                            <strong>$0 Labor Add-Ons:</strong> {a.addons.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-left sm:text-right shrink-0">
+                      <p className="text-sm font-bold text-navy tabular-nums">{a.date}</p>
+                      <p className="text-xs font-extrabold text-crimson mt-0.5 tabular-nums">
+                        {a.timeFrame}
+                      </p>
+                      {hasTotalQuote ? (
+                        <div className="mt-2">
+                          <span
+                            className={`font-slab font-extrabold text-lg tabular-nums ${
+                              isConfirmed ? 'text-emerald-700' : 'text-crimson'
+                            }`}
+                          >
+                            ${formatCurrency(totalNum)}
+                          </span>{' '}
+                          <span className="text-xs font-bold text-slate-600">
+                            ({isConfirmed ? 'Confirmed' : 'Quoted'})
+                          </span>
+                          <span className="block text-[11px] text-slate-500 tabular-nums">
+                            Labor: {laborDisplay} + Parts: ${formatCurrency(partsNum)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="mt-2">
+                          <span className="text-navy font-extrabold text-sm tabular-nums">
+                            {laborDisplay} Labor/Travel
+                          </span>
+                          <span className="block text-[11px] text-slate-500">
+                            {isCustomerSupplied
+                              ? '$0.00 Customer-Supplied Parts'
+                              : '+ Oil & Filter quote in review'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Stepper */}
+                  <div className="py-3">
+                    <StatusStepper status={status} />
+                  </div>
+
+                  {/* Quote Ready Approval Card */}
+                  {isQuoted && (
+                    <div className="mt-4 rounded-2xl border-2 border-crimson bg-red-50/40 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <p className="text-xs font-extrabold text-crimson uppercase tracking-wide">
+                          Action Required: Review Your Final Quote
+                        </p>
+                        {a.quoteUpdatedAt && (
+                          <span className="text-xs text-slate-500 font-medium">
+                            Updated {formatRelativeTime(a.quoteUpdatedAt)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2 text-sm">
+                        <div className="flex items-center justify-between text-slate-700">
+                          <span>{a.packageType} (Labor &amp; Driveway Travel)</span>
+                          <span className="font-bold text-navy tabular-nums">{laborDisplay}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-700">
+                          <span>Oil, Filter &amp; Requested Parts</span>
+                          <span className="font-bold text-navy tabular-nums">
+                            ${formatCurrency(partsNum)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-emerald-700 text-xs">
+                          <span>
+                            Add-On Install Labor{' '}
+                            {a.addons.length > 0
+                              ? `(${a.addons.join(', ')})`
+                              : '(Air Filter / Wiper Blades)'}
+                          </span>
+                          <span className="font-extrabold tabular-nums">$0.00 FREE</span>
+                        </div>
+                        <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                          <span className="font-slab font-extrabold text-navy text-base">
+                            Total Quoted Price
+                          </span>
+                          <span className="font-slab font-black text-crimson text-xl tabular-nums">
+                            ${formatCurrency(totalNum)}
+                          </span>
+                        </div>
+                        {a.mechanicNote && (
+                          <div className="mt-2 pt-2 border-t border-slate-100 text-xs text-navy bg-blue-50/70 rounded-lg p-2.5">
+                            <strong>Mechanic Note:</strong> {a.mechanicNote}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-4 flex flex-col sm:flex-row gap-3">
+                        <button
+                          type="button"
+                          disabled={confirmingId === a.id}
+                          onClick={() => void handleConfirmClick(a)}
+                          className="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
+                        >
+                          <Check className="w-4 h-4" aria-hidden="true" />
+                          <span>
+                            {confirmingId === a.id
+                              ? 'Confirming...'
+                              : `Confirm Appointment ($${formatCurrency(totalNum)})`}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenDecline(a)}
+                          className="sm:w-auto inline-flex items-center justify-center bg-white hover:bg-red-50 text-crimson border-2 border-crimson/40 font-bold text-sm px-5 py-3.5 rounded-xl transition-colors"
+                        >
+                          Decline Quote
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Confirmed Callout */}
+                  {isConfirmed && (
+                    <div className="mt-4 bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 flex items-center gap-2.5 text-xs sm:text-sm text-emerald-900 font-bold">
+                      <CheckCircle2
+                        className="w-5 h-5 text-emerald-600 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Confirmed{hasTotalQuote ? ` at $${formatCurrency(totalNum)}` : ''}!
+                        Scheduled for {a.date} at {a.timeFrame}.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Declined Callout */}
+                  {isDeclined && (
+                    <div className="mt-4 bg-amber-50 border border-amber-300 rounded-xl p-3.5 text-xs sm:text-sm text-amber-950 space-y-1">
+                      <p className="font-bold">Quote Declined.</p>
+                      {a.customerDeclineNote && (
+                        <p className="text-xs text-amber-800">
+                          <strong>Your note:</strong> &ldquo;{a.customerDeclineNote}&rdquo;
+                        </p>
+                      )}
+                      <p className="text-xs text-amber-800">
+                        Want an adjusted quote or to supply your own oil &amp; filter? Call/Text{' '}
+                        <a href={BUSINESS_PHONE_HREF} className="font-bold underline">
+                          {BUSINESS_PHONE_DISPLAY}
+                        </a>{' '}
+                        anytime.
+                      </p>
+                    </div>
+                  )}
+
+                  {!isQuoted && a.mechanicNote && (
+                    <div className="mt-3 bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-navy">
+                      <strong>Mechanic Note:</strong> {a.mechanicNote}
+                    </div>
+                  )}
+
+                  {/* Card Footer */}
+                  <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                      <span className="font-semibold text-navy">
+                        {a.source === 'cloud'
+                          ? 'Live Sync Active'
+                          : 'Saved on this device'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <a
+                        href={BUSINESS_PHONE_HREF}
+                        className="inline-flex items-center gap-1 text-navy hover:text-crimson font-semibold underline tabular-nums"
+                      >
+                        <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{BUSINESS_PHONE_DISPLAY}</span>
+                      </a>
+                    </div>
+
+                    {!isTerminal && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onOpenReschedule(a)}
+                          className="text-xs sm:text-sm font-semibold text-navy hover:text-crimson px-3 py-2 rounded-lg hover:bg-slate-100 transition-colors"
+                        >
+                          Reschedule
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenCancel(a)}
+                          className="text-xs sm:text-sm font-semibold text-crimson hover:bg-red-50 px-3 py-2 rounded-lg transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

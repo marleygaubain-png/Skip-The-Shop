@@ -1,0 +1,208 @@
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import type { PackageName, TabKey } from '../types/booking';
+
+interface PackagesTabProps {
+  onSelectPackage: (pkg: PackageName) => void;
+  onSwitchTab: (tab: TabKey) => void;
+}
+
+const FULL_SERVICE_ITEMS = [
+  { text: 'Driveway oil & filter change labor & travel', highlight: false },
+  { text: 'Coolant/Antifreeze top off up to 1/2 gallon', highlight: false },
+  { text: 'Transmission fluid top off up to 1 qt. if equipped with dipstick', highlight: false },
+  {
+    text: 'Power steering fluid top off (if equipped with hydraulic power steering)',
+    highlight: false,
+  },
+  { text: 'Wiper fluid top off up to 1 gallon', highlight: false },
+  {
+    text: 'Differential/Transfer Case fluid top offs up to 1 qt. per if accessible',
+    highlight: false,
+  },
+  { text: 'Tire pressure adjustments', highlight: false },
+  { text: 'Battery check', highlight: false },
+  {
+    text: 'Free installation labor on engine air filter replacement (parts not included)',
+    highlight: true,
+  },
+  {
+    text: 'Free installation labor on wiper blade replacement (parts not included)',
+    highlight: true,
+  },
+];
+
+const BASIC_SERVICE_ITEMS = [
+  {
+    text: 'Driveway oil & filter change labor & travel (thorough cleanup & used oil hauled away)',
+    highlight: false,
+  },
+  { text: 'Tire pressure adjustments', highlight: false },
+  { text: 'Battery check', highlight: false },
+  {
+    text: 'Free installation labor on engine air filter replacement (parts not included)',
+    highlight: true,
+  },
+  {
+    text: 'Free installation labor on wiper blade replacement (parts not included)',
+    highlight: true,
+  },
+];
+
+export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) {
+  return (
+    <section
+      aria-label="Driveway Service Packages"
+      className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto"
+    >
+      <div className="text-center max-w-3xl mx-auto mb-10">
+        <p className="text-crimson font-bold text-xs tracking-wide">
+          Transparent Flat-Rate Labor &amp; Travel
+        </p>
+        <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-navy mt-1.5 text-balance">
+          Driveway Service Packages
+        </h2>
+        <p className="text-slate-600 mt-3 text-base leading-relaxed">
+          Upfront, transparent pricing. You pay a flat{' '}
+          <strong className="text-navy">Labor/Travel rate</strong>, and your oil, filter, and any
+          requested add-on parts are quoted upfront for your vehicle—or provide your own parts and
+          pay <strong className="text-navy">ONLY</strong> the flat $35 or $50 fee.
+        </p>
+      </div>
+
+      {/* Pricing & Quote Workflow Callout */}
+      <div className="bg-navy text-white rounded-2xl p-6 mb-8 shadow-lg border border-slate-700/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="max-w-3xl">
+          <h3 className="font-slab text-base sm:text-lg font-bold text-white">
+            How Our Pricing &amp; Quote Approval Works
+          </h3>
+          <p className="text-xs sm:text-sm text-chrome-light mt-1 leading-relaxed">
+            Choose <strong className="text-white">Full Service ($50.00 Labor/Travel)</strong> or{' '}
+            <strong className="text-white">Basic Service ($35.00 Labor/Travel)</strong> and pick
+            your exact hourly arrival time (8:00 AM – 5:00 PM). We send your itemized quote right
+            here so you can <strong className="text-white">Confirm or Decline</strong> in one tap.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onSwitchTab('book-now')}
+          className="w-full md:w-auto inline-flex items-center justify-center gap-2 whitespace-nowrap bg-crimson hover:bg-crimson-dark text-white font-bold text-sm px-5 py-3 rounded-xl shadow transition-colors shrink-0"
+        >
+          <span>Request Estimate</span>
+          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-8 items-stretch">
+        {/* Full Service Package */}
+        <article className="bg-white rounded-2xl p-6 sm:p-8 border-2 border-crimson shadow-lg flex flex-col justify-between">
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-5 border-b border-slate-200">
+              <div>
+                <p className="text-xs font-bold text-crimson">Most Popular</p>
+                <h3 className="font-slab text-2xl font-extrabold text-navy mt-1">
+                  Full Service Package
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  + Oil, filter &amp; requested add-on parts (or provide your own parts &amp; pay
+                  $50.00 flat labor)
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="font-slab font-black text-navy text-3xl tabular-nums">
+                  $50.00
+                </span>
+                <span className="block text-xs font-bold text-crimson">Labor / Travel</span>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-xs font-bold text-navy mb-3">What is included:</p>
+              <ul className="space-y-2.5 text-sm text-slate-700">
+                {FULL_SERVICE_ITEMS.map((item) => (
+                  <li
+                    key={item.text}
+                    className={`flex items-start gap-2.5 ${
+                      item.highlight
+                        ? 'bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-emerald-950 font-semibold'
+                        : ''
+                    }`}
+                  >
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        item.highlight ? 'text-emerald-600' : 'text-crimson'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectPackage('Full Service Package')}
+            className="mt-7 w-full bg-crimson hover:bg-crimson-dark text-white font-bold text-base py-3.5 rounded-xl shadow transition-colors"
+          >
+            Select &amp; Book Full Service ($50)
+          </button>
+        </article>
+
+        {/* Basic Service */}
+        <article className="bg-white rounded-2xl p-6 sm:p-8 chrome-border flex flex-col justify-between">
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-5 border-b border-slate-200">
+              <div>
+                <p className="text-xs font-bold text-slate-500">Quick &amp; Essential</p>
+                <h3 className="font-slab text-2xl font-extrabold text-navy mt-1">Basic Service</h3>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  + Oil, filter &amp; requested add-on parts (or provide your own parts &amp; pay
+                  $35.00 flat labor)
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="font-slab font-black text-navy text-3xl tabular-nums">
+                  $35.00
+                </span>
+                <span className="block text-xs font-bold text-slate-500">Labor / Travel</span>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-xs font-bold text-navy mb-3">What is included:</p>
+              <ul className="space-y-3 text-sm text-slate-700">
+                {BASIC_SERVICE_ITEMS.map((item) => (
+                  <li
+                    key={item.text}
+                    className={`flex items-start gap-2.5 ${
+                      item.highlight
+                        ? 'bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-emerald-950 font-semibold'
+                        : ''
+                    }`}
+                  >
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        item.highlight ? 'text-emerald-600' : 'text-navy'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectPackage('Basic Service')}
+            className="mt-7 w-full bg-navy hover:bg-navy-light text-white font-bold text-base py-3.5 rounded-xl shadow transition-colors"
+          >
+            Select &amp; Book Basic Service ($35)
+          </button>
+        </article>
+      </div>
+    </section>
+  );
+}

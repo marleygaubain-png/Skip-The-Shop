@@ -1,0 +1,3264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>Skip The Shop L.L.C. — Owner &amp; Dispatch Portal</title>
+
+  <!-- Optional Google Fonts (graceful system font stack fallback if offline/blocked) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Slab:wght@700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==================== 100% SELF-CONTAINED NATIVE CSS (ZERO CDN DEPENDENCY) ==================== */
+    :root {
+      --navy-950: #0a1220;
+      --navy-900: #0f1a2e;
+      --navy-800: #1b2a4a;
+      --navy-700: #263b66;
+      --crimson-600: #d62828;
+      --crimson-700: #b01e1e;
+      --crimson-500: #ef4444;
+      --crimson-50: #fef2f2;
+      --slate-50: #f8fafc;
+      --slate-100: #f1f5f9;
+      --slate-200: #e2e8f0;
+      --slate-300: #cbd5e1;
+      --slate-400: #94a3b8;
+      --slate-500: #64748b;
+      --slate-600: #475569;
+      --slate-700: #334155;
+      --slate-800: #1e293b;
+      --slate-900: #0f172a;
+      --emerald-600: #059669;
+      --emerald-700: #047857;
+      --emerald-100: #d1fae5;
+      --emerald-50: #ecfdf5;
+      --amber-600: #d97706;
+      --amber-100: #fef3c7;
+      --amber-50: #fffbeb;
+      --sky-600: #0284c7;
+      --sky-100: #e0f2fe;
+      --white: #ffffff;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --shadow-sm: 0 1px 3px rgba(15, 26, 46, 0.08);
+      --shadow-md: 0 6px 18px rgba(15, 26, 46, 0.10);
+      --shadow-lg: 0 14px 32px rgba(15, 26, 46, 0.16);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --font-slab: 'Roboto Slab', Georgia, 'Times New Roman', serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--slate-100);
+      color: var(--slate-800);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Hard SVG safety lock so NO SVG can ever blow up on mobile webviews */
+    svg {
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+      max-width: 100%;
+    }
+    .icon-xs { width: 14px !important; height: 14px !important; }
+    .icon-sm { width: 16px !important; height: 16px !important; }
+    .icon-md { width: 18px !important; height: 18px !important; }
+    .icon-lg { width: 22px !important; height: 22px !important; }
+    .icon-xl { width: 38px !important; height: 38px !important; }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ==================== STICKY NAVY & CHROME TOP HEADER ==================== */
+    .top-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: linear-gradient(180deg, var(--navy-950) 0%, var(--navy-900) 100%);
+      color: var(--white);
+      box-shadow: 0 6px 20px rgba(10, 18, 32, 0.32);
+    }
+
+    .chrome-bar {
+      height: 4px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--navy-800) 0%, #94a3b8 24%, #ffffff 50%, #94a3b8 76%, var(--crimson-600) 100%);
+    }
+
+    .header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 16px 0 16px;
+    }
+
+    .header-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .brand-logo-box {
+      width: 48px;
+      height: 48px;
+      min-width: 48px;
+      min-height: 48px;
+      max-width: 48px;
+      max-height: 48px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .brand-logo-box svg,
+    .brand-logo-box img {
+      width: 48px !important;
+      height: 48px !important;
+      object-fit: contain;
+      display: block;
+    }
+
+    .brand-titles {
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-family: var(--font-slab);
+      font-weight: 900;
+      font-size: 1.02rem;
+      letter-spacing: 0.02em;
+      color: var(--white);
+      line-height: 1.15;
+    }
+
+    .brand-title span {
+      color: var(--crimson-500);
+    }
+
+    .brand-subtitle {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 2px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--slate-300);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background-color: #10b981;
+      display: inline-block;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+    .sync-dot.offline {
+      background-color: #f59e0b;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .header-stat-pills {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(203, 213, 225, 0.22);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--slate-200);
+    }
+
+    @media (min-width: 820px) {
+      .header-stat-pills {
+        display: inline-flex;
+      }
+      .brand-title {
+        font-size: 1.16rem;
+      }
+    }
+
+    .pill-counter {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--white);
+    }
+    .pill-counter.crimson { background: var(--crimson-600); }
+    .pill-counter.emerald { background: var(--emerald-600); }
+
+    /* ==================== BUTTONS ==================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 9px 14px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.16s ease, transform 0.1s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      white-space: nowrap;
+      line-height: 1.2;
+      text-decoration: none;
+    }
+    .btn:active {
+      transform: scale(0.98);
+    }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-crimson {
+      background: linear-gradient(180deg, #e03131 0%, var(--crimson-600) 100%);
+      color: var(--white);
+      border-color: #b91c1c;
+      box-shadow: 0 4px 12px rgba(214, 40, 40, 0.30);
+    }
+    .btn-crimson:hover {
+      background: var(--crimson-700);
+    }
+
+    .btn-navy {
+      background: var(--navy-800);
+      color: var(--white);
+      border-color: var(--navy-900);
+    }
+    .btn-navy:hover {
+      background: var(--navy-700);
+    }
+
+    .btn-emerald {
+      background: var(--emerald-600);
+      color: var(--white);
+      border-color: var(--emerald-700);
+    }
+    .btn-emerald:hover {
+      background: var(--emerald-700);
+    }
+
+    .btn-ghost-dark {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--slate-200);
+      border-color: rgba(203, 213, 225, 0.25);
+    }
+    .btn-ghost-dark:hover {
+      background: rgba(255, 255, 255, 0.16);
+      color: var(--white);
+    }
+
+    .btn-outline {
+      background: var(--white);
+      color: var(--slate-700);
+      border-color: var(--slate-300);
+    }
+    .btn-outline:hover {
+      background: var(--slate-50);
+      border-color: var(--navy-800);
+      color: var(--navy-900);
+    }
+
+    .btn-danger-outline {
+      background: var(--white);
+      color: var(--crimson-600);
+      border-color: #fca5a5;
+    }
+    .btn-danger-outline:hover {
+      background: var(--crimson-600);
+      color: var(--white);
+      border-color: var(--crimson-600);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.76rem;
+      border-radius: 9px;
+    }
+
+    /* ==================== 3-TAB NAVIGATION BAR ==================== */
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 8px 0 10px 0;
+      border-top: 1px solid rgba(203, 213, 225, 0.15);
+      scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .nav-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: 11px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--slate-300);
+      font-weight: 700;
+      font-size: 0.81rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .nav-tab-btn:hover {
+      background: rgba(255, 255, 255, 0.10);
+      color: var(--white);
+    }
+    .nav-tab-btn.active {
+      background: var(--white);
+      color: var(--navy-900);
+      border-color: var(--slate-200);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+    }
+
+    .tab-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 19px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--crimson-600);
+      color: var(--white);
+      font-size: 0.7rem;
+      font-weight: 800;
+    }
+
+    /* ==================== MAIN CONTAINER & CARDS ==================== */
+    .main-wrap {
+      flex: 1;
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 18px 14px 40px 14px;
+    }
+
+    @media (min-width: 640px) {
+      .main-wrap {
+        padding: 24px 20px 48px 20px;
+      }
+    }
+
+    .surface-card {
+      background: var(--white);
+      border: 1px solid var(--slate-300);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* ==================== KPI 2x2 / 4-COL GRID ==================== */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    @media (min-width: 900px) {
+      .kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+      }
+    }
+
+    .kpi-card {
+      background: var(--white);
+      border: 1px solid var(--slate-300);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      box-shadow: var(--shadow-sm);
+      border-left-width: 4px;
+    }
+    .kpi-card.crimson { border-left-color: var(--crimson-600); }
+    .kpi-card.amber { border-left-color: var(--amber-600); }
+    .kpi-card.emerald { border-left-color: var(--emerald-600); }
+    .kpi-card.navy { border-left-color: var(--navy-800); }
+
+    .kpi-label {
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--slate-500);
+      display: block;
+    }
+
+    .kpi-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 5px;
+      flex-wrap: wrap;
+    }
+
+    .kpi-value {
+      font-family: var(--font-slab);
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: var(--navy-900);
+      line-height: 1.1;
+    }
+
+    .kpi-sub {
+      font-size: 0.73rem;
+      font-weight: 700;
+    }
+    .kpi-sub.crimson { color: var(--crimson-600); }
+    .kpi-sub.amber { color: var(--amber-600); }
+    .kpi-sub.emerald { color: var(--emerald-600); }
+    .kpi-sub.navy { color: var(--navy-700); }
+
+    /* ==================== FILTER BAR & SEARCH ==================== */
+    .toolbar-card {
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (min-width: 920px) {
+      .toolbar-card {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+    }
+
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .filter-pills::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-pill {
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--slate-300);
+      background: var(--slate-50);
+      color: var(--slate-700);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .filter-pill:hover {
+      border-color: var(--navy-800);
+      color: var(--navy-900);
+    }
+    .filter-pill.active {
+      background: var(--navy-900);
+      border-color: var(--navy-900);
+      color: var(--white);
+    }
+
+    .search-box {
+      position: relative;
+      width: 100%;
+    }
+    @media (min-width: 920px) {
+      .search-box {
+        width: 290px;
+        flex-shrink: 0;
+      }
+    }
+
+    .search-box svg {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--slate-400);
+      pointer-events: none;
+    }
+
+    .input-control {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--slate-300);
+      background: var(--white);
+      color: var(--slate-900);
+      padding: 9px 12px;
+      font-size: 0.85rem;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .input-control:focus {
+      border-color: var(--navy-800);
+      box-shadow: 0 0 0 3px rgba(27, 42, 74, 0.12);
+    }
+    .search-input {
+      padding-left: 34px;
+    }
+
+    /* ==================== EMPTY STATE ==================== */
+    .empty-state-card {
+      padding: 36px 20px;
+      text-align: center;
+    }
+
+    .empty-icon-circle {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--slate-100);
+      border: 1px solid var(--slate-300);
+      color: var(--navy-800);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 14px auto;
+    }
+
+    .empty-title {
+      font-family: var(--font-slab);
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--navy-900);
+      margin: 0 0 6px 0;
+    }
+
+    .empty-desc {
+      font-size: 0.86rem;
+      color: var(--slate-600);
+      max-width: 480px;
+      margin: 0 auto 16px auto;
+    }
+
+    /* ==================== DISPATCH BOOKING CARDS ==================== */
+    .dispatch-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .booking-card {
+      background: var(--white);
+      border: 1px solid var(--slate-300);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .booking-card.needs-quote {
+      border: 2px solid var(--crimson-600);
+      box-shadow: 0 8px 22px rgba(214, 40, 40, 0.10);
+    }
+
+    .booking-card-top {
+      padding: 15px 16px;
+      background: linear-gradient(180deg, #ffffff 0%, var(--slate-50) 100%);
+      border-bottom: 1px solid var(--slate-200);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 6px;
+    }
+
+    .code-pill {
+      background: var(--navy-900);
+      color: var(--white);
+      font-family: var(--font-slab);
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .status-requested { background: var(--crimson-600); color: var(--white); }
+    .status-quoted { background: var(--amber-100); color: #92400e; border: 1px solid #fcd34d; }
+    .status-confirmed { background: var(--emerald-100); color: #065f46; border: 1px solid #6ee7b7; }
+    .status-enroute { background: var(--sky-100); color: #075985; border: 1px solid #7dd3fc; }
+    .status-completed { background: var(--slate-200); color: var(--slate-800); }
+    .status-declined { background: var(--crimson-50); color: var(--crimson-700); border: 1px solid #fecaca; }
+
+    .distance-pill {
+      font-size: 0.71rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--emerald-50);
+      color: var(--emerald-700);
+      border: 1px solid #a7f3d0;
+    }
+    .distance-pill.outside {
+      background: var(--crimson-50);
+      color: var(--crimson-700);
+      border-color: #fecaca;
+    }
+
+    .customer-name {
+      margin: 0;
+      font-family: var(--font-slab);
+      font-size: 1.14rem;
+      font-weight: 800;
+      color: var(--navy-900);
+    }
+
+    .contact-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 4px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .contact-link {
+      color: var(--crimson-600);
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .contact-link:hover {
+      text-decoration: underline;
+    }
+
+    .address-line {
+      margin: 4px 0 0 0;
+      font-size: 0.82rem;
+      color: var(--slate-600);
+    }
+
+    .slot-callout {
+      background: var(--navy-900);
+      color: var(--white);
+      padding: 9px 13px;
+      border-radius: 11px;
+      min-width: 148px;
+      text-align: left;
+    }
+    @media (min-width: 640px) {
+      .slot-callout {
+        text-align: right;
+      }
+    }
+    .slot-callout-label {
+      display: block;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--slate-300);
+      font-weight: 700;
+    }
+    .slot-callout-date {
+      display: block;
+      font-family: var(--font-slab);
+      font-weight: 800;
+      font-size: 0.92rem;
+      margin-top: 1px;
+    }
+    .slot-callout-time {
+      display: inline-block;
+      margin-top: 4px;
+      background: var(--crimson-600);
+      color: var(--white);
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .booking-details-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--slate-200);
+    }
+    @media (min-width: 768px) {
+      .booking-details-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .info-box {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 11px;
+      padding: 11px 13px;
+    }
+
+    .info-box-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .info-box-title {
+      font-size: 0.69rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--slate-500);
+    }
+
+    .vehicle-headline {
+      margin: 0;
+      font-family: var(--font-slab);
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--navy-900);
+    }
+
+    .vin-bar {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--white);
+      border: 1px solid var(--slate-300);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--navy-900);
+    }
+
+    .quote-workbench {
+      padding: 14px 16px;
+      background: #f8fafc;
+    }
+
+    .quote-inputs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: end;
+    }
+    @media (min-width: 840px) {
+      .quote-inputs-grid {
+        grid-template-columns: 130px 155px 1fr 145px;
+      }
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--slate-600);
+      margin-bottom: 4px;
+    }
+
+    .total-preview-box {
+      background: var(--navy-900);
+      color: var(--white);
+      border-radius: 10px;
+      padding: 7px 12px;
+      text-align: right;
+    }
+    .total-preview-label {
+      display: block;
+      font-size: 0.64rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--slate-300);
+      font-weight: 700;
+    }
+    .total-preview-amount {
+      font-family: var(--font-slab);
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: #34d399;
+    }
+
+    .quote-actions-bar {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--slate-200);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .status-controls-bar {
+      padding: 11px 16px;
+      background: var(--white);
+      border-top: 1px solid var(--slate-200);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .status-btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ==================== TAB 2: HOURLY SCHEDULE (7AM - 7PM) ==================== */
+    .schedule-header-card {
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .schedule-top-row {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--slate-200);
+    }
+    @media (min-width: 820px) {
+      .schedule-top-row {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+    }
+
+    .date-nav-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .schedule-legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 12px;
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      color: var(--slate-600);
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-right: 5px;
+    }
+
+    .slots-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 600px) {
+      .slots-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 960px) {
+      .slots-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .slot-card {
+      background: var(--white);
+      border: 1px solid var(--slate-300);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+    .slot-card.confirmed {
+      background: var(--emerald-50);
+      border: 2px solid var(--emerald-600);
+    }
+    .slot-card.blocked {
+      background: var(--crimson-50);
+      border: 2px solid var(--crimson-600);
+    }
+    .slot-card.pending {
+      background: var(--amber-50);
+      border: 1.5px solid var(--amber-600);
+    }
+
+    .slot-hour {
+      font-family: var(--font-slab);
+      font-size: 1.05rem;
+      font-weight: 900;
+      color: var(--navy-900);
+    }
+
+    /* ==================== TAB 3: SITE PHOTO & LOGO SYNC ==================== */
+    .branding-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (min-width: 960px) {
+      .branding-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .branding-card {
+      padding: 18px;
+    }
+
+    .upload-zone {
+      border: 2px dashed var(--slate-300);
+      border-radius: var(--radius-md);
+      background: var(--slate-50);
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+      display: block;
+    }
+    .upload-zone:hover,
+    .upload-zone.dragover {
+      border-color: var(--crimson-600);
+      background: var(--crimson-50);
+    }
+
+    .logo-upload-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .logo-thumb-frame {
+      width: 72px;
+      height: 72px;
+      min-width: 72px;
+      min-height: 72px;
+      border-radius: 14px;
+      background: var(--navy-900);
+      border: 1px solid var(--slate-300);
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .logo-thumb-frame svg,
+    .logo-thumb-frame img {
+      width: 58px !important;
+      height: 58px !important;
+      object-fit: contain;
+    }
+
+    /* Miniature Customer Website Preview */
+    .preview-browser {
+      border: 2px solid var(--slate-300);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      background: var(--slate-50);
+      box-shadow: var(--shadow-md);
+    }
+
+    .preview-browser-bar {
+      background: var(--navy-950);
+      color: var(--slate-300);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+
+    .preview-dots {
+      display: flex;
+      gap: 5px;
+    }
+    .preview-dots span {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .preview-site-nav {
+      background: var(--navy-800);
+      color: var(--white);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .preview-nav-logo {
+      width: 38px;
+      height: 38px;
+      min-width: 38px;
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .preview-nav-logo svg,
+    .preview-nav-logo img {
+      width: 38px !important;
+      height: 38px !important;
+      object-fit: contain;
+    }
+
+    .preview-hero {
+      background: radial-gradient(circle at top right, #2a3f6e 0%, #1b2a4a 60%, #111c33 100%);
+      color: var(--white);
+      padding: 18px 16px;
+      text-align: center;
+    }
+
+    .preview-banner-frame {
+      margin-bottom: 14px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(10, 18, 32, 0.55);
+    }
+    .preview-banner-frame img {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* ==================== MODALS ==================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(10, 18, 32, 0.74);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow-y: auto;
+    }
+
+    .modal-panel {
+      background: var(--white);
+      color: var(--slate-800);
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--slate-300);
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 640px;
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    .modal-panel.sm {
+      max-width: 440px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--slate-200);
+      margin-bottom: 14px;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 11px;
+    }
+    .form-grid-3 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 11px;
+    }
+    .form-grid-4 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+    }
+    @media (min-width: 600px) {
+      .form-grid-2 { grid-template-columns: 1fr 1fr; }
+      .form-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+      .form-grid-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+    }
+
+    .checkbox-card {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 12px;
+      border: 1px solid #a7f3d0;
+      background: var(--emerald-50);
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #065f46;
+      cursor: pointer;
+    }
+
+    /* ==================== TOAST NOTIFICATIONS ==================== */
+    .toast-stack {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 110;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 340px;
+      width: calc(100% - 28px);
+      pointer-events: none;
+    }
+
+    .toast-item {
+      pointer-events: auto;
+      padding: 12px 14px;
+      border-radius: 12px;
+      color: var(--white);
+      font-size: 0.82rem;
+      font-weight: 700;
+      box-shadow: var(--shadow-lg);
+      background: var(--navy-900);
+      border-left: 4px solid #34d399;
+    }
+    .toast-item.error {
+      background: var(--crimson-700);
+      border-left-color: #fecaca;
+    }
+
+    /* ==================== FOOTER ==================== */
+    .portal-footer {
+      background: var(--navy-950);
+      color: var(--slate-400);
+      border-top: 3px solid var(--crimson-600);
+      padding: 16px;
+      font-size: 0.78rem;
+    }
+    .portal-footer-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== STICKY NAVY & CHROME TOP HEADER ==================== -->
+  <header class="top-header">
+    <div class="header-inner">
+      <div class="header-top-row">
+        <!-- Brand Shield & Title -->
+        <div class="brand-group">
+          <div class="brand-logo-box sts-owner-logo-slot" aria-hidden="true"></div>
+          <div class="brand-titles">
+            <h1 class="brand-title">SKIP THE SHOP <span>L.L.C.</span> — OWNER &amp; DISPATCH</h1>
+            <div class="brand-subtitle">
+              <span id="syncDot" class="sync-dot offline"></span>
+              <span id="syncStatusLabel">Connecting Live Database...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Pill Counters, Reset DB Gear & + New Booking -->
+        <div class="header-actions">
+          <div class="header-stat-pills">
+            <span>Needs Quote</span>
+            <span id="hdrNeedsQuoteCount" class="pill-counter crimson">0</span>
+            <span style="opacity:0.35;">|</span>
+            <span>Confirmed</span>
+            <span id="hdrConfirmedCount" class="pill-counter emerald">0</span>
+          </div>
+
+          <button id="openResetDbBtn" type="button" class="btn btn-ghost-dark btn-sm" title="Database Reset Utility">
+            <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span>Reset DB</span>
+          </button>
+
+          <button id="openNewBookingBtn" type="button" class="btn btn-crimson">
+            <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+            </svg>
+            <span>+ New Booking</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3-Tab Command Navigation -->
+      <nav class="nav-tabs" aria-label="Owner Portal Sections">
+        <button type="button" class="nav-tab-btn active" data-owner-tab="dispatch">
+          <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+          <span>Quotes &amp; Dispatch</span>
+          <span id="tabDispatchBadge" class="tab-badge">0</span>
+        </button>
+
+        <button type="button" class="nav-tab-btn" data-owner-tab="schedule">
+          <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+            <circle cx="12" cy="12" r="9"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>
+          </svg>
+          <span>Hourly Schedule (7AM–7PM)</span>
+        </button>
+
+        <button type="button" class="nav-tab-btn" data-owner-tab="branding">
+          <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <circle cx="8.5" cy="9.5" r="1.5"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>
+          </svg>
+          <span>Site Photo &amp; Logo Sync</span>
+        </button>
+      </nav>
+    </div>
+    <div class="chrome-bar"></div>
+  </header>
+
+  <!-- ==================== MAIN PORTAL CONTENT ==================== -->
+  <main class="main-wrap">
+
+    <!-- ==================== TAB 1: QUOTES & DISPATCH ==================== -->
+    <section id="panel-dispatch" data-owner-panel="dispatch">
+      <!-- 2x2 Mobile / 4-Column Desktop KPI Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card crimson">
+          <span class="kpi-label">Needs Quote</span>
+          <div class="kpi-row">
+            <span id="kpiNeedsQuote" class="kpi-value">0</span>
+            <span class="kpi-sub crimson">Estimate Requested</span>
+          </div>
+        </div>
+
+        <div class="kpi-card amber">
+          <span class="kpi-label">Awaiting Approval</span>
+          <div class="kpi-row">
+            <span id="kpiAwaiting" class="kpi-value">0</span>
+            <span class="kpi-sub amber">Quoted</span>
+          </div>
+        </div>
+
+        <div class="kpi-card emerald">
+          <span class="kpi-label">Confirmed Upcoming</span>
+          <div class="kpi-row">
+            <span id="kpiConfirmed" class="kpi-value">0</span>
+            <span class="kpi-sub emerald">Slot Locked</span>
+          </div>
+        </div>
+
+        <div class="kpi-card navy">
+          <span class="kpi-label">Completed Today / Revenue</span>
+          <div class="kpi-row">
+            <span id="kpiCompletedToday" class="kpi-value">0</span>
+            <span id="kpiTotalRevenue" class="kpi-sub navy">$0.00 Total</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Filter Pills & Instant Search -->
+      <div class="surface-card toolbar-card">
+        <div class="filter-pills" id="filterPillsBar">
+          <button type="button" class="filter-pill active" data-status-filter="all">All</button>
+          <button type="button" class="filter-pill" data-status-filter="Estimate Requested">Estimate Requested</button>
+          <button type="button" class="filter-pill" data-status-filter="Quoted">Quoted</button>
+          <button type="button" class="filter-pill" data-status-filter="Confirmed">Confirmed</button>
+          <button type="button" class="filter-pill" data-status-filter="En Route">En Route</button>
+          <button type="button" class="filter-pill" data-status-filter="Completed">Completed</button>
+          <button type="button" class="filter-pill" data-status-filter="DeclinedCancelled">Declined / Cancelled</button>
+        </div>
+
+        <div class="search-box">
+          <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="7"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5"/>
+          </svg>
+          <input id="dispatchSearchInput" type="search" class="input-control search-input" placeholder="Search name, phone, code, vehicle, VIN" />
+        </div>
+      </div>
+
+      <!-- Live Booking Cards Feed -->
+      <div id="dispatchListContainer" class="dispatch-list"></div>
+    </section>
+
+    <!-- ==================== TAB 2: HOURLY SCHEDULE (7AM–7PM) ==================== -->
+    <section id="panel-schedule" data-owner-panel="schedule" class="hidden">
+      <div class="surface-card schedule-header-card">
+        <div class="schedule-top-row">
+          <div>
+            <span class="kpi-label" style="color:var(--crimson-600);">Real-Time Customer Slot Control</span>
+            <h2 style="margin:3px 0 4px 0;font-family:var(--font-slab);font-size:1.3rem;color:var(--navy-900);">Hourly Driveway Schedule (7:00 AM – 7:00 PM)</h2>
+            <p style="margin:0;font-size:0.82rem;color:var(--slate-600);">Confirmed customer bookings and owner-blocked hours are hidden automatically on the customer booking site.</p>
+          </div>
+
+          <div class="date-nav-group">
+            <button id="schedPrevBtn" type="button" class="btn btn-outline btn-sm">← Prev</button>
+            <input id="scheduleDateInput" type="date" class="input-control" style="width:auto;font-weight:700;" />
+            <button id="schedTodayBtn" type="button" class="btn btn-navy btn-sm">Today</button>
+            <button id="schedNextBtn" type="button" class="btn btn-outline btn-sm">Next →</button>
+          </div>
+        </div>
+
+        <div class="schedule-legend-row">
+          <div class="legend-items">
+            <span><i class="legend-dot" style="background:#cbd5e1;"></i>Open Hour</span>
+            <span><i class="legend-dot" style="background:var(--emerald-600);"></i>Confirmed / Locked</span>
+            <span><i class="legend-dot" style="background:var(--amber-600);"></i>Pending / Quoted</span>
+            <span><i class="legend-dot" style="background:var(--crimson-600);"></i>Owner-Blocked</span>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="blockFullDayBtn" type="button" class="btn btn-danger-outline btn-sm">Block All Open Hours</button>
+            <button id="unblockFullDayBtn" type="button" class="btn btn-outline btn-sm">Unblock Manual Blocks</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 13 Hourly Cards (7:00 AM to 7:00 PM) -->
+      <div id="hourlySlotsGrid" class="slots-grid"></div>
+    </section>
+
+    <!-- ==================== TAB 3: SITE PHOTO & LOGO SYNC ==================== -->
+    <section id="panel-branding" data-owner-panel="branding" class="hidden">
+      <div class="branding-grid">
+        <!-- Left Column: Uploaders & Text Overrides -->
+        <div class="surface-card branding-card">
+          <span class="kpi-label" style="color:var(--crimson-600);">Live Customer Website Sync</span>
+          <h2 style="margin:3px 0 6px 0;font-family:var(--font-slab);font-size:1.3rem;color:var(--navy-900);">Hero Banner Photo &amp; Logo Sync</h2>
+          <p style="margin:0 0 18px 0;font-size:0.83rem;color:var(--slate-600);">
+            Upload a wide hero banner photo (auto-compressed via Canvas up to 1600px JPEG) or a custom logo (up to 600px) and publish directly to the live customer website.
+          </p>
+
+          <!-- 1. Wide / Long Hero Banner Photo -->
+          <div style="margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--slate-200);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <label class="field-label" style="margin:0;">1. Wide / Long Hero Banner Photo (Max 1600px)</label>
+              <span id="bannerStateBadge" class="distance-pill" style="background:var(--slate-100);color:var(--slate-600);border-color:var(--slate-300);">Default Navy Hero</span>
+            </div>
+
+            <label id="bannerDropZone" class="upload-zone" for="bannerUploadInput">
+              <svg class="icon-lg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--crimson-600)" stroke-width="2" style="margin-bottom:6px;">
+                <rect x="3" y="4" width="18" height="16" rx="2"/>
+                <circle cx="8.5" cy="9.5" r="1.5"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>
+              </svg>
+              <div style="font-weight:800;font-size:0.86rem;color:var(--navy-900);">Tap or Drop Wide Hero Banner Photo</div>
+              <div style="font-size:0.75rem;color:var(--slate-500);margin-top:2px;">Automatically resized &amp; compressed for instant mobile loading</div>
+              <input id="bannerUploadInput" type="file" accept="image/*" class="hidden" />
+            </label>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:0.75rem;color:var(--slate-500);">
+              <span id="bannerCompressionInfo">No custom banner selected</span>
+              <button id="removeBannerBtn" type="button" class="btn btn-outline btn-sm">Clear Banner Photo</button>
+            </div>
+          </div>
+
+          <!-- 2. Custom Logo PNG / JPG -->
+          <div style="margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--slate-200);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <label class="field-label" style="margin:0;">2. Custom Logo PNG / JPG (Max 600px)</label>
+              <span id="logoStateBadge" class="distance-pill" style="background:var(--slate-100);color:var(--slate-600);border-color:var(--slate-300);">3D Shield Active</span>
+            </div>
+
+            <div class="logo-upload-row">
+              <div id="brandingLogoThumb" class="logo-thumb-frame"></div>
+              <div style="flex:1;min-width:180px;display:flex;flex-direction:column;gap:8px;">
+                <label class="btn btn-navy" for="logoUploadInput" style="cursor:pointer;">
+                  <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12L8 8m4-4l4 4"/>
+                  </svg>
+                  <span>Upload Custom Logo</span>
+                </label>
+                <input id="logoUploadInput" type="file" accept="image/*" class="hidden" />
+                <button id="removeLogoBtn" type="button" class="btn btn-outline btn-sm">Use Built-In 3D Shield Badge</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Optional Hero Headline & Subheadline Overrides -->
+          <div class="form-grid-2" style="margin-bottom:18px;">
+            <div>
+              <label class="field-label" for="heroHeadlineInput">Hero Headline Override (Optional)</label>
+              <input id="heroHeadlineInput" type="text" maxlength="110" class="input-control" placeholder="Leave blank for default headline" />
+            </div>
+            <div>
+              <label class="field-label" for="heroSubheadlineInput">Hero Subheadline Override (Optional)</label>
+              <input id="heroSubheadlineInput" type="text" maxlength="180" class="input-control" placeholder="Leave blank for default subheadline" />
+            </div>
+          </div>
+
+          <!-- Publish & Reset Actions -->
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button id="publishBrandingBtn" type="button" class="btn btn-crimson" style="flex:1;">
+              <svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16"/>
+              </svg>
+              <span>Publish Live to Customer Site</span>
+            </button>
+            <button id="resetDefaultBrandingBtn" type="button" class="btn btn-outline">
+              Reset to Default 3D Shield &amp; Navy Hero
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Column: Live Miniature Customer Website Hero Preview -->
+        <div class="surface-card branding-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <div>
+              <span class="kpi-label" style="color:var(--emerald-600);">Live Miniature Preview</span>
+              <h3 style="margin:2px 0 0 0;font-family:var(--font-slab);font-size:1.1rem;color:var(--navy-900);">Customer Website Header &amp; Hero</h3>
+            </div>
+            <span id="brandingPublishTimestamp" style="font-size:0.74rem;color:var(--slate-500);font-weight:600;">Ready</span>
+          </div>
+
+          <div class="preview-browser">
+            <div class="preview-browser-bar">
+              <div class="preview-dots">
+                <span style="background:#ef4444;"></span>
+                <span style="background:#f59e0b;"></span>
+                <span style="background:#10b981;"></span>
+              </div>
+              <span>Skip The Shop L.L.C. — Customer View</span>
+              <span style="color:#34d399;">LIVE</span>
+            </div>
+
+            <div class="preview-site-nav">
+              <div style="display:flex;align-items:center;gap:9px;">
+                <div id="previewNavLogo" class="preview-nav-logo"></div>
+                <div>
+                  <div style="font-family:var(--font-slab);font-weight:900;font-size:0.8rem;line-height:1.1;">SKIP THE SHOP <span style="color:#f87171;">L.L.C.</span></div>
+                  <div style="font-size:0.62rem;color:#cbd5e1;text-transform:uppercase;">Mobile Oil Changes • Licensed &amp; Insured</div>
+                </div>
+              </div>
+              <span style="background:rgba(255,255,255,0.12);padding:4px 8px;border-radius:6px;font-size:0.68rem;font-weight:700;">(385) 333-8263</span>
+            </div>
+
+            <div class="preview-hero">
+              <div id="previewBannerWrap" class="preview-banner-frame hidden">
+                <img id="previewBannerImg" src="" alt="Hero Banner Preview" />
+              </div>
+
+              <span style="display:inline-block;background:var(--crimson-600);color:#fff;font-size:0.64rem;font-weight:800;text-transform:uppercase;padding:3px 9px;border-radius:999px;letter-spacing:0.05em;">Mobile Oil Changes • 7 AM – 7 PM</span>
+              <h4 id="previewHeroHeadline" style="margin:9px 0 6px 0;font-family:var(--font-slab);font-size:1.12rem;font-weight:900;line-height:1.25;">
+                Skip The Waiting Room. Mobile Oil Changes Right In Your Driveway.
+              </h4>
+              <p id="previewHeroSubheadline" style="margin:0 auto 12px auto;font-size:0.78rem;color:#e2e8f0;max-width:420px;">
+                Clean, mess-free oil changes at your home or workplace—flat-rate labor ($35 Basic or $50 Full Service), zero upsells.
+              </p>
+              <span style="display:inline-block;background:var(--crimson-600);color:#fff;font-weight:800;font-size:0.75rem;padding:7px 14px;border-radius:9px;">Book Now &amp; Request Estimate →</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="portal-footer">
+    <div class="portal-footer-inner">
+      <div><strong style="color:#fff;font-family:var(--font-slab);">SKIP THE SHOP L.L.C.</strong> • Owner &amp; Mechanic Dispatch Portal</div>
+      <div>Direct Line: <a href="tel:3853338263" style="color:#f87171;font-weight:700;">(385) 333-8263</a></div>
+    </div>
+  </footer>
+
+  <!-- ==================== "+ NEW BOOKING" MODAL ==================== -->
+  <div id="newBookingModal" class="modal-backdrop hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <span class="kpi-label" style="color:var(--crimson-600);">Manual Phone / Walk-Up Entry</span>
+          <h3 style="margin:2px 0 0 0;font-family:var(--font-slab);font-size:1.22rem;color:var(--navy-900);">Log New Customer Booking</h3>
+        </div>
+        <button id="closeNewBookingModalBtn" type="button" class="btn btn-outline btn-sm">✕</button>
+      </div>
+
+      <form id="newBookingForm" style="display:flex;flex-direction:column;gap:13px;">
+        <div class="form-grid-3">
+          <div>
+            <label class="field-label" for="nbCustomerName">Customer Name *</label>
+            <input id="nbCustomerName" type="text" required class="input-control" placeholder="Full name" />
+          </div>
+          <div>
+            <label class="field-label" for="nbPhone">Mobile Phone *</label>
+            <input id="nbPhone" type="tel" required class="input-control" placeholder="10-digit phone" />
+          </div>
+          <div>
+            <label class="field-label" for="nbEmail">Email (Optional)</label>
+            <input id="nbEmail" type="email" class="input-control" placeholder="Email address" />
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" for="nbAddress">Service Driveway / Workplace Address *</label>
+          <input id="nbAddress" type="text" required class="input-control" placeholder="Street, City, UT &amp; 5-digit ZIP" />
+        </div>
+
+        <!-- Optional NHTSA 17-Digit VIN Decoder -->
+        <div style="background:var(--slate-50);border:1px solid var(--slate-200);border-radius:11px;padding:11px;">
+          <label class="field-label" for="nbVin">Optional 17-Digit VIN Decoder (NHTSA Live Lookup)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="nbVin" type="text" maxlength="17" class="input-control" style="flex:1;min-width:180px;font-family:monospace;text-transform:uppercase;" placeholder="17-character VIN (optional)" />
+            <button id="nbDecodeVinBtn" type="button" class="btn btn-navy btn-sm">Decode VIN</button>
+          </div>
+          <div id="nbVinStatus" class="hidden" style="margin-top:6px;font-size:0.76rem;font-weight:700;color:var(--emerald-700);"></div>
+        </div>
+
+        <div class="form-grid-4">
+          <div>
+            <label class="field-label" for="nbYear">Year *</label>
+            <input id="nbYear" type="number" min="1960" max="2028" required class="input-control" placeholder="Year" />
+          </div>
+          <div>
+            <label class="field-label" for="nbMake">Make *</label>
+            <input id="nbMake" type="text" required class="input-control" placeholder="Make" />
+          </div>
+          <div>
+            <label class="field-label" for="nbModel">Model *</label>
+            <input id="nbModel" type="text" required class="input-control" placeholder="Model" />
+          </div>
+          <div>
+            <label class="field-label" for="nbMileage">Mileage (Opt.)</label>
+            <input id="nbMileage" type="number" min="0" class="input-control" placeholder="Miles" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="nbPackage">Service Package *</label>
+            <select id="nbPackage" class="input-control">
+              <option value="Full Service Package">Full Service Package ($50.00 Labor/Travel)</option>
+              <option value="Basic Service">Basic Service ($35.00 Labor/Travel)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="nbOilType">Oil Type *</label>
+            <select id="nbOilType" class="input-control">
+              <option value="Full Synthetic">Full Synthetic</option>
+              <option value="High-Mileage Full Synthetic">High-Mileage Full Synthetic</option>
+              <option value="Synthetic Blend">Synthetic Blend</option>
+              <option value="Conventional">Conventional</option>
+              <option value="Heavy-Duty / Diesel Synthetic">Heavy-Duty / Diesel Synthetic</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <span class="field-label">$0.00 FREE Install Labor Add-Ons (Parts Not Included)</span>
+          <div class="form-grid-2">
+            <label class="checkbox-card">
+              <input id="nbAddonAir" type="checkbox" value="Engine Air Filter Replacement ($0 FREE Labor)" />
+              <span>Engine Air Filter ($0 FREE Labor)</span>
+            </label>
+            <label class="checkbox-card">
+              <input id="nbAddonWipers" type="checkbox" value="Wiper Blade Replacement ($0 FREE Labor)" />
+              <span>Wiper Blades ($0 FREE Labor)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div>
+            <label class="field-label" for="nbDate">Date *</label>
+            <input id="nbDate" type="date" required class="input-control" />
+          </div>
+          <div>
+            <label class="field-label" for="nbSlot">Open Hourly Slot *</label>
+            <select id="nbSlot" required class="input-control"></select>
+          </div>
+          <div>
+            <label class="field-label" for="nbStatus">Initial Status *</label>
+            <select id="nbStatus" class="input-control">
+              <option value="Confirmed">Confirmed (Locks Slot)</option>
+              <option value="Quoted">Quoted (Send for Approval)</option>
+              <option value="Estimate Requested">Estimate Requested</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="nbPartsPrice">Oil / Filter / Parts ($)</label>
+            <input id="nbPartsPrice" type="number" step="0.01" min="0" class="input-control" placeholder="0.00" />
+          </div>
+          <div>
+            <label class="field-label" for="nbNotes">Notes (Optional)</label>
+            <input id="nbNotes" type="text" class="input-control" placeholder="Service or quote notes" />
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--slate-200);">
+          <button id="cancelNewBookingBtn" type="button" class="btn btn-outline">Cancel</button>
+          <button type="submit" class="btn btn-crimson">Save Booking</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== DELETE SINGLE BOOKING MODAL ==================== -->
+  <div id="deleteBookingModal" class="modal-backdrop hidden">
+    <div class="modal-panel sm">
+      <div class="modal-header">
+        <h3 style="margin:0;font-family:var(--font-slab);font-size:1.15rem;color:var(--navy-900);">Delete Booking Record?</h3>
+        <button id="closeDeleteBookingBtn" type="button" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <p id="deleteBookingText" style="margin:0 0 18px 0;font-size:0.86rem;color:var(--slate-600);">
+        This permanently removes this booking from the live dispatch database and reopens its hourly slot if locked.
+      </p>
+      <input id="deleteBookingTargetId" type="hidden" />
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="cancelDeleteBookingBtn" type="button" class="btn btn-outline">Keep</button>
+        <button id="confirmDeleteBookingBtn" type="button" class="btn btn-crimson">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RESET DATABASE MODAL ==================== -->
+  <div id="resetDbModal" class="modal-backdrop hidden">
+    <div class="modal-panel sm">
+      <div class="modal-header">
+        <h3 style="margin:0;font-family:var(--font-slab);font-size:1.15rem;color:var(--crimson-600);">Wipe All Bookings &amp; Blocks?</h3>
+        <button id="closeResetDbModalBtn" type="button" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <p style="margin:0 0 18px 0;font-size:0.86rem;color:var(--slate-600);">
+        This permanently deletes all appointments and manually blocked hourly slots from the live database so you start completely fresh with zero records.
+      </p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="cancelResetDbBtn" type="button" class="btn btn-outline">Cancel</button>
+        <button id="confirmResetDbBtn" type="button" class="btn btn-crimson">Wipe Database Clean</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <!-- ==================== CORE UI & DISPATCH ENGINE (DECOUPLED & INSTANT) ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      var HOURLY_SLOTS = [
+        '7:00 AM', '8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM',
+        '1:00 PM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM', '6:00 PM', '7:00 PM'
+      ];
+
+      var LOCKED_STATUSES = { 'Confirmed': true, 'En Route': true, 'Completed': true };
+
+      // Silent service center coordinates for 25-mile radius calculation (no street address stored or exposed)
+      var SERVICE_CENTER = { lat: 40.5350, lon: -112.0330, maxMiles: 25 };
+
+      var UTAH_LOCALITIES = [
+        { keys: ['herriman', '84096'], lat: 40.5141, lon: -112.0330 },
+        { keys: ['riverton', '84065'], lat: 40.5219, lon: -111.9391 },
+        { keys: ['south jordan', 'daybreak', '84095', '84009'], lat: 40.5622, lon: -111.9297 },
+        { keys: ['west jordan', '84081', '84084', '84088'], lat: 40.6097, lon: -111.9391 },
+        { keys: ['draper', '84020'], lat: 40.5247, lon: -111.8638 },
+        { keys: ['sandy', '84070', '84092', '84093', '84094'], lat: 40.5650, lon: -111.8390 },
+        { keys: ['bluffdale'], lat: 40.4847, lon: -111.9388 },
+        { keys: ['midvale', '84047'], lat: 40.6111, lon: -111.8999 },
+        { keys: ['copperton', '84006'], lat: 40.5640, lon: -112.1000 },
+        { keys: ['murray', '84107'], lat: 40.6669, lon: -111.8880 },
+        { keys: ['taylorsville', '84123', '84129'], lat: 40.6677, lon: -111.9388 },
+        { keys: ['west valley', '84119', '84120', '84128'], lat: 40.6916, lon: -112.0011 },
+        { keys: ['kearns', '84118'], lat: 40.6599, lon: -112.0072 },
+        { keys: ['magna', '84044'], lat: 40.7061, lon: -112.0955 },
+        { keys: ['cottonwood heights', '84121'], lat: 40.6197, lon: -111.8102 },
+        { keys: ['holladay', '84117', '84124'], lat: 40.6688, lon: -111.8246 },
+        { keys: ['millcreek', '84106', '84109'], lat: 40.6869, lon: -111.8752 },
+        { keys: ['north salt lake', '84054'], lat: 40.8486, lon: -111.9069 },
+        { keys: ['woods cross', '84087'], lat: 40.8719, lon: -111.9069 },
+        { keys: ['salt lake city', 'slc', '84101', '84102', '84103', '84104', '84105', '84108', '84111', '84115', '84116'], lat: 40.7608, lon: -111.8910 },
+        { keys: ['lehi', '84043'], lat: 40.3916, lon: -111.8508 },
+        { keys: ['saratoga springs', '84045'], lat: 40.3491, lon: -111.9047 },
+        { keys: ['eagle mountain', '84005'], lat: 40.3141, lon: -112.0069 },
+        { keys: ['alpine', '84004'], lat: 40.4533, lon: -111.7780 },
+        { keys: ['american fork', 'highland', 'cedar hills', '84003'], lat: 40.3920, lon: -111.7958 },
+        { keys: ['pleasant grove', '84062'], lat: 40.3641, lon: -111.7385 },
+        { keys: ['lindon', '84042'], lat: 40.3433, lon: -111.7208 },
+        { keys: ['orem', 'vineyard', '84057', '84058', '84059'], lat: 40.2969, lon: -111.6946 },
+        { keys: ['tooele', 'stansbury', 'erda', '84074'], lat: 40.5308, lon: -112.2983 },
+        { keys: ['grantsville', '84029'], lat: 40.5999, lon: -112.4644 },
+        { keys: ['provo', '84601', '84604', '84606'], lat: 40.2338, lon: -111.6585 },
+        { keys: ['park city', '84060', '84098'], lat: 40.6461, lon: -111.4980 },
+        { keys: ['ogden', '84401'], lat: 41.2230, lon: -111.9738 }
+      ];
+
+      // Zero seeded bookings, zero localStorage
+      var appointments = [];
+      var blockedSlotsMap = {}; // key: "YYYY-MM-DD__9:00 AM" -> doc object
+      var activeTab = 'dispatch';
+      var activeStatusFilter = 'all';
+      var searchText = '';
+
+      var liveBranding = {
+        logoDataUrl: '',
+        bannerDataUrl: '',
+        heroHeadline: '',
+        heroSubheadline: '',
+        updatedAt: null
+      };
+      var draftBranding = {
+        logoDataUrl: '',
+        bannerDataUrl: '',
+        heroHeadline: '',
+        heroSubheadline: ''
+      };
+
+      var cloudBridge = null;
+      var svgUidCounter = 0;
+
+      // -------------------- Helpers --------------------
+      function esc(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function todayStr() {
+        var d = new Date();
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+      }
+
+      function addDaysStr(baseStr, delta) {
+        var parts = (baseStr || todayStr()).split('-').map(Number);
+        var dt = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
+        dt.setDate(dt.getDate() + delta);
+        return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+      }
+
+      function money(val) {
+        var n = parseFloat(val);
+        return isNaN(n) ? '0.00' : n.toFixed(2);
+      }
+
+      function normStatus(st) {
+        if (st === 'Quote Sent') return 'Quoted';
+        if (st === 'Declined') return 'Quote Declined';
+        return st || 'Estimate Requested';
+      }
+
+      function toast(msg, isError) {
+        var stack = document.getElementById('toastStack');
+        if (!stack) return;
+        var item = document.createElement('div');
+        item.className = 'toast-item' + (isError ? ' error' : '');
+        item.textContent = msg;
+        stack.appendChild(item);
+        setTimeout(function () {
+          item.style.opacity = '0';
+          item.style.transition = 'opacity 0.2s ease';
+          setTimeout(function () { item.remove(); }, 220);
+        }, 3600);
+      }
+
+      function copyToClipboard(text, label) {
+        var str = String(text || '').trim();
+        if (!str) return;
+        var ta = document.createElement('textarea');
+        ta.value = str;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          toast((label || 'Copied') + ': ' + str);
+        } catch (e) {
+          toast('Unable to copy text.', true);
+        }
+        document.body.removeChild(ta);
+      }
+
+      function computeMilesFromAddress(address, storedMiles) {
+        if (typeof storedMiles === 'number' && !isNaN(storedMiles)) {
+          return Number(storedMiles.toFixed(1));
+        }
+        var lower = String(address || '').toLowerCase();
+        for (var i = 0; i < UTAH_LOCALITIES.length; i++) {
+          var loc = UTAH_LOCALITIES[i];
+          for (var j = 0; j < loc.keys.length; j++) {
+            if (lower.indexOf(loc.keys[j]) !== -1) {
+              var toRad = function (deg) { return (deg * Math.PI) / 180; };
+              var dLat = toRad(loc.lat - SERVICE_CENTER.lat);
+              var dLon = toRad(loc.lon - SERVICE_CENTER.lon);
+              var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(toRad(SERVICE_CENTER.lat)) * Math.cos(toRad(loc.lat)) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+              return Number((3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
+            }
+          }
+        }
+        return null;
+      }
+
+      function makeBlockKey(dateStr, slot) {
+        return String(dateStr || '') + '__' + String(slot || '');
+      }
+
+      function makeBlockDocId(dateStr, slot) {
+        return String(dateStr || '') + '_' + String(slot || '').replace(/[^A-Z0-9]/gi, '');
+      }
+
+      // -------------------- Built-In 3D Embossed Shield Logo SVG (Explicit Dimensions, Curved Text Only) --------------------
+      function build3DShieldSVG(pixelSize) {
+        var sz = pixelSize || 48;
+        var uid = 'sts3d-' + (++svgUidCounter);
+        return [
+          '<svg width="' + sz + '" height="' + sz + '" style="width:' + sz + 'px;height:' + sz + 'px;flex-shrink:0;" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Skip The Shop L.L.C.">',
+          '  <defs>',
+          '    <linearGradient id="' + uid + '-c" x1="0%" y1="0%" x2="100%" y2="100%">',
+          '      <stop offset="0%" stop-color="#FFFFFF"/>',
+          '      <stop offset="25%" stop-color="#CBD5E1"/>',
+          '      <stop offset="50%" stop-color="#F8FAFC"/>',
+          '      <stop offset="72%" stop-color="#64748B"/>',
+          '      <stop offset="100%" stop-color="#E2E8F0"/>',
+          '    </linearGradient>',
+          '    <linearGradient id="' + uid + '-n" x1="0%" y1="0%" x2="0%" y2="100%">',
+          '      <stop offset="0%" stop-color="#2B4270"/>',
+          '      <stop offset="55%" stop-color="#1B2A4A"/>',
+          '      <stop offset="100%" stop-color="#0A1220"/>',
+          '    </linearGradient>',
+          '    <linearGradient id="' + uid + '-r" x1="0%" y1="0%" x2="0%" y2="100%">',
+          '      <stop offset="0%" stop-color="#EF4444"/>',
+          '      <stop offset="50%" stop-color="#D62828"/>',
+          '      <stop offset="100%" stop-color="#991B1B"/>',
+          '    </linearGradient>',
+          '    <linearGradient id="' + uid + '-w" x1="0%" y1="0%" x2="0%" y2="100%">',
+          '      <stop offset="0%" stop-color="#FFFFFF"/>',
+          '      <stop offset="70%" stop-color="#F1F5F9"/>',
+          '      <stop offset="100%" stop-color="#CBD5E1"/>',
+          '    </linearGradient>',
+          '    <path id="' + uid + '-top-arc" d="M 56 212 Q 200 184 344 212" fill="none"/>',
+          '    <path id="' + uid + '-bot-arc" d="M 95 309 Q 200 287 305 309" fill="none"/>',
+          '  </defs>',
+          '  <path d="M200 22 L253 59 Q285 71 324 75 L330 118 C332 229 287 308 200 376 C113 308 68 229 70 118 L76 75 Q115 71 147 59 Z" fill="url(#' + uid + '-c)" stroke="#475569" stroke-width="3"/>',
+          '  <path d="M200 33 L248 67 Q278 79 313 83 L318 120 C320 222 279 296 200 360 C121 296 80 222 82 120 L87 83 Q122 79 152 67 Z" fill="url(#' + uid + '-n)"/>',
+          '  <path d="M200 45 L242 75 Q269 86 301 90 L306 123 C308 215 270 285 200 346 C130 285 92 215 94 123 L99 90 Q131 86 158 75 Z" fill="url(#' + uid + '-c)"/>',
+          '  <path d="M200 51 L239 79 Q265 89 296 93 L300 125 C302 211 266 279 200 338 C134 279 98 211 100 125 L104 93 Q135 89 161 79 Z" fill="url(#' + uid + '-r)"/>',
+          '  <path d="M200 60 L235 85 Q258 94 287 98 L291 127 C293 206 259 270 200 325 C141 270 107 206 109 127 L113 98 Q142 94 165 85 Z" fill="url(#' + uid + '-w)" stroke="url(#' + uid + '-c)" stroke-width="4"/>',
+          '  <path d="M16 196 L68 186 L68 238 L20 248 L38 221 Z" fill="url(#' + uid + '-r)" stroke="url(#' + uid + '-c)" stroke-width="4.5"/>',
+          '  <path d="M384 196 L332 186 L332 238 L380 248 L362 221 Z" fill="url(#' + uid + '-r)" stroke="url(#' + uid + '-c)" stroke-width="4.5"/>',
+          '  <path d="M 52 174 Q 200 146 348 174 L 348 234 Q 200 206 52 234 Z" fill="url(#' + uid + '-r)" stroke="url(#' + uid + '-c)" stroke-width="6"/>',
+          '  <text font-family="Roboto Slab, Georgia, serif" font-weight="900" font-size="23.5" letter-spacing="0.6" fill="#FFFFFF">',
+          '    <textPath href="#' + uid + '-top-arc" startOffset="50%" text-anchor="middle">SKIP THE SHOP L.L.C.</textPath>',
+          '  </text>',
+          '  <path d="M64 294 L104 286 L104 324 L70 332 L83 311 Z" fill="url(#' + uid + '-w)" stroke="url(#' + uid + '-c)" stroke-width="4"/>',
+          '  <path d="M336 294 L296 286 L296 324 L330 332 L317 311 Z" fill="url(#' + uid + '-w)" stroke="url(#' + uid + '-c)" stroke-width="4"/>',
+          '  <path d="M 92 278 Q 200 256 308 278 L 302 326 Q 200 304 98 326 Z" fill="url(#' + uid + '-w)" stroke="url(#' + uid + '-c)" stroke-width="5"/>',
+          '  <text font-family="Roboto Slab, Georgia, serif" font-weight="900" font-size="20.5" letter-spacing="0.8" fill="#D62828">',
+          '    <textPath href="#' + uid + '-bot-arc" startOffset="50%" text-anchor="middle">(385) 333-8263</textPath>',
+          '  </text>',
+          '</svg>'
+        ].join('');
+      }
+
+      function renderLogoSlot(el, customUrl, px) {
+        if (!el) return;
+        if (customUrl) {
+          el.innerHTML = '<img src="' + esc(customUrl) + '" width="' + px + '" height="' + px + '" alt="Skip The Shop L.L.C." />';
+        } else {
+          el.innerHTML = build3DShieldSVG(px);
+        }
+      }
+
+      function renderBrandingPreview() {
+        document.querySelectorAll('.sts-owner-logo-slot').forEach(function (el) {
+          renderLogoSlot(el, liveBranding.logoDataUrl, 48);
+        });
+        renderLogoSlot(document.getElementById('brandingLogoThumb'), draftBranding.logoDataUrl, 58);
+        renderLogoSlot(document.getElementById('previewNavLogo'), draftBranding.logoDataUrl, 38);
+
+        var logoBadge = document.getElementById('logoStateBadge');
+        if (logoBadge) {
+          logoBadge.textContent = draftBranding.logoDataUrl ? 'Custom Logo Ready' : '3D Shield Active';
+          logoBadge.style.background = draftBranding.logoDataUrl ? '#ecfdf5' : '#f1f5f9';
+          logoBadge.style.color = draftBranding.logoDataUrl ? '#047857' : '#475569';
+        }
+
+        var bannerBadge = document.getElementById('bannerStateBadge');
+        var bannerWrap = document.getElementById('previewBannerWrap');
+        var bannerImg = document.getElementById('previewBannerImg');
+        if (draftBranding.bannerDataUrl) {
+          if (bannerBadge) {
+            bannerBadge.textContent = 'Wide Banner Ready';
+            bannerBadge.style.background = '#ecfdf5';
+            bannerBadge.style.color = '#047857';
+          }
+          if (bannerWrap && bannerImg) {
+            bannerImg.src = draftBranding.bannerDataUrl;
+            bannerWrap.classList.remove('hidden');
+          }
+        } else {
+          if (bannerBadge) {
+            bannerBadge.textContent = 'Default Navy Hero';
+            bannerBadge.style.background = '#f1f5f9';
+            bannerBadge.style.color = '#475569';
+          }
+          if (bannerWrap) bannerWrap.classList.add('hidden');
+        }
+
+        var hl = (draftBranding.heroHeadline || '').trim();
+        var shl = (draftBranding.heroSubheadline || '').trim();
+        var prevHl = document.getElementById('previewHeroHeadline');
+        var prevShl = document.getElementById('previewHeroSubheadline');
+        if (prevHl) {
+          prevHl.textContent = hl || 'Skip The Waiting Room. Mobile Oil Changes Right In Your Driveway.';
+        }
+        if (prevShl) {
+          prevShl.textContent = shl || 'Clean, mess-free oil changes at your home or workplace—flat-rate labor ($35 Basic or $50 Full Service), zero upsells.';
+        }
+      }
+
+      // -------------------- Tab Switching --------------------
+      function switchTab(tabName) {
+        activeTab = tabName;
+        document.querySelectorAll('[data-owner-panel]').forEach(function (panel) {
+          if (panel.getAttribute('data-owner-panel') === tabName) {
+            panel.classList.remove('hidden');
+          } else {
+            panel.classList.add('hidden');
+          }
+        });
+
+        document.querySelectorAll('[data-owner-tab]').forEach(function (btn) {
+          if (btn.getAttribute('data-owner-tab') === tabName) {
+            btn.classList.add('active');
+          } else {
+            btn.classList.remove('active');
+          }
+        });
+
+        if (tabName === 'schedule') renderScheduleGrid();
+        if (tabName === 'branding') renderBrandingPreview();
+      }
+
+      // -------------------- Slot Availability Logic --------------------
+      function isSlotLockedOnDate(dateStr, slot, excludeApptId) {
+        if (blockedSlotsMap[makeBlockKey(dateStr, slot)]) return true;
+        for (var i = 0; i < appointments.length; i++) {
+          var a = appointments[i];
+          if (excludeApptId && a.id === excludeApptId) continue;
+          if (a.isOwnerBlock && a.date === dateStr && a.timeFrame === slot) return true;
+          if (a.date === dateStr && a.timeFrame === slot && LOCKED_STATUSES[normStatus(a.status)]) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function refreshNewBookingSlotDropdown() {
+        var sel = document.getElementById('nbSlot');
+        var dateInput = document.getElementById('nbDate');
+        if (!sel || !dateInput) return;
+        var dt = dateInput.value || todayStr();
+        var open = HOURLY_SLOTS.filter(function (slot) {
+          return !isSlotLockedOnDate(dt, slot, null);
+        });
+        if (open.length === 0) {
+          sel.innerHTML = '<option value="">No open hours on this date</option>';
+          return;
+        }
+        var current = sel.value;
+        var chosen = open.indexOf(current) !== -1 ? current : open[0];
+        sel.innerHTML = open.map(function (s) {
+          return '<option value="' + s + '"' + (s === chosen ? ' selected' : '') + '>' + s + '</option>';
+        }).join('');
+      }
+
+      // -------------------- KPI & Dispatch Feed Rendering --------------------
+      function getPartsVal(a) {
+        if (a.partsQuote !== null && a.partsQuote !== undefined && a.partsQuote !== '') return parseFloat(a.partsQuote) || 0;
+        if (a.partsPrice !== null && a.partsPrice !== undefined && a.partsPrice !== '') return parseFloat(a.partsPrice) || 0;
+        return null;
+      }
+
+      function getTotalVal(a) {
+        if (a.totalQuote !== null && a.totalQuote !== undefined && a.totalQuote !== '') return parseFloat(a.totalQuote);
+        if (a.finalQuote !== null && a.finalQuote !== undefined && a.finalQuote !== '') return parseFloat(a.finalQuote);
+        return null;
+      }
+
+      function renderKPIs() {
+        var realBookings = appointments.filter(function (a) { return !a.isOwnerBlock && normStatus(a.status) !== 'Blocked'; });
+        var today = todayStr();
+        var needsQuote = 0;
+        var awaiting = 0;
+        var confirmed = 0;
+        var completedToday = 0;
+        var revenue = 0;
+
+        realBookings.forEach(function (a) {
+          var st = normStatus(a.status);
+          if (st === 'Estimate Requested') needsQuote++;
+          else if (st === 'Quoted') awaiting++;
+          else if (st === 'Confirmed' || st === 'En Route') confirmed++;
+          else if (st === 'Completed') {
+            if (a.date === today) completedToday++;
+            var tot = getTotalVal(a);
+            revenue += (tot !== null && !isNaN(tot)) ? tot : (parseFloat(a.laborPrice) || 50);
+          }
+        });
+
+        document.getElementById('kpiNeedsQuote').textContent = String(needsQuote);
+        document.getElementById('kpiAwaiting').textContent = String(awaiting);
+        document.getElementById('kpiConfirmed').textContent = String(confirmed);
+        document.getElementById('kpiCompletedToday').textContent = String(completedToday);
+        document.getElementById('kpiTotalRevenue').textContent = '$' + money(revenue) + ' Total';
+
+        document.getElementById('hdrNeedsQuoteCount').textContent = String(needsQuote);
+        document.getElementById('hdrConfirmedCount').textContent = String(confirmed);
+        document.getElementById('tabDispatchBadge').textContent = String(needsQuote);
+      }
+
+      function buildStatusPill(st) {
+        if (st === 'Estimate Requested') return '<span class="status-badge status-requested">Estimate Requested</span>';
+        if (st === 'Quoted') return '<span class="status-badge status-quoted">Quoted • Awaiting Approval</span>';
+        if (st === 'Confirmed') return '<span class="status-badge status-confirmed">✓ Confirmed</span>';
+        if (st === 'En Route') return '<span class="status-badge status-enroute">En Route</span>';
+        if (st === 'Completed') return '<span class="status-badge status-completed">Completed</span>';
+        return '<span class="status-badge status-declined">' + esc(st) + '</span>';
+      }
+
+      function makeSmsLink(a, labor, parts, total, note) {
+        var digits = String(a.phone || '').replace(/\D/g, '');
+        var veh = [a.year, a.make, a.model].filter(Boolean).join(' ');
+        var body = 'Skip The Shop L.L.C. Quote (' + (a.code || '') + ') for your ' + veh + ': ' +
+          (a.packageType || 'Service') + ' $' + money(labor) + ' Labor/Travel + $' + money(parts) + ' Oil/Parts = $' + money(total) + ' Total' +
+          (note ? ' (' + note + ')' : '') + '. Slot: ' + (a.date || '') + ' at ' + (a.timeFrame || '') + '. Confirm on our site or reply YES.';
+        return 'sms:' + digits + '?&body=' + encodeURIComponent(body);
+      }
+
+      function makeEmailLink(a, labor, parts, total, note) {
+        var veh = [a.year, a.make, a.model].filter(Boolean).join(' ');
+        var subj = 'Skip The Shop L.L.C. Quote (' + (a.code || '') + ') — ' + veh;
+        var body = 'Hello ' + (a.customerName || '') + ',\n\n' +
+          'Your itemized mobile oil change quote is ready:\n' +
+          '• Package: ' + (a.packageType || 'Full Service Package') + ' ($' + money(labor) + ' Labor/Travel)\n' +
+          '• Oil / Filter / Parts: $' + money(parts) + '\n' +
+          '• Add-On Install Labor: $0.00 FREE\n' +
+          '• Final Total: $' + money(total) + '\n' +
+          (note ? '• Note: ' + note + '\n' : '') +
+          '• Requested Slot: ' + (a.date || '') + ' at ' + (a.timeFrame || '') + '\n\n' +
+          'Confirm on our website using code ' + (a.code || '') + ' or call/text (385) 333-8263.';
+        return 'mailto:' + encodeURIComponent(a.email || '') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+      }
+
+      function renderDispatchList() {
+        var container = document.getElementById('dispatchListContainer');
+        if (!container) return;
+
+        var baseList = appointments.filter(function (a) {
+          return !a.isOwnerBlock && normStatus(a.status) !== 'Blocked';
+        });
+
+        var filtered = baseList.filter(function (a) {
+          var st = normStatus(a.status);
+          if (activeStatusFilter === 'all') return true;
+          if (activeStatusFilter === 'DeclinedCancelled') {
+            return st === 'Quote Declined' || st === 'Cancelled';
+          }
+          return st === activeStatusFilter;
+        });
+
+        if (searchText.trim()) {
+          var q = searchText.trim().toLowerCase();
+          filtered = filtered.filter(function (a) {
+            var hay = [a.code, a.customerName, a.phone, a.address, a.year, a.make, a.model, a.vin].join(' ').toLowerCase();
+            return hay.indexOf(q) !== -1;
+          });
+        }
+
+        filtered.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+
+        if (filtered.length === 0) {
+          var noBookingsAtAll = baseList.length === 0 && activeStatusFilter === 'all' && !searchText.trim();
+          container.innerHTML =
+            '<div class="surface-card empty-state-card">' +
+              '<div class="empty-icon-circle">' +
+                '<svg class="icon-lg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+                  '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>' +
+                '</svg>' +
+              '</div>' +
+              '<h3 class="empty-title">' + (noBookingsAtAll ? 'No Customer Bookings Yet' : 'No Matching Bookings') + '</h3>' +
+              '<p class="empty-desc">' +
+                (noBookingsAtAll
+                  ? 'Live estimate requests submitted on the customer website appear here automatically, or tap "+ New Booking" to log a phone appointment.'
+                  : 'Switch the status filter back to "All" or clear your search query.') +
+              '</p>' +
+              (noBookingsAtAll
+                ? '<button type="button" data-trigger-new-booking="1" class="btn btn-crimson">+ Log Phone / Walk-Up Booking</button>'
+                : '') +
+            '</div>';
+          return;
+        }
+
+        container.innerHTML = filtered.map(function (a) {
+          var st = normStatus(a.status);
+          var pkg = a.packageType || 'Full Service Package';
+          var labor = typeof a.laborPrice === 'number' ? a.laborPrice : (pkg.indexOf('Basic') !== -1 ? 35 : 50);
+          var savedParts = getPartsVal(a);
+          var custSupplied = String(a.partsOption || '').toLowerCase().indexOf('providing my own') !== -1;
+          var partsInputVal = savedParts !== null ? money(savedParts) : (custSupplied ? '0.00' : '');
+          var numericParts = savedParts !== null ? savedParts : 0;
+          var savedTotal = getTotalVal(a);
+          var totalDisplay = (savedTotal !== null && !isNaN(savedTotal)) ? savedTotal : (labor + numericParts);
+          var noteVal = a.mechanicNote || a.quoteNote || '';
+
+          var miles = computeMilesFromAddress(a.address, a.distanceFromBaseMiles);
+          var milesBadge = '';
+          if (miles !== null) {
+            var inRange = miles <= SERVICE_CENTER.maxMiles;
+            milesBadge = '<span class="distance-pill' + (inRange ? '' : ' outside') + '">' + miles + ' mi' + (inRange ? '' : ' (Outside 25-mi)') + '</span>';
+          }
+
+          var phoneDigits = String(a.phone || '').replace(/\D/g, '');
+          var vehTitle = [a.year, a.make, a.model].filter(Boolean).join(' ') || 'Vehicle';
+          var addons = Array.isArray(a.addons) ? a.addons : [];
+          var smsUrl = makeSmsLink(a, labor, numericParts, totalDisplay, noteVal);
+          var emailUrl = makeEmailLink(a, labor, numericParts, totalDisplay, noteVal);
+
+          return (
+            '<article class="booking-card' + (st === 'Estimate Requested' ? ' needs-quote' : '') + '" data-booking-card="' + esc(a.id) + '">' +
+              '<div class="booking-card-top">' +
+                '<div>' +
+                  '<div class="badge-row">' +
+                    '<span class="code-pill">' + esc(a.code || 'STS') + '</span>' +
+                    buildStatusPill(st) +
+                    milesBadge +
+                  '</div>' +
+                  '<h3 class="customer-name">' + esc(a.customerName || 'Customer') + '</h3>' +
+                  '<div class="contact-links">' +
+                    (phoneDigits
+                      ? '<a class="contact-link" href="tel:' + esc(phoneDigits) + '">Call ' + esc(a.phone) + '</a>' +
+                        '<span style="color:#cbd5e1;">•</span>' +
+                        '<a class="contact-link" href="sms:' + esc(phoneDigits) + '">Text</a>'
+                      : '<span style="color:var(--slate-400);">No phone</span>') +
+                    (a.email ? '<span style="color:#cbd5e1;">•</span><span style="color:var(--slate-600);">' + esc(a.email) + '</span>' : '') +
+                  '</div>' +
+                  '<p class="address-line">' + esc(a.address || '') + '</p>' +
+                '</div>' +
+
+                '<div class="slot-callout">' +
+                  '<span class="slot-callout-label">Requested Slot</span>' +
+                  '<span class="slot-callout-date">' + esc(a.date || '') + '</span>' +
+                  '<span class="slot-callout-time">' + esc(a.timeFrame || '') + '</span>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="booking-details-grid">' +
+                '<div class="info-box">' +
+                  '<div class="info-box-header">' +
+                    '<span class="info-box-title">Vehicle &amp; Specs</span>' +
+                    (a.mileage ? '<span style="font-size:0.73rem;font-weight:800;color:var(--navy-800);">' + Number(a.mileage).toLocaleString('en-US') + ' mi</span>' : '') +
+                  '</div>' +
+                  '<p class="vehicle-headline">' + esc(vehTitle) + (a.engine ? ' <span style="font-weight:600;font-size:0.8rem;color:var(--slate-600);">• ' + esc(a.engine) + '</span>' : '') + '</p>' +
+                  (a.vin
+                    ? '<div class="vin-bar">' +
+                        '<span style="overflow:hidden;text-overflow:ellipsis;">VIN: ' + esc(a.vin) + '</span>' +
+                        '<button type="button" class="btn btn-navy btn-sm" data-copy-vin="' + esc(a.vin) + '">Copy VIN</button>' +
+                      '</div>'
+                    : '<div style="margin-top:6px;font-size:0.75rem;color:var(--slate-400);">No VIN provided</div>') +
+                '</div>' +
+
+                '<div class="info-box">' +
+                  '<div class="info-box-header">' +
+                    '<span class="info-box-title">Package &amp; Add-Ons</span>' +
+                    '<span style="font-weight:800;font-size:0.8rem;color:var(--crimson-600);">' + esc(pkg) + ' ($' + money(labor) + ')</span>' +
+                  '</div>' +
+                  '<div style="font-size:0.81rem;color:var(--slate-700);"><strong>Oil:</strong> ' + esc(a.oilType || 'Full Synthetic') + '</div>' +
+                  '<div style="font-size:0.78rem;color:var(--slate-600);margin-top:2px;"><strong>Parts:</strong> ' + esc(a.partsOption || 'Quote oil & filter for my vehicle') + '</div>' +
+                  (addons.length
+                    ? '<div style="margin-top:5px;font-size:0.76rem;font-weight:700;color:var(--emerald-700);">FREE Labor Add-Ons: ' + esc(addons.join(' • ')) + '</div>'
+                    : '') +
+                  (a.notes ? '<div style="margin-top:6px;padding:5px 8px;background:#fffbeb;border:1px solid #fde68a;border-radius:7px;font-size:0.76rem;color:#92400e;"><strong>Customer Note:</strong> ' + esc(a.notes) + '</div>' : '') +
+                  (a.customerDeclineNote ? '<div style="margin-top:6px;padding:5px 8px;background:#fef2f2;border:1px solid #fecaca;border-radius:7px;font-size:0.76rem;color:#991b1b;"><strong>Decline Note:</strong> ' + esc(a.customerDeclineNote) + '</div>' : '') +
+                '</div>' +
+              '</div>' +
+
+              '<div class="quote-workbench">' +
+                '<div class="quote-inputs-grid">' +
+                  '<div>' +
+                    '<label class="field-label">Labor ($)</label>' +
+                    '<input type="number" step="0.01" min="0" class="input-control quote-live-input" data-q-labor="' + esc(a.id) + '" value="' + money(labor) + '" />' +
+                  '</div>' +
+                  '<div>' +
+                    '<label class="field-label">Oil / Parts ($)</label>' +
+                    '<input type="number" step="0.01" min="0" class="input-control quote-live-input" data-q-parts="' + esc(a.id) + '" value="' + partsInputVal + '" placeholder="0.00" />' +
+                  '</div>' +
+                  '<div style="grid-column: span 2;">' +
+                    '<label class="field-label">Mechanic Note to Customer</label>' +
+                    '<input type="text" class="input-control quote-live-input" data-q-note="' + esc(a.id) + '" value="' + esc(noteVal) + '" placeholder="Optional oil spec or arrival note" />' +
+                  '</div>' +
+                  '<div class="total-preview-box">' +
+                    '<span class="total-preview-label">Final Total</span>' +
+                    '<span id="totalPreview-' + esc(a.id) + '" class="total-preview-amount">$' + money(totalDisplay) + '</span>' +
+                  '</div>' +
+                '</div>' +
+
+                '<div class="quote-actions-bar">' +
+                  '<button type="button" class="btn btn-crimson" data-send-quote="' + esc(a.id) + '">' +
+                    '<svg class="icon-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>' +
+                    '<span>Send Quote &amp; Notify Customer</span>' +
+                  '</button>' +
+
+                  '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                    '<a id="smsQuoteBtn-' + esc(a.id) + '" href="' + esc(smsUrl) + '" class="btn btn-outline btn-sm">Text Quote (SMS)</a>' +
+                    (a.email ? '<a id="emailQuoteBtn-' + esc(a.id) + '" href="' + esc(emailUrl) + '" class="btn btn-outline btn-sm">Email Quote</a>' : '') +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="status-controls-bar">' +
+                '<span style="font-size:0.72rem;font-weight:800;text-transform:uppercase;color:var(--slate-500);">Quick Status:</span>' +
+                '<div class="status-btn-group">' +
+                  '<button type="button" class="btn btn-sm ' + (st === 'Confirmed' ? 'btn-emerald' : 'btn-outline') + '" data-set-status="Confirmed" data-target-id="' + esc(a.id) + '">Confirmed</button>' +
+                  '<button type="button" class="btn btn-sm ' + (st === 'En Route' ? 'btn-navy' : 'btn-outline') + '" data-set-status="En Route" data-target-id="' + esc(a.id) + '">En Route</button>' +
+                  '<button type="button" class="btn btn-sm ' + (st === 'Completed' ? 'btn-navy' : 'btn-outline') + '" data-set-status="Completed" data-target-id="' + esc(a.id) + '">Completed</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" data-set-status="Cancelled" data-target-id="' + esc(a.id) + '">Cancel</button>' +
+                  '<button type="button" class="btn btn-sm btn-danger-outline" data-delete-id="' + esc(a.id) + '" data-delete-code="' + esc(a.code || '') + '">Delete</button>' +
+                '</div>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join('');
+      }
+
+      // -------------------- Hourly Schedule Rendering (7:00 AM - 7:00 PM) --------------------
+      function renderScheduleGrid() {
+        var grid = document.getElementById('hourlySlotsGrid');
+        var dateInput = document.getElementById('scheduleDateInput');
+        if (!grid || !dateInput) return;
+
+        var dt = dateInput.value || todayStr();
+        var dayBookings = appointments.filter(function (a) {
+          var st = normStatus(a.status);
+          return a.date === dt && st !== 'Cancelled' && st !== 'Quote Declined';
+        });
+
+        grid.innerHTML = HOURLY_SLOTS.map(function (slot) {
+          var bKey = makeBlockKey(dt, slot);
+          var explicitBlock = blockedSlotsMap[bKey];
+          var legacyBlock = dayBookings.find(function (a) {
+            return a.timeFrame === slot && (a.isOwnerBlock || normStatus(a.status) === 'Blocked');
+          });
+          var confirmedJob = dayBookings.find(function (a) {
+            return !a.isOwnerBlock && a.timeFrame === slot && LOCKED_STATUSES[normStatus(a.status)];
+          });
+          var pendingJob = dayBookings.find(function (a) {
+            var st = normStatus(a.status);
+            return !a.isOwnerBlock && a.timeFrame === slot && (st === 'Estimate Requested' || st === 'Quoted');
+          });
+
+          if (confirmedJob) {
+            var veh = [confirmedJob.year, confirmedJob.make, confirmedJob.model].filter(Boolean).join(' ');
+            var tot = getTotalVal(confirmedJob);
+            var amt = (tot !== null && !isNaN(tot)) ? tot : (confirmedJob.laborPrice || 50);
+            return (
+              '<div class="slot-card confirmed">' +
+                '<div>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                    '<span class="slot-hour">' + slot + '</span>' +
+                    '<span class="status-badge status-confirmed">' + esc(normStatus(confirmedJob.status)) + '</span>' +
+                  '</div>' +
+                  '<div style="margin-top:8px;font-weight:800;font-size:0.88rem;color:var(--navy-900);">' + esc(confirmedJob.customerName) + ' (' + esc(confirmedJob.code) + ')</div>' +
+                  '<div style="font-size:0.79rem;color:var(--slate-700);">' + esc(veh) + '</div>' +
+                  '<div style="font-size:0.75rem;color:var(--slate-500);margin-top:2px;">' + esc(confirmedJob.address) + '</div>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid #a7f3d0;">' +
+                  '<strong style="color:var(--emerald-700);font-size:0.86rem;">$' + money(amt) + '</strong>' +
+                  '<button type="button" class="btn btn-outline btn-sm" data-jump-booking="' + esc(confirmedJob.id) + '">Open Card →</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }
+
+          if (explicitBlock || legacyBlock) {
+            return (
+              '<div class="slot-card blocked">' +
+                '<div>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                    '<span class="slot-hour">' + slot + '</span>' +
+                    '<span class="status-badge status-requested">Owner-Blocked</span>' +
+                  '</div>' +
+                  '<div style="margin-top:8px;font-size:0.8rem;font-weight:600;color:var(--crimson-700);">Hidden from customer booking options</div>' +
+                '</div>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-unblock-slot="' + slot + '" data-legacy-id="' + esc(legacyBlock ? legacyBlock.id : '') + '">Unblock Hour</button>' +
+              '</div>'
+            );
+          }
+
+          if (pendingJob) {
+            var pVeh = [pendingJob.year, pendingJob.make, pendingJob.model].filter(Boolean).join(' ');
+            return (
+              '<div class="slot-card pending">' +
+                '<div>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                    '<span class="slot-hour">' + slot + '</span>' +
+                    '<span class="status-badge status-quoted">' + esc(normStatus(pendingJob.status)) + '</span>' +
+                  '</div>' +
+                  '<div style="margin-top:8px;font-weight:800;font-size:0.86rem;color:var(--navy-900);">' + esc(pendingJob.customerName) + ' (' + esc(pendingJob.code) + ')</div>' +
+                  '<div style="font-size:0.78rem;color:var(--slate-700);">' + esc(pVeh) + '</div>' +
+                '</div>' +
+                '<div style="display:flex;gap:6px;justify-content:space-between;padding-top:8px;border-top:1px solid #fde68a;">' +
+                  '<button type="button" class="btn btn-navy btn-sm" data-jump-booking="' + esc(pendingJob.id) + '">Quote / Confirm</button>' +
+                  '<button type="button" class="btn btn-outline btn-sm" data-block-slot="' + slot + '">Block</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }
+
+          return (
+            '<div class="slot-card">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                '<span class="slot-hour">' + slot + '</span>' +
+                '<span style="font-size:0.75rem;font-weight:800;color:var(--emerald-600);">Open</span>' +
+              '</div>' +
+              '<div style="font-size:0.79rem;color:var(--slate-500);">Available on Customer Site</div>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-block-slot="' + slot + '">Block Slot</button>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      // -------------------- Mutations (Instant UI + Live Firestore Sync) --------------------
+      async function createBookingRecord(payload) {
+        if (cloudBridge && cloudBridge.createAppointment) {
+          var saved = await cloudBridge.createAppointment(payload);
+          if (!appointments.some(function (x) { return x.id === saved.id; })) {
+            appointments.unshift(saved);
+          }
+        } else {
+          payload.id = payload.id || ('local-' + Date.now());
+          appointments.unshift(payload);
+        }
+        renderAll();
+      }
+
+      async function updateBookingRecord(id, patch) {
+        var idx = appointments.findIndex(function (a) { return a.id === id; });
+        if (idx !== -1) {
+          appointments[idx] = Object.assign({}, appointments[idx], patch);
+        }
+        renderAll();
+        if (cloudBridge && cloudBridge.updateAppointment) {
+          await cloudBridge.updateAppointment(id, patch, appointments[idx]);
+        }
+      }
+
+      async function deleteBookingRecord(id) {
+        appointments = appointments.filter(function (a) { return a.id !== id; });
+        renderAll();
+        if (cloudBridge && cloudBridge.deleteAppointment) {
+          await cloudBridge.deleteAppointment(id);
+        }
+      }
+
+      async function setSlotBlocked(dateStr, slot, shouldBlock, legacyApptId) {
+        var key = makeBlockKey(dateStr, slot);
+        var docId = makeBlockDocId(dateStr, slot);
+
+        if (shouldBlock) {
+          if (isSlotLockedOnDate(dateStr, slot, null)) {
+            toast(slot + ' is already locked on ' + dateStr + '.', true);
+            return;
+          }
+          var blockData = {
+            id: docId,
+            date: dateStr,
+            timeFrame: slot,
+            blockedAt: Date.now()
+          };
+          blockedSlotsMap[key] = blockData;
+          // Also sync a Confirmed owner-block mirror in appointments so customer index.html hides the hour immediately
+          var mirrorId = 'blk_' + docId;
+          var mirrorDoc = {
+            id: mirrorId,
+            code: 'OWNER-BLOCK',
+            customerName: 'Owner Blocked Slot',
+            date: dateStr,
+            timeFrame: slot,
+            status: 'Confirmed',
+            isOwnerBlock: true,
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          };
+          appointments.push(mirrorDoc);
+          renderAll();
+
+          if (cloudBridge) {
+            if (cloudBridge.setBlockedSlot) await cloudBridge.setBlockedSlot(docId, blockData);
+            if (cloudBridge.createAppointment) await cloudBridge.createAppointment(mirrorDoc);
+          }
+        } else {
+          delete blockedSlotsMap[key];
+          var mirrorIdToRemove = 'blk_' + docId;
+          appointments = appointments.filter(function (a) {
+            return a.id !== mirrorIdToRemove && a.id !== legacyApptId;
+          });
+          renderAll();
+
+          if (cloudBridge) {
+            if (cloudBridge.removeBlockedSlot) await cloudBridge.removeBlockedSlot(docId);
+            if (cloudBridge.deleteAppointment) {
+              await cloudBridge.deleteAppointment(mirrorIdToRemove);
+              if (legacyApptId && legacyApptId !== mirrorIdToRemove) {
+                await cloudBridge.deleteAppointment(legacyApptId);
+              }
+            }
+          }
+        }
+      }
+
+      // -------------------- HTML5 Canvas Image Compression --------------------
+      function compressImage(file, maxW, maxH, asPng) {
+        return new Promise(function (resolve, reject) {
+          if (!file) return reject(new Error('No file'));
+          var reader = new FileReader();
+          reader.onerror = function () { reject(new Error('Read failed')); };
+          reader.onload = function (ev) {
+            var img = new Image();
+            img.onerror = function () { reject(new Error('Invalid image')); };
+            img.onload = function () {
+              var ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+              var w = Math.max(1, Math.round(img.width * ratio));
+              var h = Math.max(1, Math.round(img.height * ratio));
+              var canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              var ctx = canvas.getContext('2d');
+              ctx.clearRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              var url = asPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.82);
+              if (url.length > 460000) {
+                url = canvas.toDataURL('image/jpeg', 0.74);
+              }
+              resolve({
+                dataUrl: url,
+                width: w,
+                height: h,
+                kb: Math.round((url.length * 3) / 4 / 1024)
+              });
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // -------------------- Optional NHTSA VIN Decoder in "+ New Booking" --------------------
+      async function decodeWalkInVin() {
+        var vinEl = document.getElementById('nbVin');
+        var statusEl = document.getElementById('nbVinStatus');
+        var btn = document.getElementById('nbDecodeVinBtn');
+        if (!vinEl || !statusEl) return;
+
+        var vin = vinEl.value.trim().toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, '');
+        vinEl.value = vin;
+        if (vin.length !== 17) {
+          statusEl.textContent = 'Enter a valid 17-character VIN (no I, O, or Q).';
+          statusEl.style.color = '#b01e1e';
+          statusEl.classList.remove('hidden');
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Decoding...';
+        statusEl.textContent = 'Querying NHTSA VIN database...';
+        statusEl.style.color = '#1b2a4a';
+        statusEl.classList.remove('hidden');
+
+        try {
+          var res = await fetch('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/' + encodeURIComponent(vin) + '?format=json');
+          var data = await res.json();
+          var row = data && data.Results && data.Results[0];
+          if (!row || (!row.Make && !row.ModelYear)) {
+            throw new Error('No match');
+          }
+          if (row.ModelYear) document.getElementById('nbYear').value = row.ModelYear;
+          if (row.Make) document.getElementById('nbMake').value = row.Make;
+          var mdl = [row.Model, row.Trim].filter(Boolean).join(' ').trim();
+          if (mdl) document.getElementById('nbModel').value = mdl;
+          if ((row.FuelTypePrimary || '').toLowerCase().indexOf('diesel') !== -1) {
+            document.getElementById('nbOilType').value = 'Heavy-Duty / Diesel Synthetic';
+          }
+          statusEl.textContent = '✓ Decoded: ' + [row.ModelYear, row.Make, mdl].filter(Boolean).join(' ');
+          statusEl.style.color = '#047857';
+        } catch (err) {
+          statusEl.textContent = 'Could not decode VIN automatically—enter Year, Make & Model below.';
+          statusEl.style.color = '#b01e1e';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Decode VIN';
+        }
+      }
+
+      function renderAll() {
+        renderKPIs();
+        renderDispatchList();
+        renderScheduleGrid();
+        refreshNewBookingSlotDropdown();
+      }
+
+      // -------------------- Cloud Registration Hooks --------------------
+      window.__stsRegisterOwnerBridge = function (bridge) {
+        cloudBridge = bridge;
+        var dot = document.getElementById('syncDot');
+        var lbl = document.getElementById('syncStatusLabel');
+        if (dot) dot.classList.remove('offline');
+        if (lbl) lbl.textContent = 'Live Firestore Connected';
+      };
+
+      window.__stsOnAppointmentsSnapshot = function (docs) {
+        appointments = Array.isArray(docs) ? docs : [];
+        renderAll();
+      };
+
+      window.__stsOnBlockedSlotsSnapshot = function (docs) {
+        var nextMap = {};
+        (docs || []).forEach(function (d) {
+          if (d.date && d.timeFrame) {
+            nextMap[makeBlockKey(d.date, d.timeFrame)] = d;
+          }
+        });
+        blockedSlotsMap = nextMap;
+        renderAll();
+      };
+
+      window.__stsOnBrandingSnapshot = function (docData) {
+        if (!docData) return;
+        liveBranding = {
+          logoDataUrl: docData.logoDataUrl || '',
+          bannerDataUrl: docData.bannerDataUrl || '',
+          heroHeadline: docData.heroHeadline || '',
+          heroSubheadline: docData.heroSubheadline || '',
+          updatedAt: docData.updatedAt || null
+        };
+        draftBranding = {
+          logoDataUrl: liveBranding.logoDataUrl,
+          bannerDataUrl: liveBranding.bannerDataUrl,
+          heroHeadline: liveBranding.heroHeadline,
+          heroSubheadline: liveBranding.heroSubheadline
+        };
+        var hlInput = document.getElementById('heroHeadlineInput');
+        var shlInput = document.getElementById('heroSubheadlineInput');
+        if (hlInput) hlInput.value = draftBranding.heroHeadline;
+        if (shlInput) shlInput.value = draftBranding.heroSubheadline;
+        renderBrandingPreview();
+      };
+
+      // -------------------- Boot & Event Delegation --------------------
+      function init() {
+        var today = todayStr();
+        document.getElementById('scheduleDateInput').value = today;
+        document.getElementById('nbDate').value = today;
+
+        renderBrandingPreview();
+        renderAll();
+
+        setTimeout(function () {
+          if (!cloudBridge) {
+            var lbl = document.getElementById('syncStatusLabel');
+            if (lbl) lbl.textContent = 'Ready (Session Mode)';
+          }
+        }, 2600);
+
+        // Search & Date Pickers
+        document.getElementById('dispatchSearchInput').addEventListener('input', function (e) {
+          searchText = e.target.value || '';
+          renderDispatchList();
+        });
+
+        document.getElementById('scheduleDateInput').addEventListener('change', renderScheduleGrid);
+        document.getElementById('schedPrevBtn').addEventListener('click', function () {
+          var el = document.getElementById('scheduleDateInput');
+          el.value = addDaysStr(el.value, -1);
+          renderScheduleGrid();
+        });
+        document.getElementById('schedNextBtn').addEventListener('click', function () {
+          var el = document.getElementById('scheduleDateInput');
+          el.value = addDaysStr(el.value, 1);
+          renderScheduleGrid();
+        });
+        document.getElementById('schedTodayBtn').addEventListener('click', function () {
+          document.getElementById('scheduleDateInput').value = todayStr();
+          renderScheduleGrid();
+        });
+
+        document.getElementById('nbDate').addEventListener('change', refreshNewBookingSlotDropdown);
+        document.getElementById('nbDecodeVinBtn').addEventListener('click', decodeWalkInVin);
+
+        // Block / Unblock Full Day
+        document.getElementById('blockFullDayBtn').addEventListener('click', async function () {
+          var dt = document.getElementById('scheduleDateInput').value || todayStr();
+          var count = 0;
+          for (var i = 0; i < HOURLY_SLOTS.length; i++) {
+            var slot = HOURLY_SLOTS[i];
+            if (!isSlotLockedOnDate(dt, slot, null)) {
+              await setSlotBlocked(dt, slot, true);
+              count++;
+            }
+          }
+          toast(count ? ('Blocked ' + count + ' open hours on ' + dt + '.') : 'All hours already locked.');
+        });
+
+        document.getElementById('unblockFullDayBtn').addEventListener('click', async function () {
+          var dt = document.getElementById('scheduleDateInput').value || todayStr();
+          for (var i = 0; i < HOURLY_SLOTS.length; i++) {
+            var slot = HOURLY_SLOTS[i];
+            var legacy = appointments.find(function (a) {
+              return a.date === dt && a.timeFrame === slot && a.isOwnerBlock;
+            });
+            if (blockedSlotsMap[makeBlockKey(dt, slot)] || legacy) {
+              await setSlotBlocked(dt, slot, false, legacy ? legacy.id : '');
+            }
+          }
+          toast('Cleared manual blocks on ' + dt + '.');
+        });
+
+        // Live Quote Input Math
+        document.addEventListener('input', function (e) {
+          var t = e.target;
+          if (!t || !t.classList.contains('quote-live-input')) return;
+          var id = t.getAttribute('data-q-labor') || t.getAttribute('data-q-parts') || t.getAttribute('data-q-note');
+          if (!id) return;
+          var lEl = document.querySelector('[data-q-labor="' + id + '"]');
+          var pEl = document.querySelector('[data-q-parts="' + id + '"]');
+          var nEl = document.querySelector('[data-q-note="' + id + '"]');
+          var lVal = parseFloat(lEl ? lEl.value : '0') || 0;
+          var pVal = parseFloat(pEl ? pEl.value : '0') || 0;
+          var nVal = nEl ? nEl.value.trim() : '';
+          var sum = lVal + pVal;
+
+          var totEl = document.getElementById('totalPreview-' + id);
+          if (totEl) totEl.textContent = '$' + money(sum);
+
+          var appt = appointments.find(function (x) { return x.id === id; });
+          if (appt) {
+            var smsBtn = document.getElementById('smsQuoteBtn-' + id);
+            if (smsBtn) smsBtn.href = makeSmsLink(appt, lVal, pVal, sum, nVal);
+            var emBtn = document.getElementById('emailQuoteBtn-' + id);
+            if (emBtn) emBtn.href = makeEmailLink(appt, lVal, pVal, sum, nVal);
+          }
+        });
+
+        // Delegated Clicks
+        document.addEventListener('click', async function (e) {
+          var t = e.target;
+          if (!t || typeof t.closest !== 'function') return;
+
+          var tabBtn = t.closest('[data-owner-tab]');
+          if (tabBtn) {
+            switchTab(tabBtn.getAttribute('data-owner-tab'));
+            return;
+          }
+
+          var filterBtn = t.closest('[data-status-filter]');
+          if (filterBtn) {
+            activeStatusFilter = filterBtn.getAttribute('data-status-filter');
+            document.querySelectorAll('[data-status-filter]').forEach(function (b) {
+              b.classList.toggle('active', b.getAttribute('data-status-filter') === activeStatusFilter);
+            });
+            renderDispatchList();
+            return;
+          }
+
+          if (t.closest('[data-trigger-new-booking]')) {
+            refreshNewBookingSlotDropdown();
+            document.getElementById('newBookingModal').classList.remove('hidden');
+            return;
+          }
+
+          var vinBtn = t.closest('[data-copy-vin]');
+          if (vinBtn) {
+            copyToClipboard(vinBtn.getAttribute('data-copy-vin'), 'VIN Copied');
+            return;
+          }
+
+          // Send Quote & Notify Customer
+          var sendBtn = t.closest('[data-send-quote]');
+          if (sendBtn) {
+            var id = sendBtn.getAttribute('data-send-quote');
+            var lEl = document.querySelector('[data-q-labor="' + id + '"]');
+            var pEl = document.querySelector('[data-q-parts="' + id + '"]');
+            var nEl = document.querySelector('[data-q-note="' + id + '"]');
+            var labor = parseFloat(lEl ? lEl.value : '50') || 0;
+            var parts = parseFloat(pEl && pEl.value.trim() !== '' ? pEl.value : '0') || 0;
+            var total = Number((labor + parts).toFixed(2));
+            var note = nEl ? nEl.value.trim() : '';
+            var now = Date.now();
+
+            await updateBookingRecord(id, {
+              laborPrice: labor,
+              partsQuote: parts,
+              partsPrice: parts,
+              totalQuote: total,
+              finalQuote: total,
+              mechanicNote: note,
+              quoteNote: note,
+              status: 'Quoted',
+              quoteUpdatedAt: now,
+              updatedAt: now
+            });
+            toast('Quote ($' + money(total) + ') sent & customer notified!');
+            return;
+          }
+
+          // Quick Status Buttons
+          var stBtn = t.closest('[data-set-status]');
+          if (stBtn) {
+            var nextSt = stBtn.getAttribute('data-set-status');
+            var targetId = stBtn.getAttribute('data-target-id');
+            var appt = appointments.find(function (x) { return x.id === targetId; });
+            if (!appt) return;
+
+            if (nextSt === 'Confirmed' && isSlotLockedOnDate(appt.date, appt.timeFrame, targetId)) {
+              toast(appt.timeFrame + ' on ' + appt.date + ' is already locked.', true);
+              return;
+            }
+
+            var lEl2 = document.querySelector('[data-q-labor="' + targetId + '"]');
+            var pEl2 = document.querySelector('[data-q-parts="' + targetId + '"]');
+            var nEl2 = document.querySelector('[data-q-note="' + targetId + '"]');
+            var l2 = lEl2 ? (parseFloat(lEl2.value) || appt.laborPrice || 50) : (appt.laborPrice || 50);
+            var existingP = getPartsVal(appt) || 0;
+            var p2 = (pEl2 && pEl2.value.trim() !== '') ? (parseFloat(pEl2.value) || 0) : existingP;
+            var tot2 = Number((l2 + p2).toFixed(2));
+            var note2 = nEl2 ? nEl2.value.trim() : (appt.mechanicNote || '');
+
+            await updateBookingRecord(targetId, {
+              status: nextSt,
+              laborPrice: l2,
+              partsQuote: p2,
+              partsPrice: p2,
+              totalQuote: tot2,
+              finalQuote: tot2,
+              mechanicNote: note2,
+              quoteNote: note2,
+              updatedAt: Date.now()
+            });
+            toast((appt.code || 'Booking') + ' marked ' + nextSt + '.');
+            return;
+          }
+
+          // Delete Single Booking Modal
+          var delBtn = t.closest('[data-delete-id]');
+          if (delBtn) {
+            var delId = delBtn.getAttribute('data-delete-id');
+            var delCode = delBtn.getAttribute('data-delete-code');
+            document.getElementById('deleteBookingTargetId').value = delId;
+            document.getElementById('deleteBookingText').textContent =
+              'Permanently delete booking ' + (delCode ? delCode + ' ' : '') + 'and reopen its hourly slot if locked?';
+            document.getElementById('deleteBookingModal').classList.remove('hidden');
+            return;
+          }
+
+          // Schedule Block / Unblock / Jump
+          var blkBtn = t.closest('[data-block-slot]');
+          if (blkBtn) {
+            var dt = document.getElementById('scheduleDateInput').value || todayStr();
+            await setSlotBlocked(dt, blkBtn.getAttribute('data-block-slot'), true);
+            toast('Slot blocked on ' + dt + '.');
+            return;
+          }
+
+          var unblkBtn = t.closest('[data-unblock-slot]');
+          if (unblkBtn) {
+            var dt2 = document.getElementById('scheduleDateInput').value || todayStr();
+            await setSlotBlocked(dt2, unblkBtn.getAttribute('data-unblock-slot'), false, unblkBtn.getAttribute('data-legacy-id'));
+            toast('Slot reopened on ' + dt2 + '.');
+            return;
+          }
+
+          var jumpBtn = t.closest('[data-jump-booking]');
+          if (jumpBtn) {
+            var jId = jumpBtn.getAttribute('data-jump-booking');
+            activeStatusFilter = 'all';
+            document.querySelectorAll('[data-status-filter]').forEach(function (b) {
+              b.classList.toggle('active', b.getAttribute('data-status-filter') === 'all');
+            });
+            switchTab('dispatch');
+            renderDispatchList();
+            setTimeout(function () {
+              var card = document.querySelector('[data-booking-card="' + jId + '"]');
+              if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 60);
+            return;
+          }
+        });
+
+        // Modals Open / Close
+        var nbModal = document.getElementById('newBookingModal');
+        document.getElementById('openNewBookingBtn').addEventListener('click', function () {
+          refreshNewBookingSlotDropdown();
+          nbModal.classList.remove('hidden');
+        });
+        document.getElementById('closeNewBookingModalBtn').addEventListener('click', function () { nbModal.classList.add('hidden'); });
+        document.getElementById('cancelNewBookingBtn').addEventListener('click', function () { nbModal.classList.add('hidden'); });
+
+        document.getElementById('newBookingForm').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var dt = document.getElementById('nbDate').value;
+          var slot = document.getElementById('nbSlot').value;
+          var st = document.getElementById('nbStatus').value;
+          if (!slot) {
+            toast('No open hours remain on ' + dt + '.', true);
+            return;
+          }
+          if (st === 'Confirmed' && isSlotLockedOnDate(dt, slot, null)) {
+            refreshNewBookingSlotDropdown();
+            toast(slot + ' is already locked on ' + dt + '.', true);
+            return;
+          }
+
+          var pkg = document.getElementById('nbPackage').value;
+          var labor = pkg.indexOf('Basic') !== -1 ? 35 : 50;
+          var rawP = document.getElementById('nbPartsPrice').value.trim();
+          var parts = rawP !== '' ? (parseFloat(rawP) || 0) : null;
+          var total = (parts !== null || st === 'Confirmed' || st === 'Quoted') ? Number((labor + (parts || 0)).toFixed(2)) : null;
+
+          var addons = [];
+          if (document.getElementById('nbAddonAir').checked) addons.push(document.getElementById('nbAddonAir').value);
+          if (document.getElementById('nbAddonWipers').checked) addons.push(document.getElementById('nbAddonWipers').value);
+
+          var addr = document.getElementById('nbAddress').value.trim();
+          var note = document.getElementById('nbNotes').value.trim();
+          var now = Date.now();
+          var code = 'STS-' + Math.floor(1000 + Math.random() * 9000);
+
+          await createBookingRecord({
+            code: code,
+            customerName: document.getElementById('nbCustomerName').value.trim(),
+            phone: document.getElementById('nbPhone').value.trim(),
+            email: document.getElementById('nbEmail').value.trim(),
+            address: addr,
+            distanceFromBaseMiles: computeMilesFromAddress(addr, null),
+            date: dt,
+            timeFrame: slot,
+            vin: document.getElementById('nbVin').value.trim().toUpperCase(),
+            year: document.getElementById('nbYear').value.trim(),
+            make: document.getElementById('nbMake').value.trim(),
+            model: document.getElementById('nbModel').value.trim(),
+            mileage: document.getElementById('nbMileage').value.trim(),
+            packageType: pkg,
+            laborPrice: labor,
+            oilType: document.getElementById('nbOilType').value,
+            partsOption: 'Quote oil & filter for my vehicle',
+            addons: addons,
+            notes: note,
+            partsQuote: parts,
+            partsPrice: parts,
+            totalQuote: total,
+            finalQuote: total,
+            mechanicNote: note,
+            quoteNote: note,
+            status: st,
+            quoteUpdatedAt: (st === 'Quoted' || st === 'Confirmed') ? now : null,
+            createdAt: now,
+            updatedAt: now
+          });
+
+          e.target.reset();
+          document.getElementById('nbDate').value = todayStr();
+          document.getElementById('nbVinStatus').classList.add('hidden');
+          nbModal.classList.add('hidden');
+          toast('Booking ' + code + ' saved (' + st + ').');
+        });
+
+        // Delete Booking Modal
+        var delModal = document.getElementById('deleteBookingModal');
+        document.getElementById('closeDeleteBookingBtn').addEventListener('click', function () { delModal.classList.add('hidden'); });
+        document.getElementById('cancelDeleteBookingBtn').addEventListener('click', function () { delModal.classList.add('hidden'); });
+        document.getElementById('confirmDeleteBookingBtn').addEventListener('click', async function () {
+          var id = document.getElementById('deleteBookingTargetId').value;
+          delModal.classList.add('hidden');
+          if (id) {
+            await deleteBookingRecord(id);
+            toast('Booking deleted.');
+          }
+        });
+
+        // Reset DB Modal
+        var rstModal = document.getElementById('resetDbModal');
+        document.getElementById('openResetDbBtn').addEventListener('click', function () { rstModal.classList.remove('hidden'); });
+        document.getElementById('closeResetDbModalBtn').addEventListener('click', function () { rstModal.classList.add('hidden'); });
+        document.getElementById('cancelResetDbBtn').addEventListener('click', function () { rstModal.classList.add('hidden'); });
+        document.getElementById('confirmResetDbBtn').addEventListener('click', async function () {
+          var btn = document.getElementById('confirmResetDbBtn');
+          btn.disabled = true;
+          btn.textContent = 'Wiping...';
+          try {
+            appointments = [];
+            blockedSlotsMap = {};
+            renderAll();
+            if (cloudBridge && cloudBridge.wipeAllData) {
+              await cloudBridge.wipeAllData();
+            }
+            rstModal.classList.add('hidden');
+            toast('Database wiped completely clean.');
+          } catch (err) {
+            toast('Could not wipe cloud records.', true);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Wipe Database Clean';
+          }
+        });
+
+        // Branding Tab Inputs & Drag-and-Drop
+        var bannerInput = document.getElementById('bannerUploadInput');
+        var bannerZone = document.getElementById('bannerDropZone');
+        var handleBannerFile = async function (file) {
+          if (!file) return;
+          try {
+            var res = await compressImage(file, 1600, 760, false);
+            draftBranding.bannerDataUrl = res.dataUrl;
+            document.getElementById('bannerCompressionInfo').textContent =
+              'Compressed JPEG: ' + res.width + '×' + res.height + 'px (~' + res.kb + ' KB)';
+            renderBrandingPreview();
+            toast('Banner ready in preview. Tap Publish Live to push to customer site.');
+          } catch (e) {
+            toast('Invalid banner image file.', true);
+          }
+        };
+
+        bannerInput.addEventListener('change', function (e) {
+          handleBannerFile(e.target.files && e.target.files[0]);
+          e.target.value = '';
+        });
+        bannerZone.addEventListener('dragover', function (e) { e.preventDefault(); bannerZone.classList.add('dragover'); });
+        bannerZone.addEventListener('dragleave', function () { bannerZone.classList.remove('dragover'); });
+        bannerZone.addEventListener('drop', function (e) {
+          e.preventDefault();
+          bannerZone.classList.remove('dragover');
+          handleBannerFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+        });
+
+        document.getElementById('logoUploadInput').addEventListener('change', async function (e) {
+          var file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            var res = await compressImage(file, 600, 600, true);
+            draftBranding.logoDataUrl = res.dataUrl;
+            renderBrandingPreview();
+            toast('Custom logo loaded into preview.');
+          } catch (err) {
+            toast('Invalid logo image file.', true);
+          }
+          e.target.value = '';
+        });
+
+        document.getElementById('removeBannerBtn').addEventListener('click', function () {
+          draftBranding.bannerDataUrl = '';
+          document.getElementById('bannerCompressionInfo').textContent = 'No custom banner selected';
+          renderBrandingPreview();
+        });
+
+        document.getElementById('removeLogoBtn').addEventListener('click', function () {
+          draftBranding.logoDataUrl = '';
+          renderBrandingPreview();
+        });
+
+        document.getElementById('heroHeadlineInput').addEventListener('input', function (e) {
+          draftBranding.heroHeadline = e.target.value;
+          renderBrandingPreview();
+        });
+        document.getElementById('heroSubheadlineInput').addEventListener('input', function (e) {
+          draftBranding.heroSubheadline = e.target.value;
+          renderBrandingPreview();
+        });
+
+        var publishBrandingNow = async function () {
+          var btn = document.getElementById('publishBrandingBtn');
+          btn.disabled = true;
+          liveBranding = {
+            logoDataUrl: draftBranding.logoDataUrl || '',
+            bannerDataUrl: draftBranding.bannerDataUrl || '',
+            heroHeadline: (draftBranding.heroHeadline || '').trim(),
+            heroSubheadline: (draftBranding.heroSubheadline || '').trim(),
+            updatedAt: Date.now()
+          };
+          renderBrandingPreview();
+          try {
+            if (cloudBridge && cloudBridge.saveBranding) {
+              await cloudBridge.saveBranding(liveBranding);
+              toast('Published live to Customer Website!');
+            } else {
+              toast('Applied in session preview.');
+            }
+            document.getElementById('brandingPublishTimestamp').textContent =
+              'Published ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          } catch (err) {
+            toast('Failed to publish branding.', true);
+          } finally {
+            btn.disabled = false;
+          }
+        };
+
+        document.getElementById('publishBrandingBtn').addEventListener('click', publishBrandingNow);
+        document.getElementById('resetDefaultBrandingBtn').addEventListener('click', async function () {
+          draftBranding = { logoDataUrl: '', bannerDataUrl: '', heroHeadline: '', heroSubheadline: '' };
+          document.getElementById('heroHeadlineInput').value = '';
+          document.getElementById('heroSubheadlineInput').value = '';
+          document.getElementById('bannerCompressionInfo').textContent = 'No custom banner selected';
+          await publishBrandingNow();
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+
+  <!-- ==================== ISOLATED ASYNC FIREBASE FIRESTORE MODULE ==================== -->
+  <script type="module">
+    (async function connectFirestore() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+        ]);
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'skip-the-shop-llc';
+        const app = appMod.initializeApp(JSON.parse(__firebase_config));
+        const auth = authMod.getAuth(app);
+        const db = fsMod.getFirestore(app);
+
+        let user = null;
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await authMod.signInWithCustomToken(auth, __initial_auth_token);
+          user = cred.user;
+        } else {
+          const cred = await authMod.signInAnonymously(auth);
+          user = cred.user;
+        }
+        if (!user) return;
+
+        // Rule 1 Strict Firestore Paths
+        const apptsCol = fsMod.collection(db, 'artifacts', appId, 'public', 'data', 'appointments');
+        const blockedCol = fsMod.collection(db, 'artifacts', appId, 'public', 'data', 'blocked_slots');
+        const siteBrandingRef = fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'site_settings', 'branding');
+
+        if (typeof window.__stsRegisterOwnerBridge === 'function') {
+          window.__stsRegisterOwnerBridge({
+            createAppointment: async function (data) {
+              if (!user) throw new Error('Not authenticated');
+              if (data.id) {
+                const ref = fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'appointments', String(data.id));
+                await fsMod.setDoc(ref, data);
+                return data;
+              }
+              const added = await fsMod.addDoc(apptsCol, data);
+              return Object.assign({ id: added.id }, data);
+            },
+            updateAppointment: async function (id, patch, fullDoc) {
+              if (!user) throw new Error('Not authenticated');
+              const ref = fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'appointments', String(id));
+              try {
+                await fsMod.updateDoc(ref, patch);
+              } catch (e) {
+                if (fullDoc) await fsMod.setDoc(ref, Object.assign({}, fullDoc, patch));
+              }
+            },
+            deleteAppointment: async function (id) {
+              if (!user) throw new Error('Not authenticated');
+              const ref = fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'appointments', String(id));
+              await fsMod.deleteDoc(ref);
+            },
+            setBlockedSlot: async function (docId, payload) {
+              if (!user) throw new Error('Not authenticated');
+              const ref = fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'blocked_slots', String(docId));
+              await fsMod.setDoc(ref, payload);
+            },
+            removeBlockedSlot: async function (docId) {
+              if (!user) throw new Error('Not authenticated');
+              const ref = fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'blocked_slots', String(docId));
+              await fsMod.deleteDoc(ref);
+            },
+            wipeAllData: async function () {
+              if (!user) throw new Error('Not authenticated');
+              const [aSnap, bSnap] = await Promise.all([fsMod.getDocs(apptsCol), fsMod.getDocs(blockedCol)]);
+              const ops = [];
+              aSnap.forEach(function (d) {
+                ops.push(fsMod.deleteDoc(fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'appointments', d.id)));
+              });
+              bSnap.forEach(function (d) {
+                ops.push(fsMod.deleteDoc(fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'blocked_slots', d.id)));
+              });
+              await Promise.all(ops);
+            },
+            saveBranding: async function (payload) {
+              if (!user) throw new Error('Not authenticated');
+              await fsMod.setDoc(siteBrandingRef, payload);
+            }
+          });
+        }
+
+        fsMod.onSnapshot(
+          apptsCol,
+          function (snap) {
+            const rows = [];
+            snap.forEach(function (d) { rows.push(Object.assign({ id: d.id }, d.data())); });
+            if (window.__stsOnAppointmentsSnapshot) window.__stsOnAppointmentsSnapshot(rows);
+          },
+          function (err) { console.warn('Appointments listener warning:', err); }
+        );
+
+        fsMod.onSnapshot(
+          blockedCol,
+          function (snap) {
+            const rows = [];
+            snap.forEach(function (d) { rows.push(Object.assign({ id: d.id }, d.data())); });
+            if (window.__stsOnBlockedSlotsSnapshot) window.__stsOnBlockedSlotsSnapshot(rows);
+          },
+          function (err) { console.warn('Blocked slots listener warning:', err); }
+        );
+
+        fsMod.onSnapshot(
+          siteBrandingRef,
+          function (snap) {
+            if (snap.exists() && window.__stsOnBrandingSnapshot) {
+              window.__stsOnBrandingSnapshot(snap.data());
+            }
+          },
+          function (err) { console.warn('Branding listener warning:', err); }
+        );
+      } catch (err) {
+        console.warn('Firestore unavailable; portal running in local session mode:', err);
+      }
+    })();
+  </script>
+</body>
+</html>
