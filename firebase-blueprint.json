@@ -184,6 +184,33 @@
           "format": "date-time",
           "description": "Server timestamp of latest quote update (null until quoted)."
         },
+        "applyLoyaltyReward": {
+          "type": "boolean",
+          "description": "Whether customer requested to apply a $35 Driveway Rewards labor credit."
+        },
+        "referralCodeUsed": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{5,16}$",
+          "description": "Optional valid referral code applied for $5 off first service."
+        },
+        "referrerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the loyalty member who referred this customer."
+        },
+        "loyaltyStampAwarded": {
+          "type": "boolean",
+          "description": "Owner-controlled flag preventing double-awarding a loyalty stamp for this booking."
+        },
+        "referrerStampAwarded": {
+          "type": "boolean",
+          "description": "Owner-controlled flag preventing double-awarding a referral bonus stamp."
+        },
+        "loyaltyRewardRedeemed": {
+          "type": "boolean",
+          "description": "Owner-controlled flag confirming the $35 loyalty reward was deducted."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -273,7 +300,7 @@
     },
     "SiteBranding": {
       "title": "SiteBranding",
-      "description": "Public customer-site branding overrides (compressed hero banner, custom logo, headline, subheadline) published from the Owner Portal.",
+      "description": "Public customer-site branding and mechanic profile overrides (compressed hero banner, custom logo, headline, subheadline, mechanic portrait, name, and bio) published from the Owner Portal.",
       "type": "object",
       "properties": {
         "logoDataUrl": {
@@ -296,6 +323,21 @@
           "maxLength": 180,
           "description": "Optional custom hero subheadline override."
         },
+        "mechanicPhotoDataUrl": {
+          "type": "string",
+          "maxLength": 240000,
+          "description": "Optional compressed mechanic portrait JPEG data URL (empty string for default stock portrait)."
+        },
+        "mechanicName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional mechanic display name override (empty string for default Ryan Greaux)."
+        },
+        "mechanicBio": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Optional mechanic biography text override (empty string for default bio)."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -303,6 +345,135 @@
         }
       },
       "required": ["logoDataUrl", "bannerDataUrl", "heroHeadline", "heroSubheadline", "updatedAt"]
+    },
+    "LoyaltyMember": {
+      "title": "LoyaltyMember",
+      "description": "Private Driveway Rewards customer loyalty profile tracking digital stamps (0-4), banked $35 labor rewards, referral code, and bounded stamp/redemption history.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the loyalty member."
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Member first name."
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Member last name."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Member full display name."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Member email address."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30,
+          "description": "Member mobile phone number used for referral code generation."
+        },
+        "stamps": {
+          "type": "integer",
+          "description": "Active stamp count (0-4; rolls over to 0 and adds +1 availableReward at 4)."
+        },
+        "availableRewards": {
+          "type": "integer",
+          "description": "Number of unlocked $35 Labor Credit rewards available to redeem."
+        },
+        "lifetimeServices": {
+          "type": "integer",
+          "description": "Lifetime completed paid oil changes stamped on this account."
+        },
+        "referralCode": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{5,16}$",
+          "description": "Unique referral code (FirstInitial + LastInitial + last 4 phone digits, optional collision suffix)."
+        },
+        "referredBy": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Optional referral code used when this member joined."
+        },
+        "history": {
+          "type": "array",
+          "description": "Bounded recent stamp and reward redemption activity (max 60 items)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "firstName",
+        "lastName",
+        "name",
+        "email",
+        "phone",
+        "stamps",
+        "availableRewards",
+        "lifetimeServices",
+        "referralCode",
+        "referredBy",
+        "history",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Non-PII single-document lookup index mapping uppercase referral codes to their owner UID so guests can validate referral codes during booking without exposing customer PII.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{5,16}$",
+          "description": "Uppercase referral code matching document ID."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the member who owns this code."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this referral code is currently active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["code", "ownerUid", "active", "createdAt"]
     },
     "AdminUser": {
       "title": "AdminUser",
@@ -337,6 +508,14 @@
     "/bookedSlots/{slotId}": {
       "schema": { "$ref": "#/entities/BookedSlot" },
       "description": "Non-PII public schedule locks for confirmed 8:00 AM – 5:00 PM hourly time slots and owner-blocked hours."
+    },
+    "/loyaltyMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/LoyaltyMember" },
+      "description": "Private Driveway Rewards member profiles; readable by the owning member or verified owner; stamp and reward fields writable only by verified owner."
+    },
+    "/referralCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Non-PII exact-lookup referral code index (single-doc get allowed for validation; list restricted to verified owner)."
     },
     "/siteSettings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteBranding" },

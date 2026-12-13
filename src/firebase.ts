@@ -1,16 +1,25 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
+  createUserWithEmailAndPassword,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  setPersistence,
+  signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
@@ -30,6 +39,9 @@ import type {
   Appointment,
   AppointmentStatus,
   BookedSlot,
+  LoyaltyHistoryEntry,
+  LoyaltyMember,
+  ReferralCodeLookupResult,
   SiteBranding,
 } from './types/booking';
 import {
@@ -37,13 +49,26 @@ import {
   normalizeStatus,
   sanitizeAppointmentInput,
 } from './utils/bookingLogic';
+import { extractAuthErrorCode } from './utils/authError';
 import { OWNER_BLOCK_APPOINTMENT_ID } from './utils/constants';
+import {
+  applyStampDelta,
+  generateBaseReferralCode,
+  normalizeReferralCodeInput,
+  redeemLoyaltyReward,
+} from './utils/loyaltyLogic';
 import { sanitizeBrandingInput } from './utils/ownerLogic';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Ensure sign-in persists across reloads without blocking the click gesture
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Ignore persistence restrictions in private browsing modes
+});
 
 export enum OperationType {
   CREATE = 'create',
@@ -113,13 +138,462 @@ export function subscribeToAuth(callback: (user: User | null) => void): Unsubscr
   return onAuthStateChanged(auth, callback);
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+let signInInFlight: Promise<User | null> | null = null;
+
+function isInsideIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export async function completeGoogleRedirectSignIn(): Promise<User | null> {
+  const result = await getRedirectResult(auth);
+  return result?.user ?? null;
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
+  if (signInInFlight) {
+    return signInInFlight;
+  }
+
+  const run = (async (): Promise<User | null> => {
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      return result.user;
+    } catch (error) {
+      const code = extractAuthErrorCode(error);
+      // On standalone hosts (e.g. Vercel on mobile Safari/Chrome), automatically fall back
+      // to full-page redirect if the browser blocks popups. Never redirect inside an iframe.
+      if (
+        !isInsideIframe() &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return null;
+      }
+      throw error;
+    }
+  })();
+
+  signInInFlight = run.finally(() => {
+    signInInFlight = null;
+  });
+
+  return signInInFlight;
 }
 
 export async function signOutUser(): Promise<void> {
   await signOut(auth);
+}
+
+export async function signInWithEmailPasswordCloud(
+  email: string,
+  password: string
+): Promise<User> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function sendPasswordResetCloud(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function findAvailableReferralCodeCloud(
+  firstName: string,
+  lastName: string,
+  phone: string
+): Promise<string> {
+  const baseCode = generateBaseReferralCode(firstName, lastName, phone);
+  const candidates = [
+    baseCode,
+    ...Array.from({ length: 8 }, (_, idx) => `${baseCode}${idx + 2}`),
+    ...Array.from({ length: 15 }, (_, idx) => `${baseCode}${idx + 10}`),
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      const snap = await getDoc(doc(db, 'referralCodes', candidate));
+      if (!snap.exists()) {
+        return candidate;
+      }
+    } catch {
+      return candidate;
+    }
+  }
+
+  return `${baseCode}${Date.now().toString().slice(-3)}`;
+}
+
+function mapDocToLoyaltyMember(
+  uid: string,
+  data: Record<string, unknown>
+): LoyaltyMember {
+  const rawHistory = Array.isArray(data.history) ? data.history : [];
+  const history: LoyaltyHistoryEntry[] = rawHistory
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry, idx) => ({
+      id: String(entry.id || `lh-${idx}`),
+      date: String(entry.date || ''),
+      timestamp: typeof entry.timestamp === 'number' ? entry.timestamp : Date.now(),
+      type:
+        entry.type === 'referral-bonus' ||
+        entry.type === 'reward-unlocked' ||
+        entry.type === 'reward-redeemed' ||
+        entry.type === 'manual-adjustment'
+          ? entry.type
+          : 'stamp',
+      deltaStamps: typeof entry.deltaStamps === 'number' ? entry.deltaStamps : 0,
+      deltaRewards: typeof entry.deltaRewards === 'number' ? entry.deltaRewards : 0,
+      note: String(entry.note || ''),
+      ...(entry.appointmentCode ? { appointmentCode: String(entry.appointmentCode) } : {}),
+    }));
+
+  const firstName = String(data.firstName || '').trim();
+  const lastName = String(data.lastName || '').trim();
+  const fallbackName = `${firstName} ${lastName}`.trim();
+
+  return {
+    uid,
+    firstName,
+    lastName,
+    name: String(data.name || fallbackName),
+    email: String(data.email || ''),
+    phone: String(data.phone || ''),
+    stamps: typeof data.stamps === 'number' ? Math.max(0, Math.min(4, Math.floor(data.stamps))) : 0,
+    availableRewards:
+      typeof data.availableRewards === 'number'
+        ? Math.max(0, Math.floor(data.availableRewards))
+        : 0,
+    lifetimeServices:
+      typeof data.lifetimeServices === 'number'
+        ? Math.max(0, Math.floor(data.lifetimeServices))
+        : 0,
+    referralCode: String(data.referralCode || ''),
+    referredBy: String(data.referredBy || ''),
+    history,
+    createdAt: toMillis(data.createdAt),
+    updatedAt: toMillis(data.updatedAt),
+    source: 'cloud',
+  };
+}
+
+export async function createLoyaltyProfileCloud(
+  uid: string,
+  params: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+    referredBy?: string;
+  }
+): Promise<LoyaltyMember> {
+  const firstName = params.firstName.trim().slice(0, 60);
+  const lastName = params.lastName.trim().slice(0, 60);
+  const name = `${firstName} ${lastName}`.trim().slice(0, 120);
+  const email = params.email.trim().toLowerCase().slice(0, 160);
+  const phone = params.phone.trim().slice(0, 30);
+  const referredBy = normalizeReferralCodeInput(params.referredBy || '');
+
+  const referralCode = await findAvailableReferralCodeCloud(firstName, lastName, phone);
+  const batch = writeBatch(db);
+  const memberRef = doc(db, 'loyaltyMembers', uid);
+  const codeRef = doc(db, 'referralCodes', referralCode);
+
+  batch.set(memberRef, {
+    uid,
+    firstName,
+    lastName,
+    name,
+    email,
+    phone,
+    stamps: 0,
+    availableRewards: 0,
+    lifetimeServices: 0,
+    referralCode,
+    referredBy,
+    history: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(codeRef, {
+    code: referralCode,
+    ownerUid: uid,
+    active: true,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `loyaltyMembers/${uid}`);
+  }
+
+  const now = Date.now();
+  return {
+    uid,
+    firstName,
+    lastName,
+    name,
+    email,
+    phone,
+    stamps: 0,
+    availableRewards: 0,
+    lifetimeServices: 0,
+    referralCode,
+    referredBy,
+    history: [],
+    createdAt: now,
+    updatedAt: now,
+    source: 'cloud',
+  };
+}
+
+export async function signUpLoyaltyWithEmailPasswordCloud(params: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  phone: string;
+  referredBy?: string;
+}): Promise<{ user: User; member: LoyaltyMember }> {
+  const cred = await createUserWithEmailAndPassword(
+    auth,
+    params.email.trim(),
+    params.password
+  );
+  const fullName = `${params.firstName.trim()} ${params.lastName.trim()}`.trim();
+  try {
+    await updateProfile(cred.user, { displayName: fullName });
+  } catch {
+    // Non-fatal if displayName update fails
+  }
+  const member = await createLoyaltyProfileCloud(cred.user.uid, {
+    firstName: params.firstName,
+    lastName: params.lastName,
+    email: params.email,
+    phone: params.phone,
+    referredBy: params.referredBy,
+  });
+  return { user: cred.user, member };
+}
+
+export function subscribeLoyaltyMember(
+  uid: string,
+  onUpdate: (member: LoyaltyMember | null) => void
+): Unsubscribe {
+  const path = `loyaltyMembers/${uid}`;
+  return onSnapshot(
+    doc(db, 'loyaltyMembers', uid),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      onUpdate(mapDocToLoyaltyMember(snap.id, snap.data()));
+    },
+    (error) => {
+      console.warn(`Loyalty member snapshot warning (${path}):`, error.message);
+      onUpdate(null);
+    }
+  );
+}
+
+export function subscribeAllLoyaltyMembers(
+  onUpdate: (members: LoyaltyMember[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'loyaltyMembers';
+  const q = query(collection(db, path), limit(250));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const members: LoyaltyMember[] = [];
+      snapshot.forEach((docSnap) => {
+        members.push(mapDocToLoyaltyMember(docSnap.id, docSnap.data()));
+      });
+      members.sort((a, b) => b.updatedAt - a.updatedAt);
+      onUpdate(members);
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function lookupReferralCodeCloud(
+  rawCode: string,
+  currentUid?: string | null
+): Promise<ReferralCodeLookupResult> {
+  const code = normalizeReferralCodeInput(rawCode);
+  if (!code || code.length < 5) {
+    return {
+      valid: false,
+      code,
+      error: 'Please enter a valid referral code (e.g. JD4829).',
+    };
+  }
+
+  try {
+    const snap = await getDoc(doc(db, 'referralCodes', code));
+    if (!snap.exists()) {
+      return {
+        valid: false,
+        code,
+        error: `Referral code "${code}" was not found. Double-check the code or leave it blank.`,
+      };
+    }
+    const data = snap.data();
+    const ownerUid = String(data.ownerUid || '');
+    if (data.active === false) {
+      return {
+        valid: false,
+        code,
+        error: `Referral code "${code}" is no longer active.`,
+      };
+    }
+    if (currentUid && ownerUid === currentUid) {
+      return {
+        valid: false,
+        code,
+        error: 'You cannot apply your own referral code. Share it with friends & family instead!',
+      };
+    }
+    return {
+      valid: true,
+      code,
+      ownerUid,
+    };
+  } catch (error) {
+    console.warn('Referral code lookup error:', error);
+    return {
+      valid: false,
+      code,
+      error: 'Could not verify referral code right now. You can still submit your booking.',
+    };
+  }
+}
+
+export async function ownerAwardLoyaltyStampCloud(
+  appt: Appointment,
+  member: LoyaltyMember
+): Promise<{ nextMember: LoyaltyMember; unlockedRewardsCount: number }> {
+  const vehicleLabel = `${appt.year} ${appt.make} ${appt.model}`.trim() || 'Oil Change';
+  const { nextMember, unlockedRewardsCount } = applyStampDelta(member, 1, {
+    note: `Completed oil change (${vehicleLabel})`,
+    type: 'stamp',
+    appointmentCode: appt.code,
+    incrementLifetimeServices: true,
+  });
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'loyaltyMembers', member.uid), {
+    stamps: nextMember.stamps,
+    availableRewards: nextMember.availableRewards,
+    lifetimeServices: nextMember.lifetimeServices,
+    history: nextMember.history,
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'appointments', appt.id), {
+    loyaltyStampAwarded: true,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `loyaltyMembers/${member.uid}`);
+  }
+
+  return { nextMember, unlockedRewardsCount };
+}
+
+export async function ownerAwardReferrerStampCloud(
+  appt: Appointment,
+  referrer: LoyaltyMember
+): Promise<{ nextMember: LoyaltyMember; unlockedRewardsCount: number }> {
+  const { nextMember, unlockedRewardsCount } = applyStampDelta(referrer, 1, {
+    note: `Referral bonus: ${appt.customerName} completed first service (${appt.code})`,
+    type: 'referral-bonus',
+    appointmentCode: appt.code,
+    incrementLifetimeServices: false,
+  });
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'loyaltyMembers', referrer.uid), {
+    stamps: nextMember.stamps,
+    availableRewards: nextMember.availableRewards,
+    history: nextMember.history,
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'appointments', appt.id), {
+    referrerStampAwarded: true,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `loyaltyMembers/${referrer.uid}`);
+  }
+
+  return { nextMember, unlockedRewardsCount };
+}
+
+export async function ownerRedeemAppointmentRewardCloud(
+  appt: Appointment,
+  member: LoyaltyMember
+): Promise<{ redeemed: boolean; nextMember: LoyaltyMember }> {
+  const { redeemed, nextMember } = redeemLoyaltyReward(member, {
+    note: `Redeemed $35 Labor Credit on ${appt.code}`,
+    appointmentCode: appt.code,
+  });
+  if (!redeemed) {
+    return { redeemed: false, nextMember: member };
+  }
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'loyaltyMembers', member.uid), {
+    availableRewards: nextMember.availableRewards,
+    history: nextMember.history,
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'appointments', appt.id), {
+    loyaltyRewardRedeemed: true,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `loyaltyMembers/${member.uid}`);
+  }
+
+  return { redeemed: true, nextMember };
+}
+
+export async function ownerUpdateLoyaltyMemberCloud(
+  nextMember: LoyaltyMember
+): Promise<void> {
+  const path = `loyaltyMembers/${nextMember.uid}`;
+  try {
+    await updateDoc(doc(db, 'loyaltyMembers', nextMember.uid), {
+      stamps: nextMember.stamps,
+      availableRewards: nextMember.availableRewards,
+      lifetimeServices: nextMember.lifetimeServices,
+      history: nextMember.history,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 function toMillis(val: unknown): number {
@@ -171,6 +645,12 @@ function mapDocToAppointment(id: string, data: Record<string, unknown>): Appoint
     customerDeclineNote: String(data.customerDeclineNote || ''),
     status: normalizeStatus(String(data.status || 'Estimate Requested')),
     quoteUpdatedAt: data.quoteUpdatedAt ? toMillis(data.quoteUpdatedAt) : null,
+    applyLoyaltyReward: Boolean(data.applyLoyaltyReward),
+    referralCodeUsed: String(data.referralCodeUsed || ''),
+    referrerUid: String(data.referrerUid || ''),
+    loyaltyStampAwarded: Boolean(data.loyaltyStampAwarded),
+    referrerStampAwarded: Boolean(data.referrerStampAwarded),
+    loyaltyRewardRedeemed: Boolean(data.loyaltyRewardRedeemed),
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
     source: 'cloud',
@@ -229,6 +709,9 @@ export function subscribeSiteBranding(
         bannerDataUrl: String(d.bannerDataUrl || ''),
         heroHeadline: String(d.heroHeadline || ''),
         heroSubheadline: String(d.heroSubheadline || ''),
+        mechanicPhotoDataUrl: String(d.mechanicPhotoDataUrl || ''),
+        mechanicName: String(d.mechanicName || ''),
+        mechanicBio: String(d.mechanicBio || ''),
         updatedAt: d.updatedAt ? toMillis(d.updatedAt) : null,
       });
     },
@@ -248,6 +731,9 @@ export async function saveSiteBrandingCloud(draft: SiteBranding): Promise<void> 
       bannerDataUrl: clean.bannerDataUrl,
       heroHeadline: clean.heroHeadline,
       heroSubheadline: clean.heroSubheadline,
+      mechanicPhotoDataUrl: clean.mechanicPhotoDataUrl || '',
+      mechanicName: clean.mechanicName || '',
+      mechanicBio: clean.mechanicBio || '',
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -354,6 +840,18 @@ export async function createCloudAppointment(
     customerDeclineNote: '',
     status: 'Estimate Requested',
     quoteUpdatedAt: null,
+    applyLoyaltyReward: Boolean(sanitized.applyLoyaltyReward),
+    referralCodeUsed:
+      sanitized.referrerUid && sanitized.referrerUid === uid
+        ? ''
+        : sanitized.referralCodeUsed || '',
+    referrerUid:
+      sanitized.referrerUid && sanitized.referrerUid === uid
+        ? ''
+        : sanitized.referrerUid || '',
+    loyaltyStampAwarded: false,
+    referrerStampAwarded: false,
+    loyaltyRewardRedeemed: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -423,6 +921,12 @@ export async function ownerCreateCloudAppointment(
     customerDeclineNote: '',
     status: allowedStatus,
     quoteUpdatedAt: hasQuote ? serverTimestamp() : null,
+    applyLoyaltyReward: Boolean(sanitized.applyLoyaltyReward),
+    referralCodeUsed: sanitized.referralCodeUsed || '',
+    referrerUid: sanitized.referrerUid || '',
+    loyaltyStampAwarded: false,
+    referrerStampAwarded: false,
+    loyaltyRewardRedeemed: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

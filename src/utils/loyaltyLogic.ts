@@ -1,0 +1,379 @@
+import type {
+  Appointment,
+  LoyaltyHistoryEntry,
+  LoyaltyMember,
+} from '../types/booking';
+import { normalizePhone } from './bookingLogic';
+
+export const LOYALTY_STAMPS_PER_REWARD = 4;
+export const LOYALTY_REWARD_CREDIT_DOLLARS = 35;
+export const REFERRAL_FIRST_VISIT_DISCOUNT_DOLLARS = 5;
+export const MAX_LOYALTY_HISTORY_ENTRIES = 60;
+
+/**
+ * Strips non-alphanumeric characters and uppercases a referral code input.
+ */
+export function normalizeReferralCodeInput(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 16);
+}
+
+/**
+ * Generates the base Driveway Rewards referral code:
+ * First Initial + Last Initial + Last 4 digits of phone number (uppercase, no spaces).
+ * Example: John Doe + "385-555-4829" -> "JD4829"
+ */
+export function generateBaseReferralCode(
+  firstName: string,
+  lastName: string,
+  phone: string
+): string {
+  const firstLetter =
+    String(firstName || '')
+      .trim()
+      .replace(/[^a-zA-Z]/g, '')
+      .charAt(0)
+      .toUpperCase() || 'S';
+
+  const lastLetter =
+    String(lastName || '')
+      .trim()
+      .replace(/[^a-zA-Z]/g, '')
+      .charAt(0)
+      .toUpperCase() || 'T';
+
+  const digits = normalizePhone(phone);
+  const last4 =
+    digits.length >= 4 ? digits.slice(-4) : digits.padStart(4, '0');
+
+  return `${firstLetter}${lastLetter}${last4}`;
+}
+
+/**
+ * Returns the first unique referral code not present in `existingCodes`.
+ * If the base code already exists, appends a single digit starting at 2
+ * (e.g. JD4829 -> JD48292 -> JD48293 ...).
+ */
+export function resolveUniqueReferralCode(
+  baseCode: string,
+  existingCodes: Iterable<string>
+): string {
+  const normalizedBase = normalizeReferralCodeInput(baseCode);
+  const taken = new Set<string>();
+  for (const code of existingCodes) {
+    taken.add(normalizeReferralCodeInput(code));
+  }
+
+  if (!taken.has(normalizedBase)) {
+    return normalizedBase;
+  }
+
+  for (let suffix = 2; suffix <= 9; suffix++) {
+    const candidate = `${normalizedBase}${suffix}`;
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  for (let suffix = 10; suffix <= 99; suffix++) {
+    const candidate = `${normalizedBase}${suffix}`;
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  return `${normalizedBase}${Date.now().toString().slice(-3)}`;
+}
+
+/**
+ * Formats a clean ISO date string (YYYY-MM-DD) for history records.
+ */
+export function formatLoyaltyDate(timestamp = Date.now()): string {
+  const d = new Date(timestamp);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function makeHistoryId(timestamp: number): string {
+  return `lh-${timestamp}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * Applies a stamp delta (+1 for completed oil change / referral bonus, or manual +1/-1).
+ * Automatically converts every 4 stamps into 1 available $35 labor credit reward
+ * (stamps reset 4 -> 0 and availableRewards increments by +1).
+ */
+export function applyStampDelta(
+  member: LoyaltyMember,
+  deltaStamps: number,
+  options: {
+    note: string;
+    type?: LoyaltyHistoryEntry['type'];
+    appointmentCode?: string;
+    incrementLifetimeServices?: boolean;
+    now?: number;
+  }
+): {
+  nextMember: LoyaltyMember;
+  unlockedRewardsCount: number;
+} {
+  const now = options.now ?? Date.now();
+  const dateStr = formatLoyaltyDate(now);
+  const currentStamps = Math.max(0, Math.floor(member.stamps || 0));
+  const currentRewards = Math.max(0, Math.floor(member.availableRewards || 0));
+  const currentLifetime = Math.max(0, Math.floor(member.lifetimeServices || 0));
+
+  let nextStamps = currentStamps + Math.trunc(deltaStamps);
+  let nextRewards = currentRewards;
+  let unlockedRewardsCount = 0;
+
+  if (nextStamps < 0) {
+    nextStamps = 0;
+  }
+
+  while (nextStamps >= LOYALTY_STAMPS_PER_REWARD) {
+    nextStamps -= LOYALTY_STAMPS_PER_REWARD;
+    nextRewards += 1;
+    unlockedRewardsCount += 1;
+  }
+
+  const nextLifetime = options.incrementLifetimeServices
+    ? currentLifetime + Math.max(0, Math.trunc(deltaStamps))
+    : currentLifetime;
+
+  const newEntries: LoyaltyHistoryEntry[] = [];
+  const primaryEntry: LoyaltyHistoryEntry = {
+    id: makeHistoryId(now),
+    date: dateStr,
+    timestamp: now,
+    type:
+      options.type ||
+      (deltaStamps >= 0 ? 'stamp' : 'manual-adjustment'),
+    deltaStamps: Math.trunc(deltaStamps),
+    deltaRewards: unlockedRewardsCount,
+    note: options.note.trim().slice(0, 180),
+    ...(options.appointmentCode ? { appointmentCode: options.appointmentCode } : {}),
+  };
+  newEntries.push(primaryEntry);
+
+  if (unlockedRewardsCount > 0) {
+    newEntries.unshift({
+      id: makeHistoryId(now + 1),
+      date: dateStr,
+      timestamp: now + 1,
+      type: 'reward-unlocked',
+      deltaStamps: 0,
+      deltaRewards: unlockedRewardsCount,
+      note: `Unlocked ${unlockedRewardsCount}x $${LOYALTY_REWARD_CREDIT_DOLLARS} Labor Credit Reward (4 stamps reached)!`,
+      ...(options.appointmentCode ? { appointmentCode: options.appointmentCode } : {}),
+    });
+  }
+
+  const nextHistory = [...newEntries, ...(member.history || [])].slice(
+    0,
+    MAX_LOYALTY_HISTORY_ENTRIES
+  );
+
+  return {
+    unlockedRewardsCount,
+    nextMember: {
+      ...member,
+      stamps: nextStamps,
+      availableRewards: nextRewards,
+      lifetimeServices: nextLifetime,
+      history: nextHistory,
+      updatedAt: now,
+    },
+  };
+}
+
+/**
+ * Redeems 1 available $35 labor credit reward (decrements availableRewards by 1).
+ */
+export function redeemLoyaltyReward(
+  member: LoyaltyMember,
+  options: {
+    note: string;
+    appointmentCode?: string;
+    now?: number;
+  }
+): {
+  redeemed: boolean;
+  nextMember: LoyaltyMember;
+} {
+  const currentRewards = Math.max(0, Math.floor(member.availableRewards || 0));
+  if (currentRewards <= 0) {
+    return { redeemed: false, nextMember: member };
+  }
+
+  const now = options.now ?? Date.now();
+  const entry: LoyaltyHistoryEntry = {
+    id: makeHistoryId(now),
+    date: formatLoyaltyDate(now),
+    timestamp: now,
+    type: 'reward-redeemed',
+    deltaStamps: 0,
+    deltaRewards: -1,
+    note: options.note.trim().slice(0, 180),
+    ...(options.appointmentCode ? { appointmentCode: options.appointmentCode } : {}),
+  };
+
+  return {
+    redeemed: true,
+    nextMember: {
+      ...member,
+      availableRewards: currentRewards - 1,
+      history: [entry, ...(member.history || [])].slice(
+        0,
+        MAX_LOYALTY_HISTORY_ENTRIES
+      ),
+      updatedAt: now,
+    },
+  };
+}
+
+/**
+ * Calculates applicable labor discounts for booking display.
+ */
+export function computeLoyaltyDiscounts(params: {
+  laborPrice: number;
+  applyLoyaltyReward?: boolean;
+  hasValidReferralCode?: boolean;
+}): {
+  rewardDiscount: number;
+  referralDiscount: number;
+  totalDiscount: number;
+  estimatedLaborAfterDiscounts: number;
+} {
+  const baseLabor = Math.max(0, params.laborPrice || 0);
+  const rewardDiscount = params.applyLoyaltyReward
+    ? Math.min(LOYALTY_REWARD_CREDIT_DOLLARS, baseLabor)
+    : 0;
+  const remainingAfterReward = Math.max(0, baseLabor - rewardDiscount);
+  const referralDiscount = params.hasValidReferralCode
+    ? Math.min(REFERRAL_FIRST_VISIT_DISCOUNT_DOLLARS, remainingAfterReward)
+    : 0;
+  const totalDiscount = rewardDiscount + referralDiscount;
+
+  return {
+    rewardDiscount,
+    referralDiscount,
+    totalDiscount,
+    estimatedLaborAfterDiscounts: Math.max(0, baseLabor - totalDiscount),
+  };
+}
+
+/**
+ * Finds the matching loyalty member for an appointment by UID first,
+ * then by normalized email or phone number.
+ */
+export function findMemberForAppointment(
+  appt: Pick<Appointment, 'customerUid' | 'email' | 'phone'>,
+  members: LoyaltyMember[]
+): LoyaltyMember | null {
+  if (appt.customerUid) {
+    const byUid = members.find((m) => m.uid === appt.customerUid);
+    if (byUid) return byUid;
+  }
+
+  const apptEmail = String(appt.email || '').trim().toLowerCase();
+  if (apptEmail) {
+    const byEmail = members.find(
+      (m) => String(m.email || '').trim().toLowerCase() === apptEmail
+    );
+    if (byEmail) return byEmail;
+  }
+
+  const apptPhone = normalizePhone(appt.phone);
+  if (apptPhone.length >= 7) {
+    const byPhone = members.find(
+      (m) => normalizePhone(m.phone) === apptPhone
+    );
+    if (byPhone) return byPhone;
+  }
+
+  return null;
+}
+
+/**
+ * Finds the referring member for an appointment using referrerUid or referralCodeUsed.
+ */
+export function findReferrerForAppointment(
+  appt: Pick<Appointment, 'referrerUid' | 'referralCodeUsed'>,
+  members: LoyaltyMember[]
+): LoyaltyMember | null {
+  if (appt.referrerUid) {
+    const byUid = members.find((m) => m.uid === appt.referrerUid);
+    if (byUid) return byUid;
+  }
+
+  const normCode = normalizeReferralCodeInput(appt.referralCodeUsed || '');
+  if (normCode) {
+    const byCode = members.find(
+      (m) => normalizeReferralCodeInput(m.referralCode) === normCode
+    );
+    if (byCode) return byCode;
+  }
+
+  return null;
+}
+
+/**
+ * Filters loyalty members in the Owner Portal by name, email, phone, or referral code.
+ */
+export function filterLoyaltyMembers(
+  members: LoyaltyMember[],
+  searchQuery: string
+): LoyaltyMember[] {
+  const q = searchQuery.trim().toLowerCase();
+  if (!q) return members;
+  const qDigits = normalizePhone(q);
+
+  return members.filter((m) => {
+    const nameMatch = `${m.firstName} ${m.lastName} ${m.name}`
+      .toLowerCase()
+      .includes(q);
+    const emailMatch = (m.email || '').toLowerCase().includes(q);
+    const codeMatch = (m.referralCode || '').toLowerCase().includes(q);
+    const phoneMatch =
+      qDigits.length >= 3 && normalizePhone(m.phone).includes(qDigits);
+    return nameMatch || emailMatch || codeMatch || phoneMatch;
+  });
+}
+
+/**
+ * Builds the pre-written SMS referral message for 1-click copy.
+ */
+export function buildReferralSmsCopy(
+  referralCode: string,
+  siteUrl: string
+): string {
+  const cleanCode = normalizeReferralCodeInput(referralCode);
+  const cleanUrl = (siteUrl || '').trim() || 'https://skiptheshopllc.com';
+  return `Hey! I use Skip The Shop L.L.C. for mobile oil changes right in my driveway—no waiting at a shop. Use my referral code ${cleanCode} when you book at ${cleanUrl} to get $5 off your first oil change!`;
+}
+
+/**
+ * Builds the pre-written Email referral message (Subject + Body) for 1-click copy.
+ */
+export function buildReferralEmailCopy(
+  referralCode: string,
+  siteUrl: string
+): string {
+  const cleanCode = normalizeReferralCodeInput(referralCode);
+  const cleanUrl = (siteUrl || '').trim() || 'https://skiptheshopllc.com';
+  return [
+    'Subject: Get $5 off a mobile oil change right in your driveway!',
+    '',
+    'Hey,',
+    '',
+    'I have been using Skip The Shop L.L.C. for mobile oil changes—they come right to your driveway or workplace so you never have to sit in a waiting room.',
+    '',
+    `Use my referral code ${cleanCode} when you book online at ${cleanUrl} to get $5 off your first oil change!`,
+  ].join('\n');
+}

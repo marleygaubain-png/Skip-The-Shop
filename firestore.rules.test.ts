@@ -49,6 +49,31 @@ test('Dirty Dozen Guards: email_verified, request.time, terminal lock, owner blo
   assert.match(rules, /settingId == 'branding'[\s\S]*?isValidSiteBranding\(incoming\(\)\)[\s\S]*?isAdmin\(\)/);
   assert.match(rules, /data\.engine\.size\(\) >= 1/);
   assert.match(rules, /data\.partBrandPreferences is string && data\.partBrandPreferences\.size\(\) <= 320/);
+  assert.match(rules, /data\.mechanicPhotoDataUrl is string && data\.mechanicPhotoDataUrl\.size\(\) <= 240000/);
+  assert.match(rules, /data\.mechanicName is string && data\.mechanicName\.size\(\) <= 80/);
+  assert.match(rules, /data\.mechanicBio is string && data\.mechanicBio\.size\(\) <= 5000/);
   assert.doesNotMatch(rules, /'7:00 AM'|'6:00 PM'|'7:00 PM'/);
   assert.match(rules, /'8:00 AM'[\s\S]*?'5:00 PM'/);
+});
+
+test('Driveway Rewards Anti-Abuse & PII Isolation: loyaltyMembers & referralCodes', () => {
+  const loyaltyProps = Object.keys(blueprint.entities.LoyaltyMember.properties);
+  for (const field of loyaltyProps) {
+    assert.ok(rules.includes(`'${field}'`), `Expected loyalty member field '${field}' in firestore.rules`);
+  }
+  const refProps = Object.keys(blueprint.entities.ReferralCode.properties);
+  for (const field of refProps) {
+    assert.ok(rules.includes(`'${field}'`), `Expected referral code field '${field}' in firestore.rules`);
+  }
+
+  // Members cannot list other members or self-grant stamps/rewards
+  assert.match(rules, /match \/loyaltyMembers\/\{memberId\}[\s\S]*?allow list: if isAdmin\(\);/);
+  assert.match(rules, /incoming\(\)\.stamps == 0[\s\S]*?incoming\(\)\.availableRewards == 0/);
+  assert.match(rules, /request\.auth\.uid == memberId &&[\s\S]*?affectedKeys\(\)\.hasOnly\(\[\s*'firstName', 'lastName', 'name', 'phone', 'updatedAt'\s*\]\)/);
+
+  // Referral codes allow single-doc get without public listing
+  assert.match(rules, /match \/referralCodes\/\{codeId\}[\s\S]*?allow get: if isValidReferralCodeId\(codeId\);[\s\S]*?allow list: if isAdmin\(\);/);
+
+  // Self-referral blocked on initial appointment creation
+  assert.match(rules, /data\.referrerUid != request\.auth\.uid/);
 });

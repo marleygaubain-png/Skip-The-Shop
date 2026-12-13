@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Award,
   CalendarClock,
   ClipboardList,
   ExternalLink,
@@ -15,6 +16,7 @@ import type {
   Appointment,
   AppointmentStatus,
   BookedSlot,
+  LoyaltyMember,
   OwnerTabKey,
   SiteBranding,
   ToastMessage,
@@ -24,6 +26,7 @@ import { computeOwnerKpis } from '../../utils/ownerLogic';
 import { BrandLogo } from '../BrandLogo';
 import { OwnerDispatchTab } from './OwnerDispatchTab';
 import { OwnerScheduleTab } from './OwnerScheduleTab';
+import { OwnerLoyaltyTab } from './OwnerLoyaltyTab';
 import { OwnerBrandingTab } from './OwnerBrandingTab';
 import {
   DeleteBookingModal,
@@ -36,6 +39,7 @@ interface OwnerPortalProps {
   isVerifiedOwner: boolean;
   appointments: Appointment[];
   bookedSlots: BookedSlot[];
+  loyaltyMembers: LoyaltyMember[];
   siteBranding: SiteBranding;
   toasts: ToastMessage[];
   onSignInWithGoogle: () => void;
@@ -50,6 +54,11 @@ interface OwnerPortalProps {
     mechanicNote: string;
   }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;
+  onAwardLoyaltyStamp: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
+  onAwardReferrerStamp: (appointment: Appointment, referrer: LoyaltyMember) => Promise<void>;
+  onRedeemAppointmentReward: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
+  onManualAdjustStamps: (member: LoyaltyMember, delta: 1 | -1) => Promise<void>;
+  onManualRedeemReward: (member: LoyaltyMember) => Promise<void>;
   onDeleteBooking: (appointment: Appointment) => Promise<void>;
   onBlockSlot: (date: string, timeFrame: string) => Promise<void>;
   onUnblockSlot: (date: string, timeFrame: string) => Promise<void>;
@@ -65,6 +74,7 @@ export function OwnerPortal({
   isVerifiedOwner,
   appointments,
   bookedSlots,
+  loyaltyMembers,
   siteBranding,
   toasts,
   onSignInWithGoogle,
@@ -73,6 +83,11 @@ export function OwnerPortal({
   onCreateOwnerBooking,
   onSendQuote,
   onUpdateStatus,
+  onAwardLoyaltyStamp,
+  onAwardReferrerStamp,
+  onRedeemAppointmentReward,
+  onManualAdjustStamps,
+  onManualRedeemReward,
   onDeleteBooking,
   onBlockSlot,
   onUnblockSlot,
@@ -221,6 +236,25 @@ export function OwnerPortal({
 
             <button
               type="button"
+              onClick={() => handleSelectOwnerTab('loyalty')}
+              aria-current={activeTab === 'loyalty' ? 'page' : undefined}
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                activeTab === 'loyalty'
+                  ? 'bg-white text-navy shadow-sm'
+                  : 'text-chrome-light hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+              <span>Loyalty Members</span>
+              {loyaltyMembers.length > 0 && (
+                <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-amber-400 text-navy text-[10px] font-black inline-flex items-center justify-center tabular-nums">
+                  {loyaltyMembers.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleSelectOwnerTab('branding')}
               aria-current={activeTab === 'branding' ? 'page' : undefined}
               className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
@@ -230,8 +264,8 @@ export function OwnerPortal({
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              <span className="sm:hidden">Photo &amp; Logo</span>
-              <span className="hidden sm:inline">Site Photo &amp; Logo Sync</span>
+              <span className="sm:hidden">Photos &amp; Bio</span>
+              <span className="hidden sm:inline">Site Photos &amp; Bio Sync</span>
             </button>
           </nav>
         </div>
@@ -300,9 +334,14 @@ export function OwnerPortal({
         {activeTab === 'dispatch' && (
           <OwnerDispatchTab
             appointments={appointments}
+            loyaltyMembers={loyaltyMembers}
+            siteBranding={siteBranding}
             highlightAppointmentId={highlightAppointmentId}
             onSendQuote={onSendQuote}
             onUpdateStatus={onUpdateStatus}
+            onAwardLoyaltyStamp={onAwardLoyaltyStamp}
+            onAwardReferrerStamp={onAwardReferrerStamp}
+            onRedeemAppointmentReward={onRedeemAppointmentReward}
             onRequestDelete={(appt) => setDeleteTarget(appt)}
             onOpenNewBooking={() => setNewBookingOpen(true)}
             onShowToast={onShowToast}
@@ -318,6 +357,14 @@ export function OwnerPortal({
             onBulkBlockOpen={onBulkBlockOpen}
             onBulkUnblockManual={onBulkUnblockManual}
             onJumpToAppointment={handleJumpToAppointment}
+          />
+        )}
+
+        {activeTab === 'loyalty' && (
+          <OwnerLoyaltyTab
+            members={loyaltyMembers}
+            onManualAdjustStamps={onManualAdjustStamps}
+            onManualRedeemReward={onManualRedeemReward}
           />
         )}
 

@@ -367,6 +367,17 @@ export function AppointmentsTab({
                             <strong>$0 Labor Add-Ons:</strong> {a.addons.join(', ')}
                           </p>
                         )}
+                        {a.applyLoyaltyReward && (
+                          <p className="text-xs text-amber-800 font-bold mt-1">
+                            Driveway Rewards Credit Applied: -$35.00 Labor
+                          </p>
+                        )}
+                        {a.referralCodeUsed && (
+                          <p className="text-xs text-emerald-800 font-bold mt-1">
+                            Referral Code Applied ({a.referralCodeUsed}): -$5.00 First-Visit
+                            Discount
+                          </p>
+                        )}
                       </div>
                     </div>
 

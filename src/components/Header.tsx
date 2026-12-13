@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bell, Phone, X } from 'lucide-react';
-import type { CustomerNotification, SiteBranding, TabKey } from '../types/booking';
+import { ArrowRight, Award, Bell, Phone, X } from 'lucide-react';
+import type {
+  CustomerNotification,
+  LoyaltyMember,
+  SiteBranding,
+  TabKey,
+} from '../types/booking';
 import { BUSINESS_PHONE_DISPLAY, BUSINESS_PHONE_HREF } from '../utils/constants';
 import { formatRelativeTime } from '../utils/bookingLogic';
 import { BrandLogo } from './BrandLogo';
@@ -8,6 +13,7 @@ import { BrandLogo } from './BrandLogo';
 interface HeaderProps {
   activeTab: TabKey;
   siteBranding: SiteBranding;
+  loyaltyMember: LoyaltyMember | null;
   onSwitchTab: (tab: TabKey) => void;
   notifications: CustomerNotification[];
   hasPendingQuote: boolean;
@@ -26,6 +32,7 @@ const NAV_TABS: Array<{ key: TabKey; label: string; isPrimary?: boolean }> = [
   { key: 'book-now', label: 'Book Now', isPrimary: true },
   { key: 'services', label: 'Packages' },
   { key: 'service-area', label: 'Service Area' },
+  { key: 'meet-mechanic', label: 'Meet Your Mechanic' },
   { key: 'appointments', label: 'My Appointments' },
   { key: 'faq', label: 'FAQ' },
 ];
@@ -33,6 +40,7 @@ const NAV_TABS: Array<{ key: TabKey; label: string; isPrimary?: boolean }> = [
 export function Header({
   activeTab,
   siteBranding,
+  loyaltyMember,
   onSwitchTab,
   notifications,
   hasPendingQuote,
@@ -49,6 +57,8 @@ export function Header({
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   const unreadCount = notifications.filter((n) => n.unread).length;
+  const loyaltyLabel = loyaltyMember ? 'My Rewards' : 'Loyalty Sign In';
+  const hasUnlockedReward = Boolean(loyaltyMember && loyaltyMember.availableRewards > 0);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -64,20 +74,20 @@ export function Header({
     <header className="sticky top-0 z-40 bg-navy/95 backdrop-blur-md text-white border-b border-slate-700/70 shadow-lg">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         {/* Desktop 1-row / Mobile 2-row compact top bar */}
-        <div className="flex items-center justify-between gap-2 sm:gap-4 py-2.5">
+        <div className="flex items-center justify-between gap-2 py-2.5">
           {/* Zone 1: Brand Lockup */}
           <button
             type="button"
             onClick={() => onSwitchTab('how-it-works')}
-            className="flex items-center gap-2 sm:gap-3 group text-left min-w-0 shrink sm:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 rounded-xl"
+            className="flex items-center gap-2 group text-left min-w-0 shrink sm:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 rounded-xl"
             aria-label="Skip The Shop L.L.C. Home"
           >
             <BrandLogo
               variant="dark-surface"
               customLogoUrl={siteBranding.logoDataUrl}
-              className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 transition-transform duration-150 group-hover:scale-105"
+              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 transition-transform duration-150 group-hover:scale-105"
             />
-            <span className="font-slab font-extrabold text-[13px] sm:text-base lg:text-lg tracking-wide text-white whitespace-nowrap truncate sm:overflow-visible">
+            <span className="font-slab font-extrabold text-[13px] sm:text-[15px] tracking-wide text-white whitespace-nowrap truncate sm:overflow-visible">
               SKIP THE SHOP <span className="text-crimson-light">L.L.C.</span>
             </span>
           </button>
@@ -85,7 +95,7 @@ export function Header({
           {/* Zone 2: Desktop Single-Line Navigation Links */}
           <nav
             aria-label="Main Navigation"
-            className="hidden xl:flex items-center gap-1.5"
+            className="hidden xl:flex items-center gap-0.5"
           >
             {NAV_TABS.map((tab) => {
               const isActive = activeTab === tab.key;
@@ -96,7 +106,7 @@ export function Header({
                     type="button"
                     onClick={() => onSwitchTab(tab.key)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`whitespace-nowrap shrink-0 px-4 py-2 rounded-lg text-sm font-bold transition-colors flex items-center gap-1.5 ${
+                    className={`whitespace-nowrap shrink-0 px-2.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
                       isActive
                         ? 'bg-crimson text-white ring-2 ring-white/80'
                         : 'bg-crimson hover:bg-crimson-dark text-white'
@@ -113,7 +123,7 @@ export function Header({
                   type="button"
                   onClick={() => onSwitchTab(tab.key)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`whitespace-nowrap shrink-0 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5 ${
+                  className={`whitespace-nowrap shrink-0 px-2 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 ${
                     isActive
                       ? 'bg-white text-navy shadow-sm'
                       : 'text-chrome-light hover:text-white hover:bg-white/10'
@@ -130,14 +140,40 @@ export function Header({
             })}
           </nav>
 
-          {/* Zone 3: Call/Text + Notifications Bell */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Zone 3: Loyalty Sign In / My Rewards + Call/Text + Notifications Bell */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSwitchTab('loyalty')}
+              aria-current={activeTab === 'loyalty' ? 'page' : undefined}
+              className={`hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                activeTab === 'loyalty'
+                  ? 'bg-amber-400 text-navy border-amber-300 shadow-sm'
+                  : hasUnlockedReward
+                    ? 'bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border-amber-300/60'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-chrome/30'
+              }`}
+            >
+              <Award
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTab === 'loyalty' ? 'text-navy' : 'text-amber-300'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{loyaltyLabel}</span>
+              {hasUnlockedReward && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-black leading-none">
+                  $35
+                </span>
+              )}
+            </button>
+
             <a
               href={BUSINESS_PHONE_HREF}
-              className="inline-flex items-center gap-1 sm:gap-1.5 bg-white/10 hover:bg-white/20 border border-chrome/30 text-white font-semibold text-[11px] sm:text-sm px-2.5 sm:px-4 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums"
+              className="inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-chrome/30 text-white font-semibold text-[11px] sm:text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums"
             >
               <Phone className="w-3.5 h-3.5 text-crimson-light shrink-0" aria-hidden="true" />
-              <span className="hidden md:inline">Call/Text:</span>
+              <span className="hidden 2xl:inline">Call/Text:</span>
               <span>{BUSINESS_PHONE_DISPLAY}</span>
             </a>
 
@@ -146,7 +182,7 @@ export function Header({
               <button
                 type="button"
                 onClick={() => setDropdownOpen((o) => !o)}
-                className="relative p-2 sm:p-2.5 rounded-lg border border-slate-500/70 bg-navy-light/60 hover:bg-navy-light text-chrome-light hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="relative p-2 rounded-lg border border-slate-500/70 bg-navy-light/60 hover:bg-navy-light text-chrome-light hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label="Quote and Appointment Notifications"
                 aria-expanded={dropdownOpen}
               >
@@ -310,6 +346,19 @@ export function Header({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => onSwitchTab('loyalty')}
+            aria-current={activeTab === 'loyalty' ? 'page' : undefined}
+            className={`whitespace-nowrap shrink-0 px-3 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
+              activeTab === 'loyalty'
+                ? 'bg-amber-400 text-navy shadow-sm'
+                : 'bg-white/10 text-amber-200 hover:text-white hover:bg-white/20'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{loyaltyLabel}</span>
+          </button>
         </nav>
       </div>
 

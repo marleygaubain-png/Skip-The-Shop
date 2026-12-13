@@ -2,21 +2,33 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   cancelCloudAppointment,
+  completeGoogleRedirectSignIn,
   confirmCloudAppointment,
   createCloudAppointment,
+  createLoyaltyProfileCloud,
   declineCloudAppointment,
+  lookupReferralCodeCloud,
+  ownerAwardLoyaltyStampCloud,
+  ownerAwardReferrerStampCloud,
   ownerBlockSlotCloud,
   ownerCreateCloudAppointment,
   ownerDeleteCloudAppointment,
+  ownerRedeemAppointmentRewardCloud,
   ownerSendQuoteCloud,
   ownerUnblockSlotCloud,
+  ownerUpdateLoyaltyMemberCloud,
   ownerUpdateStatusCloud,
   ownerWipeDatabaseCloud,
   rescheduleCloudAppointment,
   saveSiteBrandingCloud,
+  sendPasswordResetCloud,
+  signInWithEmailPasswordCloud,
   signInWithGoogle,
   signOutUser,
+  signUpLoyaltyWithEmailPasswordCloud,
+  subscribeAllLoyaltyMembers,
   subscribeCustomerAppointments,
+  subscribeLoyaltyMember,
   subscribeOwnerAppointments,
   subscribePublicBookedSlots,
   subscribeSiteBranding,
@@ -27,7 +39,9 @@ import type {
   AppointmentStatus,
   BookedSlot,
   CustomerNotification,
+  LoyaltyMember,
   PackageName,
+  ReferralCodeLookupResult,
   ServiceRadiusResult,
   SiteBranding,
   TabKey,
@@ -41,6 +55,13 @@ import {
   sanitizeAppointmentInput,
 } from './utils/bookingLogic';
 import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
+import { formatEmailAuthError, formatGoogleAuthError } from './utils/authError';
+import {
+  applyStampDelta,
+  findMemberForAppointment,
+  normalizeReferralCodeInput,
+  redeemLoyaltyReward,
+} from './utils/loyaltyLogic';
 import { sanitizeBrandingInput } from './utils/ownerLogic';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -48,7 +69,9 @@ import { HowItWorksTab } from './components/HowItWorksTab';
 import { BookNowTab } from './components/BookNowTab';
 import { PackagesTab } from './components/PackagesTab';
 import { ServiceAreaTab } from './components/ServiceAreaTab';
+import { MeetMechanicTab } from './components/MeetMechanicTab';
 import { AppointmentsTab } from './components/AppointmentsTab';
+import { LoyaltyTab } from './components/LoyaltyTab';
 import { FaqTab } from './components/FaqTab';
 import {
   CancelModal,
@@ -61,12 +84,16 @@ import { OwnerPortal } from './components/owner/OwnerPortal';
 const LOCAL_APPOINTMENTS_KEY = 'sts_customer_appointments_v1';
 const LOCAL_BLOCKS_KEY = 'sts_owner_manual_blocks_v1';
 const LOCAL_BRANDING_KEY = 'sts_site_branding_v1';
+const LOCAL_LOYALTY_MEMBERS_KEY = 'sts_loyalty_members_v1';
 
 const EMPTY_BRANDING: SiteBranding = {
   logoDataUrl: '',
   bannerDataUrl: '',
   heroHeadline: '',
   heroSubheadline: '',
+  mechanicPhotoDataUrl: '',
+  mechanicName: '',
+  mechanicBio: '',
   updatedAt: null,
 };
 
@@ -126,6 +153,25 @@ function saveLocalBranding(branding: SiteBranding): void {
   }
 }
 
+function loadLocalLoyaltyMembers(): LoyaltyMember[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_LOYALTY_MEMBERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LoyaltyMember[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalLoyaltyMembers(members: LoyaltyMember[]): void {
+  try {
+    window.localStorage.setItem(LOCAL_LOYALTY_MEMBERS_KEY, JSON.stringify(members));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export default function App() {
   const [viewMode, setViewMode] = useState<'customer' | 'owner'>(() =>
     window.location.pathname.startsWith('/owner') || window.location.hash === '#owner'
@@ -136,6 +182,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('how-it-works');
   const [selectedPackage, setSelectedPackage] = useState<PackageName>('Full Service Package');
   const [prefillAddress, setPrefillAddress] = useState('');
+  const [pendingApplyReward, setPendingApplyReward] = useState(false);
 
   // Auth & Firestore state
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -147,6 +194,13 @@ export default function App() {
   const [localBlockedSlots, setLocalBlockedSlots] = useState<BookedSlot[]>(loadLocalBlocks);
   const [cloudBranding, setCloudBranding] = useState<SiteBranding | null>(null);
   const [localBranding, setLocalBranding] = useState<SiteBranding>(loadLocalBranding);
+
+  // Driveway Rewards Loyalty state
+  const [cloudLoyaltyMember, setCloudLoyaltyMember] = useState<LoyaltyMember | null>(null);
+  const [ownerCloudLoyaltyMembers, setOwnerCloudLoyaltyMembers] = useState<LoyaltyMember[]>([]);
+  const [localLoyaltyMembers, setLocalLoyaltyMembers] = useState<LoyaltyMember[]>(
+    loadLocalLoyaltyMembers
+  );
 
   // Notifications & Alerts
   const [notifications, setNotifications] = useState<CustomerNotification[]>([]);
@@ -179,12 +233,16 @@ export default function App() {
   );
 
   const showToast = useCallback(
-    (message: string, tone: 'success' | 'error' | 'info' = 'success') => {
+    (
+      message: string,
+      tone: 'success' | 'error' | 'info' = 'success',
+      durationMs = 4200
+    ) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setToasts((prev) => [...prev, { id, message, tone }]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4200);
+      }, durationMs);
     },
     []
   );
@@ -202,6 +260,10 @@ export default function App() {
     saveLocalBranding(localBranding);
   }, [localBranding]);
 
+  useEffect(() => {
+    saveLocalLoyaltyMembers(localLoyaltyMembers);
+  }, [localLoyaltyMembers]);
+
   // Sync browser back/forward navigation between / and /owner
   useEffect(() => {
     const onPopState = () => {
@@ -215,14 +277,27 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Firebase Auth listener
+  // Firebase Auth listener + handle redirect return on standalone hosts (e.g. mobile/Vercel)
   useEffect(() => {
     const unsub = subscribeToAuth((user) => {
       setAuthUser(user);
       setAuthReady(true);
     });
+
+    void completeGoogleRedirectSignIn()
+      .then((redirectUser) => {
+        if (redirectUser) {
+          showToast('Signed in with Google! Live cloud sync is now active.');
+        }
+      })
+      .catch((err) => {
+        const formatted = formatGoogleAuthError(err, window.location.hostname);
+        console.error('Google redirect sign-in error:', formatted.code, err);
+        showToast(formatted.message, formatted.tone, formatted.durationMs);
+      });
+
     return unsub;
-  }, []);
+  }, [showToast]);
 
   // Public Booked Slots real-time listener (non-PII, includes owner manual blocks)
   useEffect(() => {
@@ -240,13 +315,14 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Owner cloud appointments live listener (only when verified owner)
+  // Owner cloud appointments & loyalty members live listeners (only when verified owner)
   useEffect(() => {
     if (!authReady || !isVerifiedOwner) {
       setOwnerCloudAppointments([]);
+      setOwnerCloudLoyaltyMembers([]);
       return;
     }
-    const unsub = subscribeOwnerAppointments(
+    const unsubAppts = subscribeOwnerAppointments(
       (items) => {
         setOwnerCloudAppointments(items);
       },
@@ -254,12 +330,35 @@ export default function App() {
         console.warn('Owner appointments listener warning:', err.message);
       }
     );
-    return unsub;
+    const unsubMembers = subscribeAllLoyaltyMembers(
+      (members) => {
+        setOwnerCloudLoyaltyMembers(members);
+      },
+      (err) => {
+        console.warn('Owner loyalty members listener warning:', err.message);
+      }
+    );
+    return () => {
+      unsubAppts();
+      unsubMembers();
+    };
   }, [authReady, isVerifiedOwner]);
 
-  // Push local guest bookings up to Firestore automatically once customer signs in with Google
+  // Customer Loyalty Member live listener (works for Email/Password & Google users)
   useEffect(() => {
-    if (!authReady || !authUser?.uid || !authUser.emailVerified || isVerifiedOwner) return;
+    if (!authReady || !authUser?.uid) {
+      setCloudLoyaltyMember(null);
+      return;
+    }
+    const unsub = subscribeLoyaltyMember(authUser.uid, (member) => {
+      setCloudLoyaltyMember(member);
+    });
+    return unsub;
+  }, [authReady, authUser]);
+
+  // Push local guest bookings up to Firestore automatically once customer signs in
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || isVerifiedOwner) return;
     if (localAppointments.length === 0) return;
 
     const unsynced = localAppointments.filter(
@@ -293,7 +392,7 @@ export default function App() {
 
   // Customer cloud appointments live listener + quote change notifications
   useEffect(() => {
-    if (!authReady || !authUser?.uid || !authUser.emailVerified) {
+    if (!authReady || !authUser?.uid) {
       setCloudAppointments([]);
       initialCloudLoadRef.current = false;
       return;
@@ -414,6 +513,25 @@ export default function App() {
     return [...cloudSource, ...localOnly].sort((a, b) => b.createdAt - a.createdAt);
   }, [isVerifiedOwner, ownerCloudAppointments, cloudAppointments, localAppointments]);
 
+  const ownerLoyaltyMembers = useMemo(() => {
+    const cloudSource = isVerifiedOwner
+      ? ownerCloudLoyaltyMembers
+      : cloudLoyaltyMember
+        ? [cloudLoyaltyMember]
+        : [];
+    const cloudUids = new Set(cloudSource.map((m) => m.uid));
+    const localOnly = localLoyaltyMembers.filter((m) => !cloudUids.has(m.uid));
+    return [...cloudSource, ...localOnly].sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [isVerifiedOwner, ownerCloudLoyaltyMembers, cloudLoyaltyMember, localLoyaltyMembers]);
+
+  const activeLoyaltyMember = useMemo(() => {
+    if (cloudLoyaltyMember) return cloudLoyaltyMember;
+    if (authUser?.uid) {
+      return localLoyaltyMembers.find((m) => m.uid === authUser.uid) ?? null;
+    }
+    return null;
+  }, [cloudLoyaltyMember, authUser, localLoyaltyMembers]);
+
   const hasPendingQuote = useMemo(
     () => mergedAppointments.some((a) => normalizeStatus(a.status) === 'Quoted'),
     [mergedAppointments]
@@ -441,10 +559,14 @@ export default function App() {
 
   const handleSignInWithGoogle = useCallback(async () => {
     try {
-      await signInWithGoogle();
-      showToast('Signed in with Google! Live cloud sync is now active.');
-    } catch {
-      showToast('Sign-in was cancelled or blocked by your browser.', 'info');
+      const user = await signInWithGoogle();
+      if (user) {
+        showToast('Signed in with Google! Live cloud sync is now active.');
+      }
+    } catch (err) {
+      const formatted = formatGoogleAuthError(err, window.location.hostname);
+      console.error('Google sign-in error:', formatted.code, err);
+      showToast(formatted.message, formatted.tone, formatted.durationMs);
     }
   }, [showToast]);
 
@@ -471,10 +593,132 @@ export default function App() {
     }
   }, [showToast]);
 
+  // ==================== LOYALTY AUTH & REFERRAL HANDLERS ====================
+  const handleLoyaltySignUp = useCallback(
+    async (params: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      password: string;
+      phone: string;
+    }) => {
+      try {
+        const { member } = await signUpLoyaltyWithEmailPasswordCloud(params);
+        setCloudLoyaltyMember(member);
+        showToast(
+          `Welcome to Driveway Rewards, ${member.firstName}! Your referral code is ${member.referralCode}.`
+        );
+      } catch (err) {
+        const formatted = formatEmailAuthError(err);
+        showToast(formatted.message, formatted.tone, formatted.durationMs);
+        throw new Error(formatted.message);
+      }
+    },
+    [showToast]
+  );
+
+  const handleCompleteLoyaltyProfile = useCallback(
+    async (params: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone: string;
+    }) => {
+      if (!authUser?.uid) {
+        throw new Error('Please sign in first.');
+      }
+      const member = await createLoyaltyProfileCloud(authUser.uid, params);
+      setCloudLoyaltyMember(member);
+      showToast(
+        `Driveway Rewards activated! Your referral code is ${member.referralCode}.`
+      );
+    },
+    [authUser, showToast]
+  );
+
+  const handleLoyaltySignIn = useCallback(
+    async (email: string, password: string) => {
+      try {
+        await signInWithEmailPasswordCloud(email, password);
+        showToast('Signed in to Driveway Rewards!');
+      } catch (err) {
+        const formatted = formatEmailAuthError(err);
+        showToast(formatted.message, formatted.tone, formatted.durationMs);
+        throw new Error(formatted.message);
+      }
+    },
+    [showToast]
+  );
+
+  const handleLoyaltyForgotPassword = useCallback(
+    async (email: string) => {
+      try {
+        await sendPasswordResetCloud(email);
+        showToast(`Password reset email sent to ${email}.`, 'info');
+      } catch (err) {
+        const formatted = formatEmailAuthError(err);
+        showToast(formatted.message, formatted.tone, formatted.durationMs);
+        throw new Error(formatted.message);
+      }
+    },
+    [showToast]
+  );
+
+  const handleBookWithLoyaltyReward = useCallback(() => {
+    setPendingApplyReward(true);
+    handleSwitchTab('book-now');
+    showToast('$35 Driveway Rewards Labor Credit pre-applied to your booking!');
+  }, [handleSwitchTab, showToast]);
+
+  const handleLookupReferralCode = useCallback(
+    async (rawCode: string): Promise<ReferralCodeLookupResult> => {
+      const normalized = normalizeReferralCodeInput(rawCode);
+      if (
+        activeLoyaltyMember &&
+        normalizeReferralCodeInput(activeLoyaltyMember.referralCode) === normalized
+      ) {
+        return {
+          valid: false,
+          code: normalized,
+          error:
+            'You cannot apply your own referral code. Share it with friends & family instead!',
+        };
+      }
+
+      const cloudResult = await lookupReferralCodeCloud(rawCode, authUser?.uid);
+      if (cloudResult.valid) {
+        return cloudResult;
+      }
+
+      // Check local loyalty members fallback (for local session mode testing)
+      const localMatch = localLoyaltyMembers.find(
+        (m) => normalizeReferralCodeInput(m.referralCode) === normalized
+      );
+      if (localMatch) {
+        if (authUser?.uid && localMatch.uid === authUser.uid) {
+          return {
+            valid: false,
+            code: normalized,
+            error:
+              'You cannot apply your own referral code. Share it with friends & family instead!',
+          };
+        }
+        return {
+          valid: true,
+          code: normalized,
+          ownerUid: localMatch.uid,
+        };
+      }
+
+      return cloudResult;
+    },
+    [activeLoyaltyMember, authUser, localLoyaltyMembers]
+  );
+
   // ==================== CUSTOMER ACTIONS ====================
   const handleCreateAppointment = useCallback(
     async (draft: Omit<Appointment, 'id'>): Promise<Appointment> => {
-      if (authUser?.uid && authUser.emailVerified) {
+      if (authUser?.uid) {
         const created = await createCloudAppointment(authUser.uid, draft);
         return created;
       }
@@ -673,6 +917,176 @@ export default function App() {
     [isVerifiedOwner, showToast]
   );
 
+  const handleOwnerRedeemAppointmentReward = useCallback(
+    async (appointment: Appointment, member: LoyaltyMember) => {
+      if (appointment.loyaltyRewardRedeemed) return;
+      if (isVerifiedOwner && appointment.source === 'cloud' && member.source === 'cloud') {
+        const res = await ownerRedeemAppointmentRewardCloud(appointment, member);
+        if (res.redeemed) {
+          showToast(
+            `Redeemed 1× $35 Loyalty Reward for ${member.name} (${res.nextMember.availableRewards} remaining).`
+          );
+        } else {
+          showToast(`${member.name} has no available $35 rewards to redeem.`, 'error');
+        }
+        return;
+      }
+
+      const res = redeemLoyaltyReward(member, {
+        note: `Redeemed $35 Labor Credit on ${appointment.code}`,
+        appointmentCode: appointment.code,
+      });
+      if (!res.redeemed) {
+        showToast(`${member.name} has no available $35 rewards to redeem.`, 'error');
+        return;
+      }
+      setLocalLoyaltyMembers((prev) =>
+        prev.map((m) => (m.uid === member.uid ? res.nextMember : m))
+      );
+      setLocalAppointments((prev) =>
+        prev.map((a) =>
+          a.id === appointment.id
+            ? { ...a, loyaltyRewardRedeemed: true, updatedAt: Date.now() }
+            : a
+        )
+      );
+      showToast(
+        `Redeemed 1× $35 Loyalty Reward for ${member.name} (${res.nextMember.availableRewards} remaining).`
+      );
+    },
+    [isVerifiedOwner, showToast]
+  );
+
+  const handleOwnerAwardLoyaltyStamp = useCallback(
+    async (appointment: Appointment, member: LoyaltyMember) => {
+      if (appointment.loyaltyStampAwarded) return;
+      if (isVerifiedOwner && appointment.source === 'cloud' && member.source === 'cloud') {
+        const { nextMember, unlockedRewardsCount } = await ownerAwardLoyaltyStampCloud(
+          appointment,
+          member
+        );
+        showToast(
+          unlockedRewardsCount > 0
+            ? `+1 Stamp awarded to ${member.name}! 4 stamps reached — $35 Labor Credit unlocked!`
+            : `+1 Stamp awarded to ${member.name} (${nextMember.stamps}/4 stamps).`
+        );
+        return;
+      }
+
+      const vehicleLabel =
+        `${appointment.year} ${appointment.make} ${appointment.model}`.trim() || 'Oil Change';
+      const { nextMember, unlockedRewardsCount } = applyStampDelta(member, 1, {
+        note: `Completed oil change (${vehicleLabel})`,
+        type: 'stamp',
+        appointmentCode: appointment.code,
+        incrementLifetimeServices: true,
+      });
+      setLocalLoyaltyMembers((prev) =>
+        prev.map((m) => (m.uid === member.uid ? nextMember : m))
+      );
+      setLocalAppointments((prev) =>
+        prev.map((a) =>
+          a.id === appointment.id
+            ? { ...a, loyaltyStampAwarded: true, updatedAt: Date.now() }
+            : a
+        )
+      );
+      showToast(
+        unlockedRewardsCount > 0
+          ? `+1 Stamp awarded to ${member.name}! 4 stamps reached — $35 Labor Credit unlocked!`
+          : `+1 Stamp awarded to ${member.name} (${nextMember.stamps}/4 stamps).`
+      );
+    },
+    [isVerifiedOwner, showToast]
+  );
+
+  const handleOwnerAwardReferrerStamp = useCallback(
+    async (appointment: Appointment, referrer: LoyaltyMember) => {
+      if (appointment.referrerStampAwarded) return;
+      if (isVerifiedOwner && appointment.source === 'cloud' && referrer.source === 'cloud') {
+        const { nextMember, unlockedRewardsCount } = await ownerAwardReferrerStampCloud(
+          appointment,
+          referrer
+        );
+        showToast(
+          unlockedRewardsCount > 0
+            ? `+1 Referral Bonus Stamp awarded to ${referrer.name} — $35 Labor Credit unlocked!`
+            : `+1 Referral Bonus Stamp awarded to ${referrer.name} (${nextMember.stamps}/4 stamps).`
+        );
+        return;
+      }
+
+      const { nextMember, unlockedRewardsCount } = applyStampDelta(referrer, 1, {
+        note: `Referral bonus: ${appointment.customerName} completed first service (${appointment.code})`,
+        type: 'referral-bonus',
+        appointmentCode: appointment.code,
+        incrementLifetimeServices: false,
+      });
+      setLocalLoyaltyMembers((prev) =>
+        prev.map((m) => (m.uid === referrer.uid ? nextMember : m))
+      );
+      setLocalAppointments((prev) =>
+        prev.map((a) =>
+          a.id === appointment.id
+            ? { ...a, referrerStampAwarded: true, updatedAt: Date.now() }
+            : a
+        )
+      );
+      showToast(
+        unlockedRewardsCount > 0
+          ? `+1 Referral Bonus Stamp awarded to ${referrer.name} — $35 Labor Credit unlocked!`
+          : `+1 Referral Bonus Stamp awarded to ${referrer.name} (${nextMember.stamps}/4 stamps).`
+      );
+    },
+    [isVerifiedOwner, showToast]
+  );
+
+  const handleOwnerManualAdjustStamps = useCallback(
+    async (member: LoyaltyMember, delta: 1 | -1) => {
+      const { nextMember, unlockedRewardsCount } = applyStampDelta(member, delta, {
+        note: delta > 0 ? 'Owner manual +1 stamp adjustment' : 'Owner manual -1 stamp adjustment',
+        type: 'manual-adjustment',
+        incrementLifetimeServices: false,
+      });
+      if (isVerifiedOwner && member.source === 'cloud') {
+        await ownerUpdateLoyaltyMemberCloud(nextMember);
+      } else {
+        setLocalLoyaltyMembers((prev) =>
+          prev.map((m) => (m.uid === member.uid ? nextMember : m))
+        );
+      }
+      showToast(
+        unlockedRewardsCount > 0
+          ? `${member.name} reached 4 stamps — $35 Labor Credit unlocked!`
+          : `Updated ${member.name}: ${nextMember.stamps}/4 stamps.`
+      );
+    },
+    [isVerifiedOwner, showToast]
+  );
+
+  const handleOwnerManualRedeemReward = useCallback(
+    async (member: LoyaltyMember) => {
+      const res = redeemLoyaltyReward(member, {
+        note: 'Owner manual $35 Labor Credit redemption',
+      });
+      if (!res.redeemed) {
+        showToast(`${member.name} has no available rewards to redeem.`, 'error');
+        return;
+      }
+      if (isVerifiedOwner && member.source === 'cloud') {
+        await ownerUpdateLoyaltyMemberCloud(res.nextMember);
+      } else {
+        setLocalLoyaltyMembers((prev) =>
+          prev.map((m) => (m.uid === member.uid ? res.nextMember : m))
+        );
+      }
+      showToast(
+        `Redeemed 1× $35 reward for ${member.name} (${res.nextMember.availableRewards} remaining).`
+      );
+    },
+    [isVerifiedOwner, showToast]
+  );
+
   const handleOwnerUpdateStatus = useCallback(
     async (appointment: Appointment, newStatus: AppointmentStatus) => {
       if (newStatus === 'Confirmed') {
@@ -694,17 +1108,35 @@ export default function App() {
       if (isVerifiedOwner && appointment.source === 'cloud') {
         await ownerUpdateStatusCloud(appointment, newStatus);
         showToast(`${appointment.code} marked as ${newStatus}.`);
-        return;
+      } else {
+        setLocalAppointments((prev) =>
+          prev.map((a) =>
+            a.id === appointment.id ? { ...a, status: newStatus, updatedAt: Date.now() } : a
+          )
+        );
+        showToast(`${appointment.code} marked as ${newStatus}.`);
       }
 
-      setLocalAppointments((prev) =>
-        prev.map((a) =>
-          a.id === appointment.id ? { ...a, status: newStatus, updatedAt: Date.now() } : a
-        )
-      );
-      showToast(`${appointment.code} marked as ${newStatus}.`);
+      // Automatically decrement available $35 reward when a reward booking is marked Completed
+      if (
+        newStatus === 'Completed' &&
+        appointment.applyLoyaltyReward &&
+        !appointment.loyaltyRewardRedeemed
+      ) {
+        const matched = findMemberForAppointment(appointment, ownerLoyaltyMembers);
+        if (matched && matched.availableRewards > 0) {
+          await handleOwnerRedeemAppointmentReward(appointment, matched);
+        }
+      }
     },
-    [isVerifiedOwner, ownerAppointments, combinedBookedSlots, showToast]
+    [
+      isVerifiedOwner,
+      ownerAppointments,
+      combinedBookedSlots,
+      ownerLoyaltyMembers,
+      handleOwnerRedeemAppointmentReward,
+      showToast,
+    ]
   );
 
   const handleOwnerDeleteBooking = useCallback(
@@ -804,9 +1236,9 @@ export default function App() {
       setLocalBranding(clean);
       if (isVerifiedOwner) {
         await saveSiteBrandingCloud(clean);
-        showToast('Site banner, logo & hero copy published live to Firestore!');
+        showToast('Site photos, branding & mechanic bio published live to Firestore!');
       } else {
-        showToast('Branding updated live on the Customer Site!');
+        showToast('Site photos & mechanic bio updated live on the Customer Site!');
       }
     },
     [isVerifiedOwner, showToast]
@@ -842,6 +1274,7 @@ export default function App() {
         isVerifiedOwner={isVerifiedOwner}
         appointments={ownerAppointments}
         bookedSlots={combinedBookedSlots}
+        loyaltyMembers={ownerLoyaltyMembers}
         siteBranding={effectiveSiteBranding}
         toasts={toasts}
         onSignInWithGoogle={() => void handleSignInWithGoogle()}
@@ -850,6 +1283,11 @@ export default function App() {
         onCreateOwnerBooking={handleOwnerCreateBooking}
         onSendQuote={handleOwnerSendQuote}
         onUpdateStatus={handleOwnerUpdateStatus}
+        onAwardLoyaltyStamp={handleOwnerAwardLoyaltyStamp}
+        onAwardReferrerStamp={handleOwnerAwardReferrerStamp}
+        onRedeemAppointmentReward={handleOwnerRedeemAppointmentReward}
+        onManualAdjustStamps={handleOwnerManualAdjustStamps}
+        onManualRedeemReward={handleOwnerManualRedeemReward}
         onDeleteBooking={handleOwnerDeleteBooking}
         onBlockSlot={handleOwnerBlockSlot}
         onUnblockSlot={handleOwnerUnblockSlot}
@@ -867,6 +1305,7 @@ export default function App() {
       <Header
         activeTab={activeTab}
         siteBranding={effectiveSiteBranding}
+        loyaltyMember={activeLoyaltyMember}
         onSwitchTab={handleSwitchTab}
         notifications={notifications}
         hasPendingQuote={hasPendingQuote}
@@ -904,7 +1343,11 @@ export default function App() {
             prefillAddress={prefillAddress}
             appointments={mergedAppointments}
             publicBookedSlots={combinedBookedSlots}
-            isSignedIn={Boolean(authUser?.emailVerified)}
+            isSignedIn={Boolean(authUser?.uid)}
+            loyaltyMember={activeLoyaltyMember}
+            pendingApplyReward={pendingApplyReward}
+            onClearPendingReward={() => setPendingApplyReward(false)}
+            onLookupReferralCode={handleLookupReferralCode}
             onSignInWithGoogle={() => void handleSignInWithGoogle()}
             browserNotifPermission={browserNotifPermission}
             onRequestBrowserAlerts={() => void handleRequestBrowserAlerts()}
@@ -931,11 +1374,18 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'meet-mechanic' && (
+          <MeetMechanicTab
+            siteBranding={effectiveSiteBranding}
+            onSwitchTab={handleSwitchTab}
+          />
+        )}
+
         {activeTab === 'appointments' && (
           <AppointmentsTab
             appointments={mergedAppointments}
             userEmail={authUser?.email ?? null}
-            isSignedIn={Boolean(authUser?.emailVerified)}
+            isSignedIn={Boolean(authUser?.uid)}
             onSignInWithGoogle={() => void handleSignInWithGoogle()}
             onSignOut={() => void handleSignOut()}
             browserNotifPermission={browserNotifPermission}
@@ -946,6 +1396,23 @@ export default function App() {
             onOpenCancel={(appt) => setCancelModalAppt(appt)}
             onSwitchTab={handleSwitchTab}
             highlightAppointmentId={highlightAppointmentId}
+          />
+        )}
+
+        {activeTab === 'loyalty' && (
+          <LoyaltyTab
+            member={activeLoyaltyMember}
+            authEmail={authUser?.email ?? null}
+            authDisplayName={authUser?.displayName ?? null}
+            isSignedInWithoutProfile={Boolean(authUser?.uid && !activeLoyaltyMember)}
+            onSignUp={handleLoyaltySignUp}
+            onCompleteProfile={handleCompleteLoyaltyProfile}
+            onSignIn={handleLoyaltySignIn}
+            onForgotPassword={handleLoyaltyForgotPassword}
+            onSignOut={handleSignOut}
+            onBookWithReward={handleBookWithLoyaltyReward}
+            onSwitchTab={handleSwitchTab}
+            onShowToast={showToast}
           />
         )}
 

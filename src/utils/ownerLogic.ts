@@ -134,15 +134,17 @@ export function buildQuoteEmailHref(params: {
   laborPrice: number;
   partsQuote: number;
   mechanicNote?: string;
+  ownerName?: string;
 }): string {
   const total = computeQuoteTotal(params.laborPrice, params.partsQuote);
-  const subject = `Your Mobile Oil Change Quote (${params.code}) — $${formatCurrency(total)} Total`;
+  const ownerName = params.ownerName?.trim() || 'Ryan Greaux';
+  const subject = `Your Mobile Oil Change Quote (${params.code}) — $${formatCurrency(total)} Total | Skip The Shop L.L.C.`;
   const noteBlock = params.mechanicNote?.trim()
     ? `\nMechanic Note: ${params.mechanicNote.trim()}\n`
     : '';
   const body =
     `Hi ${params.customerName || 'Valued Customer'},\n\n` +
-    `Your Skip The Shop L.L.C. mobile oil change quote is ready:\n` +
+    `Your Skip The Shop L.L.C. mobile oil change quote is ready:\n\n` +
     `Confirmation Code: ${params.code}\n` +
     `Vehicle: ${params.vehicleTitle}\n` +
     `Requested Slot: ${params.date} at ${params.timeFrame}\n` +
@@ -150,8 +152,12 @@ export function buildQuoteEmailHref(params: {
     `Oil / Filter / Parts: $${formatCurrency(params.partsQuote)}\n` +
     `Estimated Total: $${formatCurrency(total)}\n` +
     `${noteBlock}\n` +
-    `Visit My Appointments on our website to Confirm or Decline with one tap, or call/text (385) 333-8263.\n\n` +
-    `— Skip The Shop L.L.C. (Licensed & Insured)`;
+    `Visit My Appointments on our website to Confirm or Decline with one tap, reply to this email, or call/text (385) 333-8263.\n\n` +
+    `Best regards,\n\n` +
+    `${ownerName}, Owner\n` +
+    `Skip The Shop L.L.C. | Mobile Oil Changes\n` +
+    `Licensed & Insured · Herriman, UT\n` +
+    `Call/Text: (385) 333-8263`;
   return `mailto:${encodeURIComponent(params.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -221,6 +227,8 @@ export function classifyScheduleSlot(
 export function sanitizeBrandingInput(draft: Partial<SiteBranding>): SiteBranding {
   const logo = typeof draft.logoDataUrl === 'string' ? draft.logoDataUrl.trim() : '';
   const banner = typeof draft.bannerDataUrl === 'string' ? draft.bannerDataUrl.trim() : '';
+  const mechanicPhoto =
+    typeof draft.mechanicPhotoDataUrl === 'string' ? draft.mechanicPhotoDataUrl.trim() : '';
   const headline =
     typeof draft.heroHeadline === 'string'
       ? draft.heroHeadline.trim().slice(0, BRANDING_LIMITS.headlineMax)
@@ -229,14 +237,34 @@ export function sanitizeBrandingInput(draft: Partial<SiteBranding>): SiteBrandin
     typeof draft.heroSubheadline === 'string'
       ? draft.heroSubheadline.trim().slice(0, BRANDING_LIMITS.subheadlineMax)
       : '';
+  const mechanicName =
+    typeof draft.mechanicName === 'string'
+      ? draft.mechanicName.trim().slice(0, BRANDING_LIMITS.mechanicNameMax)
+      : '';
+  const mechanicBio =
+    typeof draft.mechanicBio === 'string'
+      ? draft.mechanicBio.trim().slice(0, BRANDING_LIMITS.mechanicBioMax)
+      : '';
 
   return {
     logoDataUrl: logo.length <= BRANDING_LIMITS.logoMaxLength ? logo : '',
     bannerDataUrl: banner.length <= BRANDING_LIMITS.bannerMaxLength ? banner : '',
     heroHeadline: headline,
     heroSubheadline: subheadline,
+    mechanicPhotoDataUrl:
+      mechanicPhoto.length <= BRANDING_LIMITS.mechanicPhotoMaxLength ? mechanicPhoto : '',
+    mechanicName,
+    mechanicBio,
     updatedAt: typeof draft.updatedAt === 'number' ? draft.updatedAt : null,
   };
+}
+
+export function splitBioParagraphs(bioText: string): string[] {
+  return bioText
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}|\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph.length > 0);
 }
 
 export async function compressImageFileToDataUrl(

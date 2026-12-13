@@ -3,7 +3,9 @@ export type TabKey =
   | 'book-now'
   | 'services'
   | 'service-area'
+  | 'meet-mechanic'
   | 'appointments'
+  | 'loyalty'
   | 'faq';
 
 export type PackageName = 'Full Service Package' | 'Basic Service';
@@ -17,7 +19,7 @@ export type AppointmentStatus =
   | 'Quote Declined'
   | 'Cancelled';
 
-export type OwnerTabKey = 'dispatch' | 'schedule' | 'branding';
+export type OwnerTabKey = 'dispatch' | 'schedule' | 'loyalty' | 'branding';
 
 export type OwnerStatusFilter =
   | 'All'
@@ -28,11 +30,57 @@ export type OwnerStatusFilter =
   | 'Completed'
   | 'DeclinedOrCancelled';
 
+export type LoyaltyHistoryEventType =
+  | 'stamp'
+  | 'referral-bonus'
+  | 'reward-unlocked'
+  | 'reward-redeemed'
+  | 'manual-adjustment';
+
+export interface LoyaltyHistoryEntry {
+  id: string;
+  date: string;
+  timestamp: number;
+  type: LoyaltyHistoryEventType;
+  deltaStamps: number;
+  deltaRewards: number;
+  note: string;
+  appointmentCode?: string;
+}
+
+export interface LoyaltyMember {
+  uid: string;
+  firstName: string;
+  lastName: string;
+  name: string;
+  email: string;
+  phone: string;
+  stamps: number;
+  availableRewards: number;
+  lifetimeServices: number;
+  referralCode: string;
+  referredBy?: string;
+  history: LoyaltyHistoryEntry[];
+  createdAt: number;
+  updatedAt: number;
+  source?: 'cloud' | 'local';
+}
+
+export interface ReferralCodeLookupResult {
+  valid: boolean;
+  code: string;
+  ownerUid?: string;
+  error?: string;
+}
+
 export interface SiteBranding {
   logoDataUrl: string;
   bannerDataUrl: string;
   heroHeadline: string;
   heroSubheadline: string;
+  mechanicPhotoDataUrl?: string;
+  mechanicName?: string;
+  mechanicBio?: string;
   updatedAt: number | null;
 }
 
@@ -70,6 +118,12 @@ export interface Appointment {
   customerDeclineNote: string;
   status: AppointmentStatus;
   quoteUpdatedAt: number | null;
+  applyLoyaltyReward?: boolean;
+  referralCodeUsed?: string;
+  referrerUid?: string;
+  loyaltyStampAwarded?: boolean;
+  referrerStampAwarded?: boolean;
+  loyaltyRewardRedeemed?: boolean;
   createdAt: number;
   updatedAt: number;
   source?: 'cloud' | 'local';

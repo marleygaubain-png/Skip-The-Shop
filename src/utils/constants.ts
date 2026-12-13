@@ -42,11 +42,27 @@ export const DEFAULT_HERO_HEADLINE =
 export const DEFAULT_HERO_SUBHEADLINE =
   'Clean, convenient oil changes at your home or workplace—flat-rate labor ($35 Basic or $50 Full Service), upfront itemized quotes before you confirm, no hidden fees.';
 
+export const DEFAULT_MECHANIC_PHOTO_URL =
+  '/src/assets/images/mechanic_portrait_1797147278087.jpg';
+
+export const DEFAULT_MECHANIC_NAME = 'Ryan Greaux';
+
+export const DEFAULT_MECHANIC_BIO = [
+  'My name is Ryan Greaux. I was born in California, raised in St. Thomas, Virgin Islands, and moved to Utah in 2010 for automotive training. I attended the Clearfield Job Corps Center for just under three years and met my wife at this center as well. After I graduated from this trade school in 2012, I worked at a Buick GMC dealership in Layton. After ending two years of work at the dealership, I began work at the Layton Walmart automotive shop, where I found my passion for quick oil changes and tire services. I absolutely enjoy helping people with my knowledge of cars—whether it’s performing services or simply talking the talk with people about the ins and outs of vehicles.',
+  'After nearly ten years of working in the Layton shop, my wife and I moved out of state to experience life away from Utah; however, we found ourselves returning about a year and a half later. We chose the Herriman area as it is closer to my wife’s side of the family, and with now three kids, we definitely needed the extra help. My wife continued her overnight jobs, and I returned to a Walmart automotive shop in West Valley City. After about six months, I realized how difficult it was to maintain a full-time position and three kids at home while my wife was working overnights. Scheduling sitters was getting difficult, and sleep schedules were constantly interrupted. At times, I would have to miss work to take care of my kids or go to appointments, and I could tell my managers weren’t pleased.',
+  'One day, the idea came to mind about performing mobile oil changes for other parents out there, since I understood the struggle of having to fit in that extra quarterly errand. For years, I’ve watched parents come into the Walmart shop with their kids and sigh heavily when they realized the wait times. No one wants to wait up to two hours for an oil change, especially with screaming kids at their hip. I came up with the idea of Skip The Shop in hopes of helping not only other parents, but customers in general with their basic vehicle maintenance needs. Performing these services allows me to have my own schedule and be at home more for my family.',
+  'I am very particular about the work I perform, and I treat every vehicle as if it were my own. I am dedicated, reliable, prompt, and honest. My absolute promise to my customers is that you will never have to worry about getting ripped off or overcharged. I have watched mistakes be made and customers get overcharged and taken advantage of, and it makes me sick to my stomach. My labor and travel costs are a flat rate depending on which service you choose, and you only pay for what you need in parts, such as oil and an oil filter. The full service will include fluid top-offs where applicable, and if you have any special requests, I am happy to consider them.',
+  'With over ten years of experience, I can safely say I have performed well over 50,000 oil changes. You can put your trust in me and consider having your future vehicle maintenance needs performed at your convenience. Skip The Shop and never wait in line again!',
+].join('\n\n');
+
 export const BRANDING_LIMITS = {
   logoMaxLength: 200000,
   bannerMaxLength: 400000,
+  mechanicPhotoMaxLength: 240000,
   headlineMax: 110,
   subheadlineMax: 180,
+  mechanicNameMax: 80,
+  mechanicBioMax: 5000,
 } as const;
 
 export const SERVICE_PACKAGES: Record<

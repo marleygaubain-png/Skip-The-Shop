@@ -409,5 +409,15 @@ export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<A
     customerDeclineNote: input.customerDeclineNote
       .trim()
       .slice(0, BLUEPRINT_LIMITS.customerDeclineNoteMax),
+    applyLoyaltyReward: Boolean(input.applyLoyaltyReward),
+    referralCodeUsed: String(input.referralCodeUsed || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 16),
+    referrerUid: String(input.referrerUid || '').trim().slice(0, 128),
+    loyaltyStampAwarded: Boolean(input.loyaltyStampAwarded),
+    referrerStampAwarded: Boolean(input.referrerStampAwarded),
+    loyaltyRewardRedeemed: Boolean(input.loyaltyRewardRedeemed),
   };
 }

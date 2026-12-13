@@ -78,10 +78,24 @@ export function Footer({ siteBranding, onSwitchTab }: FooterProps) {
               </button>
               <button
                 type="button"
+                onClick={() => onSwitchTab('meet-mechanic')}
+                className="hover:text-white transition-colors"
+              >
+                Meet Your Mechanic
+              </button>
+              <button
+                type="button"
                 onClick={() => onSwitchTab('appointments')}
                 className="hover:text-white transition-colors"
               >
                 My Appointments
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchTab('loyalty')}
+                className="text-amber-300 hover:text-white font-bold transition-colors"
+              >
+                Driveway Rewards
               </button>
               <button
                 type="button"

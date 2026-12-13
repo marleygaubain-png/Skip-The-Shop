@@ -2,19 +2,24 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Award,
   Bell,
   Check,
   CheckCircle2,
+  Gift,
   ScanLine,
   Search,
   Sparkles,
+  Tag,
   Wrench,
 } from 'lucide-react';
 import type {
   Appointment,
   BookedSlot,
   DecodedVinSpecs,
+  LoyaltyMember,
   PackageName,
+  ReferralCodeLookupResult,
   ServiceRadiusResult,
   SmartSuggestion,
   TabKey,
@@ -49,6 +54,7 @@ import {
   sanitizeVin,
   toTitleCase,
 } from '../utils/bookingLogic';
+import { computeLoyaltyDiscounts } from '../utils/loyaltyLogic';
 import { verifyServiceRadius } from '../utils/serviceRadius';
 import { BrandLogo } from './BrandLogo';
 
@@ -59,6 +65,10 @@ interface BookNowTabProps {
   appointments: Appointment[];
   publicBookedSlots: BookedSlot[];
   isSignedIn: boolean;
+  loyaltyMember: LoyaltyMember | null;
+  pendingApplyReward: boolean;
+  onClearPendingReward: () => void;
+  onLookupReferralCode: (rawCode: string) => Promise<ReferralCodeLookupResult>;
   onSignInWithGoogle: () => void;
   browserNotifPermission: NotificationPermission | 'unsupported';
   onRequestBrowserAlerts: () => void;
@@ -75,6 +85,10 @@ export function BookNowTab({
   appointments,
   publicBookedSlots,
   isSignedIn,
+  loyaltyMember,
+  pendingApplyReward,
+  onClearPendingReward,
+  onLookupReferralCode,
   onSignInWithGoogle,
   browserNotifPermission,
   onRequestBrowserAlerts,
@@ -130,11 +144,44 @@ export function BookNowTab({
   const [confirmedAppt, setConfirmedAppt] = useState<Appointment | null>(null);
   const confirmationRef = useRef<HTMLDivElement | null>(null);
 
+  // Loyalty Reward & Referral Code state
+  const [applyLoyaltyReward, setApplyLoyaltyReward] = useState(false);
+  const [referralCodeInput, setReferralCodeInput] = useState('');
+  const [checkingReferral, setCheckingReferral] = useState(false);
+  const [appliedReferral, setAppliedReferral] = useState<{
+    code: string;
+    ownerUid: string;
+  } | null>(null);
+  const [referralError, setReferralError] = useState('');
+
   useEffect(() => {
     if (prefillAddress && !address.trim()) {
       setAddress(prefillAddress);
     }
   }, [prefillAddress, address]);
+
+  // Auto-fill contact details when signed into a Driveway Rewards account
+  useEffect(() => {
+    if (!loyaltyMember) return;
+    setCustomerName((prev) => (prev.trim() ? prev : loyaltyMember.name));
+    setPhone((prev) => (prev.trim() ? prev : loyaltyMember.phone));
+    setEmail((prev) => (prev.trim() ? prev : loyaltyMember.email));
+  }, [loyaltyMember]);
+
+  // Honor 1-click "Book Now & Apply $35 Reward" from My Rewards dashboard
+  useEffect(() => {
+    if (pendingApplyReward && loyaltyMember && loyaltyMember.availableRewards > 0) {
+      setApplyLoyaltyReward(true);
+      onClearPendingReward();
+    }
+  }, [pendingApplyReward, loyaltyMember, onClearPendingReward]);
+
+  // Automatically uncheck reward if user signs out or has no rewards available
+  useEffect(() => {
+    if (!loyaltyMember || loyaltyMember.availableRewards <= 0) {
+      setApplyLoyaltyReward(false);
+    }
+  }, [loyaltyMember]);
 
   const availableSlots = useMemo(
     () => getAvailableSlotsForDate(preferredDate, appointments, publicBookedSlots),
@@ -160,6 +207,45 @@ export function BookNowTab({
       }),
     [selectedPackage, partsOption, selectedAddons]
   );
+
+  const loyaltyDiscounts = useMemo(
+    () =>
+      computeLoyaltyDiscounts({
+        laborPrice: estimateSummary.laborPrice,
+        applyLoyaltyReward:
+          applyLoyaltyReward && Boolean(loyaltyMember && loyaltyMember.availableRewards > 0),
+        hasValidReferralCode: Boolean(appliedReferral),
+      }),
+    [estimateSummary.laborPrice, applyLoyaltyReward, loyaltyMember, appliedReferral]
+  );
+
+  const handleApplyReferralCode = async () => {
+    setReferralError('');
+    if (!referralCodeInput.trim()) {
+      setReferralError('Enter a referral code (e.g. JD4829) to apply $5 off.');
+      return;
+    }
+    setCheckingReferral(true);
+    try {
+      const result = await onLookupReferralCode(referralCodeInput);
+      if (result.valid && result.code) {
+        setAppliedReferral({
+          code: result.code,
+          ownerUid: result.ownerUid || '',
+        });
+        setReferralCodeInput(result.code);
+        setReferralError('');
+        onShowToast(`Referral code ${result.code} applied! $5 off your first oil change.`);
+      } else {
+        setAppliedReferral(null);
+        setReferralError(
+          result.error || 'That referral code was not found. You can still submit your booking.'
+        );
+      }
+    } finally {
+      setCheckingReferral(false);
+    }
+  };
 
   const numericMileage = parseMileageValue(mileageDisplay);
   const airFilterValue = ZERO_LABOR_ADDONS[0].value;
@@ -444,6 +530,13 @@ export function BookNowTab({
       customerDeclineNote: '',
       status: 'Estimate Requested',
       quoteUpdatedAt: null,
+      applyLoyaltyReward:
+        applyLoyaltyReward && Boolean(loyaltyMember && loyaltyMember.availableRewards > 0),
+      referralCodeUsed: appliedReferral?.code || '',
+      referrerUid: appliedReferral?.ownerUid || '',
+      loyaltyStampAwarded: false,
+      referrerStampAwarded: false,
+      loyaltyRewardRedeemed: false,
       createdAt: now,
       updatedAt: now,
     };
@@ -453,7 +546,7 @@ export function BookNowTab({
       setConfirmedAppt(saved);
       onShowToast(`Request submitted! Confirmation code: ${saved.code}`);
 
-      // Reset form cleanly
+      // Reset form cleanly (preserve loyalty member contact details for convenience)
       setVin('');
       setDecodedSpecs(null);
       setVinStatus(null);
@@ -472,14 +565,18 @@ export function BookNowTab({
       setAirFilterBrandPref(DEFAULT_BRAND_PREFERENCE);
       setWiperBrandPref(DEFAULT_BRAND_PREFERENCE);
       setPreferredDate(getDefaultTomorrowDate());
-      setCustomerName('');
-      setPhone('');
-      setEmail('');
+      setCustomerName(loyaltyMember ? loyaltyMember.name : '');
+      setPhone(loyaltyMember ? loyaltyMember.phone : '');
+      setEmail(loyaltyMember ? loyaltyMember.email : '');
       setAddress('');
       setNotes('');
       setNotifySms(true);
       setNotifyEmail(false);
       setAddressCheckResult(null);
+      setApplyLoyaltyReward(false);
+      setReferralCodeInput('');
+      setAppliedReferral(null);
+      setReferralError('');
 
       setTimeout(() => {
         confirmationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -604,6 +701,18 @@ export function BookNowTab({
                 <strong>$0.00 FREE Labor Add-Ons:</strong> {confirmedAppt.addons.join(', ')}
               </div>
             )}
+            {confirmedAppt.applyLoyaltyReward && (
+              <div className="sm:col-span-2 bg-amber-50 border border-amber-300 text-amber-950 rounded-lg px-3 py-2 text-xs font-bold">
+                Driveway Rewards Applied: -$35.00 Labor Credit (Free Basic Service Labor or $35 off
+                Full Service)
+              </div>
+            )}
+            {confirmedAppt.referralCodeUsed && (
+              <div className="sm:col-span-2 bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-lg px-3 py-2 text-xs font-bold">
+                Referral Code Applied ({confirmedAppt.referralCodeUsed}): -$5.00 off your first oil
+                change
+              </div>
+            )}
           </div>
 
           {!isSignedIn && (
@@ -671,11 +780,30 @@ export function BookNowTab({
               </span>
             </div>
             <p className="text-xs text-emerald-300 font-medium">{estimateSummary.addonsText}</p>
+            {loyaltyDiscounts.rewardDiscount > 0 && (
+              <p className="text-xs font-extrabold text-amber-300">
+                Driveway Rewards Credit Applied: -${loyaltyDiscounts.rewardDiscount.toFixed(2)} Labor
+              </p>
+            )}
+            {loyaltyDiscounts.referralDiscount > 0 && appliedReferral && (
+              <p className="text-xs font-extrabold text-emerald-300">
+                Referral Discount ({appliedReferral.code}): -$
+                {loyaltyDiscounts.referralDiscount.toFixed(2)} off first service
+              </p>
+            )}
           </div>
           <div className="text-left md:text-right shrink-0">
             <div className="flex items-baseline md:justify-end gap-1.5">
-              <span className="font-slab text-2xl sm:text-3xl font-black text-white tabular-nums">
-                {estimateSummary.priceNumberText}
+              {loyaltyDiscounts.totalDiscount > 0 && (
+                <span className="font-slab text-base font-bold text-slate-400 line-through tabular-nums">
+                  {estimateSummary.priceNumberText}
+                </span>
+              )}
+              <span
+                data-testid="booking-summary-labor"
+                className="font-slab text-2xl sm:text-3xl font-black text-white tabular-nums"
+              >
+                ${loyaltyDiscounts.estimatedLaborAfterDiscounts.toFixed(2)}
               </span>
               <span className="text-xs font-bold text-chrome">Labor/Travel</span>
             </div>
@@ -1525,6 +1653,136 @@ export function BookNowTab({
               <Bell className="w-4 h-4 text-crimson-light" aria-hidden="true" />
               <span>{alertBtnText}</span>
             </button>
+          </div>
+        </div>
+
+        {/* 5. Driveway Rewards & Referral Code */}
+        <div className="bg-offwhite border border-slate-200 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-crimson" aria-hidden="true" />
+              <h3 className="font-slab text-base sm:text-lg font-bold text-navy">
+                5. Driveway Rewards &amp; Referral Code{' '}
+                <span className="text-slate-400 font-normal text-sm">(Optional)</span>
+              </h3>
+            </div>
+            {!loyaltyMember ? (
+              <button
+                type="button"
+                onClick={() => onSwitchTab('loyalty')}
+                className="text-xs font-bold text-crimson hover:underline"
+              >
+                Sign in to Driveway Rewards →
+              </button>
+            ) : (
+              <span className="text-xs font-bold text-emerald-800">
+                Signed in as {loyaltyMember.firstName} ({loyaltyMember.stamps}/4 stamps)
+              </span>
+            )}
+          </div>
+
+          {/* Available $35 Loyalty Reward Checkbox (Signed-In Members with Reward) */}
+          {loyaltyMember && loyaltyMember.availableRewards > 0 && (
+            <label className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border-2 border-amber-400 cursor-pointer">
+              <input
+                id="applyLoyaltyRewardCheckbox"
+                type="checkbox"
+                checked={applyLoyaltyReward}
+                onChange={(e) => setApplyLoyaltyReward(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-crimson rounded"
+              />
+              <div className="text-xs sm:text-sm">
+                <span className="font-extrabold text-navy flex items-center gap-1.5">
+                  <Gift className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+                  <span>
+                    Apply -$35.00 Driveway Rewards Labor Credit ({loyaltyMember.availableRewards}{' '}
+                    available)
+                  </span>
+                </span>
+                <span className="block text-xs text-slate-700 mt-0.5">
+                  Covers Free Basic Service Labor (you only pay for oil/filter) or takes $35 off
+                  your Full Service Package.
+                </span>
+              </div>
+            </label>
+          )}
+
+          {/* Referral Code Input (Open to ALL customers: Guests & Loyalty Members) */}
+          <div>
+            <label
+              htmlFor="referralCodeInput"
+              className="block text-xs sm:text-sm font-bold text-navy mb-1.5"
+            >
+              Have a Referral Code?{' '}
+              <span className="font-normal text-slate-500">
+                (New customers save $5 on their first oil change)
+              </span>
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Tag
+                  className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="referralCodeInput"
+                  type="text"
+                  maxLength={16}
+                  value={referralCodeInput}
+                  onChange={(e) => {
+                    setReferralCodeInput(e.target.value.toUpperCase());
+                    if (referralError) setReferralError('');
+                    if (appliedReferral) setAppliedReferral(null);
+                  }}
+                  placeholder="Enter code (e.g. JD4829)"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold uppercase tracking-wider text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={checkingReferral}
+                onClick={() => void handleApplyReferralCode()}
+                className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
+              >
+                {checkingReferral ? 'Checking...' : 'Apply'}
+              </button>
+            </div>
+
+            {appliedReferral && (
+              <div
+                role="status"
+                data-testid="referral-applied-badge"
+                className="mt-2.5 rounded-xl bg-emerald-50 border border-emerald-400 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-950 font-bold"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                  <span>
+                    Referral code applied! $5 off your first oil change ({appliedReferral.code}).
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedReferral(null);
+                    setReferralCodeInput('');
+                  }}
+                  className="text-xs font-semibold text-emerald-800 hover:text-crimson underline"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+
+            {referralError && (
+              <p
+                role="alert"
+                data-testid="referral-error-msg"
+                className="mt-2 text-xs font-semibold text-crimson flex items-center gap-1.5"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{referralError}</span>
+              </p>
+            )}
           </div>
         </div>
 

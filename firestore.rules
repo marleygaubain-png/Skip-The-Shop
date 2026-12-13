@@ -13,6 +13,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidReferralCodeId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 16 && id.matches('^[A-Z0-9]{5,16}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -83,6 +87,8 @@ service cloud.firestore {
           'laborPrice', 'oilType', 'partsOption', 'partBrandPreferences', 'addons',
           'notes', 'notifySms', 'notifyEmail', 'partsQuote', 'totalQuote',
           'mechanicNote', 'customerDeclineNote', 'status', 'quoteUpdatedAt',
+          'applyLoyaltyReward', 'referralCodeUsed', 'referrerUid',
+          'loyaltyStampAwarded', 'referrerStampAwarded', 'loyaltyRewardRedeemed',
           'createdAt', 'updatedAt'
         ]) &&
         data.code is string && data.code.size() >= 7 && data.code.size() <= 12 && data.code.matches('^STS-[0-9]{4,6}$') &&
@@ -117,6 +123,12 @@ service cloud.firestore {
         data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400 &&
         isValidStatus(data.status) &&
         (data.quoteUpdatedAt == null || data.quoteUpdatedAt is timestamp) &&
+        (!('applyLoyaltyReward' in data) || data.applyLoyaltyReward is bool) &&
+        (!('referralCodeUsed' in data) || (data.referralCodeUsed is string && data.referralCodeUsed.size() <= 16 && (data.referralCodeUsed == '' || data.referralCodeUsed.matches('^[A-Z0-9]{5,16}$')))) &&
+        (!('referrerUid' in data) || (data.referrerUid is string && data.referrerUid.size() <= 128)) &&
+        (!('loyaltyStampAwarded' in data) || data.loyaltyStampAwarded is bool) &&
+        (!('referrerStampAwarded' in data) || data.referrerStampAwarded is bool) &&
+        (!('loyaltyRewardRedeemed' in data) || data.loyaltyRewardRedeemed is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -132,7 +144,11 @@ service cloud.firestore {
         data.totalQuote == null &&
         data.mechanicNote == '' &&
         data.customerDeclineNote == '' &&
-        data.quoteUpdatedAt == null;
+        data.quoteUpdatedAt == null &&
+        (!('loyaltyStampAwarded' in data) || data.loyaltyStampAwarded == false) &&
+        (!('referrerStampAwarded' in data) || data.referrerStampAwarded == false) &&
+        (!('loyaltyRewardRedeemed' in data) || data.loyaltyRewardRedeemed == false) &&
+        (!('referrerUid' in data) || data.referrerUid == '' || data.referrerUid != request.auth.uid);
     }
 
     function isValidBookedSlot(data) {
@@ -145,13 +161,55 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidLoyaltyMember(data) {
+      return data.keys().hasAll([
+          'uid', 'firstName', 'lastName', 'name', 'email', 'phone',
+          'stamps', 'availableRewards', 'lifetimeServices', 'referralCode',
+          'referredBy', 'history', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'firstName', 'lastName', 'name', 'email', 'phone',
+          'stamps', 'availableRewards', 'lifetimeServices', 'referralCode',
+          'referredBy', 'history', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60 &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 60 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30 &&
+        data.stamps is int && data.stamps >= 0 && data.stamps <= 4 &&
+        data.availableRewards is int && data.availableRewards >= 0 && data.availableRewards <= 100 &&
+        data.lifetimeServices is int && data.lifetimeServices >= 0 && data.lifetimeServices <= 1000 &&
+        isValidReferralCodeId(data.referralCode) &&
+        data.referredBy is string && data.referredBy.size() <= 16 &&
+        data.history is list && data.history.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferralCodeDoc(data, codeId) {
+      return data.keys().hasAll(['code', 'ownerUid', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'ownerUid', 'active', 'createdAt']) &&
+        data.code == codeId &&
+        isValidId(data.ownerUid) &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
     function isValidSiteBranding(data) {
       return data.keys().hasAll(['logoDataUrl', 'bannerDataUrl', 'heroHeadline', 'heroSubheadline', 'updatedAt']) &&
-        data.keys().hasOnly(['logoDataUrl', 'bannerDataUrl', 'heroHeadline', 'heroSubheadline', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'logoDataUrl', 'bannerDataUrl', 'heroHeadline', 'heroSubheadline',
+          'mechanicPhotoDataUrl', 'mechanicName', 'mechanicBio', 'updatedAt'
+        ]) &&
         data.logoDataUrl is string && data.logoDataUrl.size() <= 200000 &&
         data.bannerDataUrl is string && data.bannerDataUrl.size() <= 400000 &&
         data.heroHeadline is string && data.heroHeadline.size() <= 110 &&
         data.heroSubheadline is string && data.heroSubheadline.size() <= 180 &&
+        (!('mechanicPhotoDataUrl' in data) || (data.mechanicPhotoDataUrl is string && data.mechanicPhotoDataUrl.size() <= 240000)) &&
+        (!('mechanicName' in data) || (data.mechanicName is string && data.mechanicName.size() <= 80)) &&
+        (!('mechanicBio' in data) || (data.mechanicBio is string && data.mechanicBio.size() <= 5000)) &&
         data.updatedAt == request.time;
     }
 
@@ -178,16 +236,16 @@ service cloud.firestore {
 
     // 1. Appointments (Contains Customer PII — Owner or Owning Customer Only)
     match /appointments/{appointmentId} {
-      allow get: if isValidId(appointmentId) && isVerifiedUser() && (
+      allow get: if isValidId(appointmentId) && isSignedIn() && (
         existing().customerUid == request.auth.uid || isAdmin()
       );
 
-      allow list: if isVerifiedUser() && (
+      allow list: if isSignedIn() && (
         resource.data.customerUid == request.auth.uid || isAdmin()
       );
 
       allow create: if isValidId(appointmentId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidAppointment(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
@@ -199,14 +257,15 @@ service cloud.firestore {
         );
 
       allow update: if isValidId(appointmentId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidAppointment(incoming()) &&
         isAppointmentImmutablePreserved() && (
-          // Tier 1: Owner / Admin can quote, edit labor, update status, or reschedule
+          // Tier 1: Owner / Admin can quote, edit labor, update status, reschedule, or fulfill loyalty flags
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'laborPrice', 'partsQuote', 'totalQuote', 'mechanicNote',
-              'quoteUpdatedAt', 'date', 'timeFrame', 'updatedAt'
+              'quoteUpdatedAt', 'date', 'timeFrame', 'loyaltyStampAwarded',
+              'referrerStampAwarded', 'loyaltyRewardRedeemed', 'updatedAt'
             ])
           ) ||
           // Tier 2: Owning Customer Action-Based Transitions (Non-terminal only)
@@ -236,7 +295,7 @@ service cloud.firestore {
       allow list: if true;
 
       allow create, update: if isValidId(slotId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidBookedSlot(incoming()) && (
           // Owner manual hour block (no appointment document required)
           (isAdmin() &&
@@ -252,14 +311,81 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(slotId) &&
-        isVerifiedUser() && (
+        isSignedIn() && (
           isAdmin() ||
           (exists(/databases/$(database)/documents/appointments/$(existing().appointmentId)) &&
            get(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.customerUid == request.auth.uid)
         );
     }
 
-    // 3. Site Settings / Live Branding (Public Read for Customer Site, Owner Write Only)
+    // 3. Driveway Rewards Loyalty Members (Private PII — Owner-Only Stamp & Reward Mutations)
+    match /loyaltyMembers/{memberId} {
+      allow get: if isValidId(memberId) && (
+        (isSignedIn() && request.auth.uid == memberId) || isAdmin()
+      );
+
+      allow list: if isAdmin();
+
+      // Anti-Abuse: New members MUST start at 0 stamps, 0 rewards, 0 lifetime services, empty history
+      allow create: if isValidId(memberId) &&
+        isSignedIn() &&
+        request.auth.uid == memberId &&
+        isValidLoyaltyMember(incoming()) &&
+        incoming().uid == memberId &&
+        incoming().stamps == 0 &&
+        incoming().availableRewards == 0 &&
+        incoming().lifetimeServices == 0 &&
+        incoming().history.size() == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      // Anti-Abuse: Only verified owner can mutate stamps, availableRewards, lifetimeServices, or history
+      allow update: if isValidId(memberId) &&
+        isValidLoyaltyMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().referralCode == existing().referralCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stamps', 'availableRewards', 'lifetimeServices', 'history',
+              'firstName', 'lastName', 'name', 'phone', 'updatedAt'
+            ])
+          ) ||
+          (isSignedIn() &&
+            request.auth.uid == memberId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'lastName', 'name', 'phone', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    // 4. Referral Codes Index (Non-PII Exact Single-Doc Lookup — Never Publicly Listable)
+    match /referralCodes/{codeId} {
+      allow get: if isValidReferralCodeId(codeId);
+      allow list: if isAdmin();
+
+      allow create: if isValidReferralCodeId(codeId) &&
+        isSignedIn() &&
+        isValidReferralCodeDoc(incoming(), codeId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().active == true &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/loyaltyMembers/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/loyaltyMembers/$(request.auth.uid)).data.referralCode == codeId;
+
+      allow update: if isValidReferralCodeId(codeId) &&
+        isAdmin() &&
+        isValidReferralCodeDoc(incoming(), codeId) &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isValidReferralCodeId(codeId) && isAdmin();
+    }
+
+    // 5. Site Settings / Live Branding (Public Read for Customer Site, Owner Write Only)
     match /siteSettings/{settingId} {
       allow get: if isValidId(settingId) && settingId == 'branding';
       allow list: if false;
@@ -275,7 +401,7 @@ service cloud.firestore {
         isAdmin();
     }
 
-    // 4. Admins Directory (RBAC)
+    // 6. Admins Directory (RBAC)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isVerifiedUser() && (
         request.auth.uid == adminId || isAdmin()

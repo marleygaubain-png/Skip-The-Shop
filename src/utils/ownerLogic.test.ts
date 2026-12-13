@@ -10,9 +10,14 @@ import {
   filterOwnerAppointments,
   sanitizeBrandingInput,
   shiftDateString,
+  splitBioParagraphs,
 } from './ownerLogic';
 import { getAvailableSlotsForDate } from './bookingLogic';
-import { BRANDING_LIMITS, OWNER_BLOCK_APPOINTMENT_ID } from './constants';
+import {
+  BRANDING_LIMITS,
+  DEFAULT_MECHANIC_BIO,
+  OWNER_BLOCK_APPOINTMENT_ID,
+} from './constants';
 
 function makeAppt(overrides: Partial<Appointment>): Appointment {
   return {
@@ -159,17 +164,36 @@ describe('ownerLogic — Hourly Schedule, Date Shifting & Branding Sync', () => 
     assert.equal(customerOpen.includes('12:00 PM'), true);
   });
 
-  it('enforces Firestore blueprint size limits when sanitizing branding', () => {
+  it('enforces Firestore blueprint size limits when sanitizing branding & mechanic profile', () => {
     const clean = sanitizeBrandingInput({
       logoDataUrl: 'data:image/png;base64,AAAA',
       bannerDataUrl: 'x'.repeat(BRANDING_LIMITS.bannerMaxLength + 10),
+      mechanicPhotoDataUrl: 'y'.repeat(BRANDING_LIMITS.mechanicPhotoMaxLength + 10),
       heroHeadline: 'H'.repeat(200),
       heroSubheadline: 'S'.repeat(250),
+      mechanicName: 'R'.repeat(120),
+      mechanicBio: 'B'.repeat(BRANDING_LIMITS.mechanicBioMax + 50),
       updatedAt: 12345,
     });
     assert.equal(clean.logoDataUrl, 'data:image/png;base64,AAAA');
     assert.equal(clean.bannerDataUrl, '');
+    assert.equal(clean.mechanicPhotoDataUrl, '');
     assert.equal(clean.heroHeadline.length, BRANDING_LIMITS.headlineMax);
     assert.equal(clean.heroSubheadline.length, BRANDING_LIMITS.subheadlineMax);
+    assert.equal(clean.mechanicName?.length, BRANDING_LIMITS.mechanicNameMax);
+    assert.equal(clean.mechanicBio?.length, BRANDING_LIMITS.mechanicBioMax);
+
+    const validPhoto = sanitizeBrandingInput({
+      mechanicPhotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      mechanicName: '  Ryan Greaux  ',
+      mechanicBio: 'First paragraph.\n\nSecond paragraph.',
+    });
+    assert.equal(validPhoto.mechanicPhotoDataUrl, 'data:image/jpeg;base64,/9j/4AAQ');
+    assert.equal(validPhoto.mechanicName, 'Ryan Greaux');
+    assert.deepEqual(splitBioParagraphs(validPhoto.mechanicBio || ''), [
+      'First paragraph.',
+      'Second paragraph.',
+    ]);
+    assert.equal(splitBioParagraphs(DEFAULT_MECHANIC_BIO).length, 5);
   });
 });

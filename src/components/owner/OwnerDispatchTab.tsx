@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   CalendarClock,
   Check,
   CheckCircle2,
   ClipboardCopy,
+  Gift,
   Mail,
   MapPin,
   MessageSquare,
@@ -12,6 +14,7 @@ import {
   Plus,
   Search,
   Send,
+  Tag,
   Trash2,
   Truck,
   Wrench,
@@ -20,7 +23,9 @@ import {
 import type {
   Appointment,
   AppointmentStatus,
+  LoyaltyMember,
   OwnerStatusFilter,
+  SiteBranding,
 } from '../../types/booking';
 import {
   formatCurrency,
@@ -29,15 +34,22 @@ import {
   normalizeStatus,
 } from '../../utils/bookingLogic';
 import {
-  buildQuoteEmailHref,
+  computeLoyaltyDiscounts,
+  findMemberForAppointment,
+  findReferrerForAppointment,
+} from '../../utils/loyaltyLogic';
+import {
   buildQuoteSmsHref,
   computeOwnerKpis,
   computeQuoteTotal,
   filterOwnerAppointments,
 } from '../../utils/ownerLogic';
+import { QuoteEmailModal, type QuoteEmailModalPayload } from './QuoteEmailModal';
 
 interface OwnerDispatchTabProps {
   appointments: Appointment[];
+  loyaltyMembers: LoyaltyMember[];
+  siteBranding: SiteBranding;
   highlightAppointmentId: string | null;
   onSendQuote: (params: {
     appointment: Appointment;
@@ -47,6 +59,9 @@ interface OwnerDispatchTabProps {
     mechanicNote: string;
   }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;
+  onAwardLoyaltyStamp: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
+  onAwardReferrerStamp: (appointment: Appointment, referrer: LoyaltyMember) => Promise<void>;
+  onRedeemAppointmentReward: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
   onRequestDelete: (appointment: Appointment) => void;
   onOpenNewBooking: () => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -85,19 +100,31 @@ function statusBadgeClass(status: AppointmentStatus): string {
 
 interface DispatchCardProps {
   appt: Appointment;
+  matchedMember: LoyaltyMember | null;
+  matchedReferrer: LoyaltyMember | null;
   highlighted: boolean;
   onSendQuote: OwnerDispatchTabProps['onSendQuote'];
   onUpdateStatus: OwnerDispatchTabProps['onUpdateStatus'];
+  onAwardLoyaltyStamp: OwnerDispatchTabProps['onAwardLoyaltyStamp'];
+  onAwardReferrerStamp: OwnerDispatchTabProps['onAwardReferrerStamp'];
+  onRedeemAppointmentReward: OwnerDispatchTabProps['onRedeemAppointmentReward'];
   onRequestDelete: OwnerDispatchTabProps['onRequestDelete'];
+  onOpenEmailPreview: (payload: QuoteEmailModalPayload) => void;
   onShowToast: OwnerDispatchTabProps['onShowToast'];
 }
 
 function DispatchBookingCard({
   appt,
+  matchedMember,
+  matchedReferrer,
   highlighted,
   onSendQuote,
   onUpdateStatus,
+  onAwardLoyaltyStamp,
+  onAwardReferrerStamp,
+  onRedeemAppointmentReward,
   onRequestDelete,
+  onOpenEmailPreview,
   onShowToast,
 }: DispatchCardProps) {
   const normStatus = normalizeStatus(appt.status);
@@ -114,6 +141,7 @@ function DispatchBookingCard({
   const [mechanicNote, setMechanicNote] = useState<string>(appt.mechanicNote || '');
   const [savingQuote, setSavingQuote] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [awardingAction, setAwardingAction] = useState<string | null>(null);
   const [copiedVin, setCopiedVin] = useState(false);
 
   // Sync draft inputs if backend appointment updates externally
@@ -137,18 +165,6 @@ function DispatchBookingCard({
 
   const smsHref = buildQuoteSmsHref({
     phone: appt.phone,
-    customerName: appt.customerName,
-    code: appt.code,
-    vehicleTitle,
-    date: appt.date,
-    timeFrame: appt.timeFrame,
-    laborPrice: parsedLabor,
-    partsQuote: parsedParts,
-    mechanicNote,
-  });
-
-  const emailHref = buildQuoteEmailHref({
-    email: appt.email,
     customerName: appt.customerName,
     code: appt.code,
     vehicleTitle,
@@ -230,6 +246,22 @@ function DispatchBookingCard({
                 {distanceOutside
                   ? `Outside 25-mi (~${appt.distanceFromBaseMiles} mi)`
                   : `~${appt.distanceFromBaseMiles} mi from base`}
+              </span>
+            )}
+            {appt.applyLoyaltyReward && (
+              <span className="text-xs font-extrabold px-2.5 py-1 rounded-md border bg-amber-100 text-amber-950 border-amber-300 inline-flex items-center gap-1">
+                <Gift className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                <span>
+                  {appt.loyaltyRewardRedeemed
+                    ? '$35 Reward Redeemed'
+                    : '$35 Loyalty Reward Applied'}
+                </span>
+              </span>
+            )}
+            {appt.referralCodeUsed && (
+              <span className="text-xs font-extrabold px-2.5 py-1 rounded-md border bg-emerald-100 text-emerald-950 border-emerald-300 inline-flex items-center gap-1">
+                <Tag className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                <span>Referral: {appt.referralCodeUsed} (-$5)</span>
               </span>
             )}
           </div>
@@ -415,6 +447,43 @@ function DispatchBookingCard({
             </span>
           </div>
 
+          {(appt.applyLoyaltyReward || appt.referralCodeUsed) && (
+            <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+              <div className="space-y-0.5">
+                <p className="font-extrabold">
+                  Loyalty / Referral Discounts Attached:
+                  {appt.applyLoyaltyReward ? ' -$35.00 Loyalty Reward' : ''}
+                  {appt.applyLoyaltyReward && appt.referralCodeUsed ? ' ·' : ''}
+                  {appt.referralCodeUsed ? ` -$5.00 Referral (${appt.referralCodeUsed})` : ''}
+                </p>
+                <p className="text-[11px] text-amber-900">
+                  Suggested net labor after discounts: $
+                  {formatCurrency(
+                    computeLoyaltyDiscounts({
+                      laborPrice: appt.packageType === 'Basic Service' ? 35 : 50,
+                      applyLoyaltyReward: Boolean(appt.applyLoyaltyReward),
+                      hasValidReferralCode: Boolean(appt.referralCodeUsed),
+                    }).estimatedLaborAfterDiscounts
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const discounted = computeLoyaltyDiscounts({
+                    laborPrice: appt.packageType === 'Basic Service' ? 35 : 50,
+                    applyLoyaltyReward: Boolean(appt.applyLoyaltyReward),
+                    hasValidReferralCode: Boolean(appt.referralCodeUsed),
+                  }).estimatedLaborAfterDiscounts;
+                  setLaborInput(String(discounted));
+                }}
+                className="bg-navy hover:bg-navy-light text-white font-bold text-[11px] px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors"
+              >
+                Apply Discount to Labor Field
+              </button>
+            </div>
+          )}
+
           <div className="grid sm:grid-cols-12 gap-3 items-end">
             <div className="sm:col-span-3">
               <label
@@ -504,15 +573,21 @@ function DispatchBookingCard({
               </a>
             )}
 
-            {appt.email && (
-              <a
-                href={emailHref}
-                className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-100 text-navy border border-slate-300 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
-              >
-                <Mail className="w-4 h-4 text-blue-600" aria-hidden="true" />
-                <span>Email Quote</span>
-              </a>
-            )}
+            <button
+              type="button"
+              onClick={() =>
+                onOpenEmailPreview({
+                  appointment: appt,
+                  laborPrice: parsedLabor,
+                  partsQuote: parsedParts,
+                  mechanicNote,
+                })
+              }
+              className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-100 text-navy border border-slate-300 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
+            >
+              <Mail className="w-4 h-4 text-blue-600" aria-hidden="true" />
+              <span>Email Branded Quote</span>
+            </button>
           </div>
         </div>
 
@@ -586,6 +661,146 @@ function DispatchBookingCard({
             <span>Delete</span>
           </button>
         </div>
+
+        {/* Driveway Rewards & Referral Fulfillment Bar (Shown when job is Completed) */}
+        {normStatus === 'Completed' && (
+          <div className="rounded-xl bg-navy/5 border border-navy/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-extrabold text-navy flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-crimson" aria-hidden="true" />
+                <span>Driveway Rewards Fulfillment</span>
+              </p>
+              <p className="text-[11px] text-slate-600">
+                {matchedMember
+                  ? `Matched loyalty member: ${matchedMember.name} (${matchedMember.stamps}/4 stamps · ${matchedMember.availableRewards} reward${matchedMember.availableRewards === 1 ? '' : 's'})`
+                  : 'No loyalty member account matched by UID, email, or phone yet.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={
+                  Boolean(appt.loyaltyStampAwarded) ||
+                  !matchedMember ||
+                  awardingAction === 'customer'
+                }
+                onClick={async () => {
+                  if (!matchedMember) return;
+                  setAwardingAction('customer');
+                  try {
+                    await onAwardLoyaltyStamp(appt, matchedMember);
+                  } finally {
+                    setAwardingAction(null);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2 rounded-lg transition-colors ${
+                  appt.loyaltyStampAwarded
+                    ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'
+                    : matchedMember
+                      ? 'bg-crimson hover:bg-crimson-dark text-white shadow-sm'
+                      : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                {appt.loyaltyStampAwarded ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                    <span>Stamp Awarded</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>
+                      {awardingAction === 'customer'
+                        ? 'Awarding...'
+                        : 'Award Loyalty Stamp (+1)'}
+                    </span>
+                  </>
+                )}
+              </button>
+
+              {appt.referralCodeUsed && (
+                <button
+                  type="button"
+                  disabled={
+                    Boolean(appt.referrerStampAwarded) ||
+                    !matchedReferrer ||
+                    awardingAction === 'referrer'
+                  }
+                  onClick={async () => {
+                    if (!matchedReferrer) return;
+                    setAwardingAction('referrer');
+                    try {
+                      await onAwardReferrerStamp(appt, matchedReferrer);
+                    } finally {
+                      setAwardingAction(null);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2 rounded-lg transition-colors ${
+                    appt.referrerStampAwarded
+                      ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'
+                      : matchedReferrer
+                        ? 'bg-navy hover:bg-navy-light text-white shadow-sm'
+                        : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  {appt.referrerStampAwarded ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                      <span>Referrer Awarded ({appt.referralCodeUsed})</span>
+                    </>
+                  ) : (
+                    <>
+                      <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {awardingAction === 'referrer'
+                          ? 'Awarding...'
+                          : `Award Referrer +1 Stamp (${appt.referralCodeUsed})`}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {appt.applyLoyaltyReward && (
+                <button
+                  type="button"
+                  disabled={
+                    Boolean(appt.loyaltyRewardRedeemed) ||
+                    !matchedMember ||
+                    matchedMember.availableRewards <= 0 ||
+                    awardingAction === 'redeem'
+                  }
+                  onClick={async () => {
+                    if (!matchedMember) return;
+                    setAwardingAction('redeem');
+                    try {
+                      await onRedeemAppointmentReward(appt, matchedMember);
+                    } finally {
+                      setAwardingAction(null);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2 rounded-lg transition-colors ${
+                    appt.loyaltyRewardRedeemed
+                      ? 'bg-amber-100 text-amber-950 border border-amber-300 cursor-default'
+                      : matchedMember && matchedMember.availableRewards > 0
+                        ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-sm'
+                        : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <Gift className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {appt.loyaltyRewardRedeemed
+                      ? '$35 Reward Redeemed'
+                      : awardingAction === 'redeem'
+                        ? 'Redeeming...'
+                        : 'Mark $35 Reward Redeemed'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </article>
   );
@@ -593,15 +808,22 @@ function DispatchBookingCard({
 
 export function OwnerDispatchTab({
   appointments,
+  loyaltyMembers,
+  siteBranding,
   highlightAppointmentId,
   onSendQuote,
   onUpdateStatus,
+  onAwardLoyaltyStamp,
+  onAwardReferrerStamp,
+  onRedeemAppointmentReward,
   onRequestDelete,
   onOpenNewBooking,
   onShowToast,
 }: OwnerDispatchTabProps) {
   const [statusFilter, setStatusFilter] = useState<OwnerStatusFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [emailPreviewPayload, setEmailPreviewPayload] =
+    useState<QuoteEmailModalPayload | null>(null);
 
   const kpis = useMemo(() => computeOwnerKpis(appointments), [appointments]);
 
@@ -740,15 +962,28 @@ export function OwnerDispatchTab({
             <DispatchBookingCard
               key={appt.id}
               appt={appt}
+              matchedMember={findMemberForAppointment(appt, loyaltyMembers)}
+              matchedReferrer={findReferrerForAppointment(appt, loyaltyMembers)}
               highlighted={highlightAppointmentId === appt.id}
               onSendQuote={onSendQuote}
               onUpdateStatus={onUpdateStatus}
+              onAwardLoyaltyStamp={onAwardLoyaltyStamp}
+              onAwardReferrerStamp={onAwardReferrerStamp}
+              onRedeemAppointmentReward={onRedeemAppointmentReward}
               onRequestDelete={onRequestDelete}
+              onOpenEmailPreview={setEmailPreviewPayload}
               onShowToast={onShowToast}
             />
           ))}
         </div>
       )}
+
+      <QuoteEmailModal
+        payload={emailPreviewPayload}
+        siteBranding={siteBranding}
+        onClose={() => setEmailPreviewPayload(null)}
+        onShowToast={onShowToast}
+      />
     </section>
   );
 }
