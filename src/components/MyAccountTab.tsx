@@ -81,6 +81,8 @@ interface MyAccountTabProps {
   onOpenReschedule: (appt: Appointment) => void;
   onOpenCancel: (appt: Appointment) => void;
   highlightAppointmentId: string | null;
+  onRefreshAppointments?: () => Promise<void>;
+  refreshingAppointments?: boolean;
   onSwitchTab: (tab: TabKey) => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -123,6 +125,8 @@ export function MyAccountTab({
   onOpenReschedule,
   onOpenCancel,
   highlightAppointmentId,
+  onRefreshAppointments,
+  refreshingAppointments = false,
   onSwitchTab,
   onShowToast,
 }: MyAccountTabProps) {
@@ -373,6 +377,8 @@ export function MyAccountTab({
           onOpenCancel={onOpenCancel}
           onSwitchTab={onSwitchTab}
           highlightAppointmentId={highlightAppointmentId}
+          onRefreshAppointments={onRefreshAppointments}
+          refreshingAppointments={refreshingAppointments}
         />
       )}
 

@@ -22,6 +22,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   limit,
   onSnapshot,
@@ -975,6 +976,29 @@ export function subscribeCustomerAppointments(
   );
 }
 
+export async function fetchCustomerAppointmentsFromServer(
+  uid: string
+): Promise<Appointment[]> {
+  const path = 'appointments';
+  const q = query(collection(db, path), where('customerUid', '==', uid), limit(50));
+  try {
+    let snapshot;
+    try {
+      snapshot = await getDocsFromServer(q);
+    } catch {
+      snapshot = await getDocs(q);
+    }
+    const items: Appointment[] = [];
+    snapshot.forEach((docSnap) => {
+      items.push(mapDocToAppointment(docSnap.id, docSnap.data()));
+    });
+    items.sort((a, b) => b.createdAt - a.createdAt);
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export function subscribeOwnerAppointments(
   onUpdate: (appointments: Appointment[]) => void,
   onError?: (err: Error) => void
@@ -1231,11 +1255,23 @@ export async function ownerSendQuoteCloud(params: {
     finalTravelFee: params.finalTravelFee,
     travelFeeWaived: Boolean(params.travelFeeWaived),
   });
+  const safeLabor = Number.isFinite(params.laborPrice)
+    ? Math.max(0, Math.min(500, Math.round(params.laborPrice * 100) / 100))
+    : 0;
+  const safeParts = Number.isFinite(params.partsQuote)
+    ? Math.max(0, Math.min(2000, Math.round(params.partsQuote * 100) / 100))
+    : 0;
+  const safeTotal = Number.isFinite(params.totalQuote)
+    ? Math.max(0, Math.min(4500, Math.round(params.totalQuote * 100) / 100))
+    : Math.max(
+        0,
+        Math.min(4500, Math.round((safeLabor + safeParts + travel.finalTravelFee) * 100) / 100)
+      );
   try {
     await updateDoc(doc(db, 'appointments', params.appointmentId), {
-      laborPrice: params.laborPrice,
-      partsQuote: params.partsQuote,
-      totalQuote: params.totalQuote,
+      laborPrice: safeLabor,
+      partsQuote: safeParts,
+      totalQuote: safeTotal,
       quoteLineItems: sanitizeQuoteLineItems(params.quoteLineItems),
       mechanicNote: params.mechanicNote.trim().slice(0, 600),
       distanceFromBaseMiles: travel.distanceMiles,

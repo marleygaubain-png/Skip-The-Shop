@@ -10,6 +10,7 @@ import {
   createWebsiteReviewCloud,
   declineCloudAppointment,
   deleteGarageVehicleCloud,
+  fetchCustomerAppointmentsFromServer,
   hasActiveLoyaltyProfileCloud,
   isAccountDeactivatedCloud,
   lookupReferralCodeCloud,
@@ -65,9 +66,12 @@ import type {
 import {
   buildSlotId,
   createEmptyBookingDraft,
+  findActiveQuoteBannerTarget,
   formatCurrency,
   getBookedSlotsForDate,
+  getQuoteAlertVersionKey,
   hasSubstantialBookingDraft,
+  isQuoteNewlyReadyOrUpdated,
   normalizeStatus,
   sanitizeAppointmentInput,
   sanitizeBookingDraft,
@@ -324,9 +328,14 @@ export default function App() {
   const [notifications, setNotifications] = useState<CustomerNotification[]>([]);
   const [liveBanner, setLiveBanner] = useState<{
     appointmentId: string;
+    versionKey?: string;
     title: string;
     sub: string;
   } | null>(null);
+  const [dismissedBannerVersions, setDismissedBannerVersions] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [refreshingAppointments, setRefreshingAppointments] = useState(false);
   const [highlightAppointmentId, setHighlightAppointmentId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [browserNotifPermission, setBrowserNotifPermission] = useState<
@@ -368,10 +377,20 @@ export default function App() {
     []
   );
 
-  // Persist local session state
+  // Persist local session state & keep open tabs in sync for local-only appointments
   useEffect(() => {
     saveLocalAppointments(localAppointments);
   }, [localAppointments]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_APPOINTMENTS_KEY) {
+        setLocalAppointments(loadLocalAppointments());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     saveLocalBlocks(localBlockedSlots);
@@ -589,15 +608,11 @@ export default function App() {
     };
   }, [authReady, authUser, isVerifiedOwner, localAppointments, showToast]);
 
-  // Customer cloud appointments live listener + quote change notifications
-  useEffect(() => {
-    if (!authReady || !authUser?.uid) {
-      setCloudAppointments([]);
-      initialCloudLoadRef.current = false;
-      return;
-    }
+  // Process incoming customer appointments (both live onSnapshot and manual server refresh)
+  const processIncomingCustomerAppointments = useCallback(
+    (incoming: Appointment[], options?: { forceLiveToast?: boolean }) => {
+      const newlyAddedNotifs: CustomerNotification[] = [];
 
-    const unsub = subscribeCustomerAppointments(authUser.uid, (incoming) => {
       incoming.forEach((a) => {
         const normStatus = normalizeStatus(a.status);
         const quoteStamp = Number(a.quoteUpdatedAt || 0);
@@ -605,67 +620,57 @@ export default function App() {
           a.totalQuote !== null && a.totalQuote !== undefined ? String(a.totalQuote) : '';
         const prev = snapshotTrackerRef.current.get(a.id);
         const vehicleTitle = `${a.year} ${a.make} ${a.model}`.trim() || 'Your Vehicle';
+        const versionKey = getQuoteAlertVersionKey(a);
 
-        if (initialCloudLoadRef.current && prev) {
-          const quoteNewlyReady =
-            (normStatus === 'Quoted' && prev.status !== 'Quoted') ||
-            (normStatus === 'Quoted' &&
-              (quoteStamp > prev.quoteUpdatedAt ||
-                (totalStr !== '' && totalStr !== prev.totalQuote)));
+        const isLiveTransition = initialCloudLoadRef.current || Boolean(options?.forceLiveToast);
+        const quoteNewlyReady = isLiveTransition && isQuoteNewlyReadyOrUpdated(prev, a);
+        const quoteReadyOnInitialLoad = !initialCloudLoadRef.current && normStatus === 'Quoted';
 
-          if (quoteNewlyReady) {
-            const formattedTotal =
-              a.totalQuote !== null && a.totalQuote !== undefined
-                ? `$${formatCurrency(a.totalQuote)}`
-                : 'Ready';
-            const notif: CustomerNotification = {
-              id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        if (quoteNewlyReady || quoteReadyOnInitialLoad) {
+          const formattedTotal =
+            a.totalQuote !== null && a.totalQuote !== undefined
+              ? `$${formatCurrency(a.totalQuote)}`
+              : 'Ready';
+          const notif: CustomerNotification = {
+            id: `quote-${versionKey}`,
+            appointmentId: a.id,
+            code: a.code,
+            title: `Quote Ready for ${vehicleTitle} (${formattedTotal})`,
+            message: `${a.code}: Review your itemized Labor + Oil/Parts quote and Confirm or Decline your ${a.timeFrame} appointment.`,
+            type: 'quote',
+            timestamp: Number(a.quoteUpdatedAt || a.updatedAt || Date.now()),
+            unread: true,
+          };
+          newlyAddedNotifs.push(notif);
+
+          if (quoteNewlyReady && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification(notif.title, { body: notif.message });
+            } catch {
+              // Ignore sandboxed notification limits
+            }
+          }
+        } else if (isLiveTransition && prev && normStatus !== prev.status) {
+          if (normStatus === 'En Route' || normStatus === 'Completed') {
+            const title =
+              normStatus === 'En Route'
+                ? `Mechanic En Route (${a.code})`
+                : `Service Completed (${a.code})`;
+            const message =
+              normStatus === 'En Route'
+                ? `Skip The Shop L.L.C. is on the way to ${a.address} for your ${vehicleTitle}!`
+                : `Your mobile oil change for ${vehicleTitle} is complete. Thank you!`;
+            newlyAddedNotifs.push({
+              id: `status-${a.id}-${normStatus}-${Date.now()}`,
               appointmentId: a.id,
               code: a.code,
-              title: `Quote Ready for ${vehicleTitle} (${formattedTotal})`,
-              message: `${a.code}: Review your itemized Labor + Oil/Parts quote and Confirm or Decline your ${a.timeFrame} appointment.`,
-              type: 'quote',
+              title,
+              message,
+              type: 'status',
               timestamp: Date.now(),
               unread: true,
-            };
-            setNotifications((old) => [notif, ...old]);
-            setLiveBanner({
-              appointmentId: a.id,
-              title: notif.title,
-              sub: notif.message,
             });
-            if ('Notification' in window && Notification.permission === 'granted') {
-              try {
-                new Notification(notif.title, { body: notif.message });
-              } catch {
-                // Ignore sandboxed notification limits
-              }
-            }
-          } else if (normStatus !== prev.status) {
-            if (normStatus === 'En Route' || normStatus === 'Completed') {
-              const title =
-                normStatus === 'En Route'
-                  ? `Mechanic En Route (${a.code})`
-                  : `Service Completed (${a.code})`;
-              const message =
-                normStatus === 'En Route'
-                  ? `Skip The Shop L.L.C. is on the way to ${a.address} for your ${vehicleTitle}!`
-                  : `Your mobile oil change for ${vehicleTitle} is complete. Thank you!`;
-              setNotifications((old) => [
-                {
-                  id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  appointmentId: a.id,
-                  code: a.code,
-                  title,
-                  message,
-                  type: 'status',
-                  timestamp: Date.now(),
-                  unread: true,
-                },
-                ...old,
-              ]);
-              showToast(`${title}: ${message}`, 'info');
-            }
+            showToast(`${title}: ${message}`, 'info');
           }
         }
 
@@ -676,12 +681,62 @@ export default function App() {
         });
       });
 
+      if (newlyAddedNotifs.length > 0) {
+        setNotifications((old) => {
+          const existingIds = new Set(old.map((n) => n.id));
+          const uniqueNew = newlyAddedNotifs.filter((n) => !existingIds.has(n.id));
+          if (uniqueNew.length === 0) return old;
+          return [...uniqueNew, ...old].slice(0, 30);
+        });
+      }
+
       initialCloudLoadRef.current = true;
       setCloudAppointments(incoming);
+    },
+    [showToast]
+  );
+
+  // Customer cloud appointments live listener + quote change notifications
+  useEffect(() => {
+    snapshotTrackerRef.current.clear();
+    initialCloudLoadRef.current = false;
+
+    if (!authReady || !authUser?.uid) {
+      setCloudAppointments([]);
+      return;
+    }
+
+    const unsub = subscribeCustomerAppointments(authUser.uid, (incoming) => {
+      processIncomingCustomerAppointments(incoming);
     });
 
     return unsub;
-  }, [authReady, authUser, showToast]);
+  }, [authReady, authUser?.uid, processIncomingCustomerAppointments]);
+
+  const handleRefreshCustomerAppointments = useCallback(async () => {
+    if (!authUser?.uid) {
+      showToast('Sign in to check for live quote updates.', 'info');
+      return;
+    }
+    setRefreshingAppointments(true);
+    try {
+      const fresh = await fetchCustomerAppointmentsFromServer(authUser.uid);
+      processIncomingCustomerAppointments(fresh, { forceLiveToast: true });
+      const quotedCount = fresh.filter((a) => normalizeStatus(a.status) === 'Quoted').length;
+      if (quotedCount > 0) {
+        showToast(
+          `${quotedCount} quote${quotedCount === 1 ? ' is' : 's are'} ready for your review!`
+        );
+      } else {
+        showToast('Checked for updates — your appointments are up to date.', 'info');
+      }
+    } catch (err) {
+      console.error('Manual appointment refresh failed:', err);
+      showToast('Could not reach cloud server right now. Please try again in a moment.', 'error');
+    } finally {
+      setRefreshingAppointments(false);
+    }
+  }, [authUser?.uid, processIncomingCustomerAppointments, showToast]);
 
   const effectiveSiteBranding = useMemo<SiteBranding>(() => {
     if (cloudBranding && (cloudBranding.updatedAt || 0) >= (localBranding.updatedAt || 0)) {
@@ -753,6 +808,21 @@ export default function App() {
     () => mergedAppointments.some((a) => normalizeStatus(a.status) === 'Quoted'),
     [mergedAppointments]
   );
+
+  // Automatically surface the Quote Ready top banner on BOTH live updates and page refresh
+  useEffect(() => {
+    const candidate = findActiveQuoteBannerTarget(mergedAppointments, dismissedBannerVersions);
+    if (!candidate) {
+      setLiveBanner(null);
+      return;
+    }
+    setLiveBanner({
+      appointmentId: candidate.appointment.id,
+      versionKey: candidate.versionKey,
+      title: candidate.title,
+      sub: candidate.sub,
+    });
+  }, [mergedAppointments, dismissedBannerVersions]);
 
   const mergedWebsiteReviews = useMemo<WebsiteReview[]>(() => {
     const byId = new Map<string, WebsiteReview>();
@@ -1597,7 +1667,11 @@ export default function App() {
       const isOutsideStandardRadius =
         params.isOutsideStandardRadius ?? fallbackTravel.isOutsideStandardRadius;
 
-      if (isVerifiedOwner && appointment.source === 'cloud') {
+      if (appointment.source === 'cloud') {
+        if (!isVerifiedOwner) {
+          const msg = `Connect Owner Google Sign-In (${OWNER_EMAIL}) at the top of the Owner Portal to finalize and send live cloud quotes.`;
+          throw new Error(msg);
+        }
         await ownerSendQuoteCloud({
           appointmentId: appointment.id,
           laborPrice,
@@ -1904,7 +1978,11 @@ export default function App() {
         }
       }
 
-      if (isVerifiedOwner && appointment.source === 'cloud') {
+      if (appointment.source === 'cloud') {
+        if (!isVerifiedOwner) {
+          const msg = `Connect Owner Google Sign-In (${OWNER_EMAIL}) at the top of the Owner Portal to update live cloud bookings.`;
+          throw new Error(msg);
+        }
         await ownerUpdateStatusCloud(appointment, newStatus);
         showToast(`${appointment.code} marked as ${newStatus}.`);
       } else {
@@ -2083,18 +2161,46 @@ export default function App() {
     [isVerifiedOwner, showToast]
   );
 
-  const jumpToAppointment = useCallback((appointmentId: string) => {
-    setHighlightAppointmentId(appointmentId);
-    setLiveBanner(null);
-    setAccountSubTab('appointments');
-    setActiveTab('account');
-    setTimeout(() => {
-      const el = document.getElementById(`appt-card-${appointmentId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const dismissCurrentBanner = useCallback(() => {
+    setLiveBanner((current) => {
+      if (current?.versionKey) {
+        const key = current.versionKey;
+        setDismissedBannerVersions((prev) => {
+          const next = new Set(prev);
+          next.add(key);
+          return next;
+        });
       }
-    }, 80);
+      return null;
+    });
   }, []);
+
+  const jumpToAppointment = useCallback(
+    (appointmentId: string) => {
+      setHighlightAppointmentId(appointmentId);
+      dismissCurrentBanner();
+      setAccountSubTab('appointments');
+      setActiveTab('account');
+      setTimeout(() => {
+        const el = document.getElementById(`appt-card-${appointmentId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 80);
+    },
+    [dismissCurrentBanner]
+  );
+
+  const handleOwnerGoogleConnect = useCallback(async () => {
+    if (authUser && !isVerifiedOwner) {
+      try {
+        await signOutUser();
+      } catch {
+        // Proceed to Google sign-in
+      }
+    }
+    await handleSignInWithGoogle();
+  }, [authUser, isVerifiedOwner, handleSignInWithGoogle]);
 
   if (viewMode === 'owner') {
     return (
@@ -2106,7 +2212,7 @@ export default function App() {
         loyaltyMembers={ownerLoyaltyMembers}
         siteBranding={effectiveSiteBranding}
         toasts={toasts}
-        onSignInWithGoogle={() => void handleSignInWithGoogle()}
+        onSignInWithGoogle={() => void handleOwnerGoogleConnect()}
         onSignOut={() => void handleSignOut()}
         onBackToCustomer={handleBackToCustomer}
         onCreateOwnerBooking={handleOwnerCreateBooking}
@@ -2157,7 +2263,7 @@ export default function App() {
         onReviewBanner={() => {
           if (liveBanner) jumpToAppointment(liveBanner.appointmentId);
         }}
-        onDismissBanner={() => setLiveBanner(null)}
+        onDismissBanner={dismissCurrentBanner}
       />
 
       <main className="flex-1">
@@ -2213,6 +2319,8 @@ export default function App() {
             onOpenReschedule={(appt) => setRescheduleModalAppt(appt)}
             onOpenCancel={(appt) => setCancelModalAppt(appt)}
             highlightAppointmentId={highlightAppointmentId}
+            onRefreshAppointments={handleRefreshCustomerAppointments}
+            refreshingAppointments={refreshingAppointments}
             onSwitchTab={handleSwitchTab}
             onShowToast={showToast}
           />

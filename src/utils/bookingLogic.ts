@@ -1424,3 +1424,63 @@ export function sanitizeBookingDraft(
         : '',
   };
 }
+
+export interface QuoteBannerCandidate {
+  appointment: Appointment;
+  versionKey: string;
+  title: string;
+  sub: string;
+}
+
+export function getQuoteAlertVersionKey(appt: Pick<Appointment, 'id' | 'quoteUpdatedAt' | 'updatedAt' | 'totalQuote'>): string {
+  const stamp = Number(appt.quoteUpdatedAt || appt.updatedAt || 0);
+  const totalPart =
+    appt.totalQuote !== null && appt.totalQuote !== undefined ? String(appt.totalQuote) : '';
+  return `${appt.id}:${stamp}:${totalPart}`;
+}
+
+export function isQuoteNewlyReadyOrUpdated(
+  prev: { status: string; quoteUpdatedAt: number; totalQuote: string } | undefined,
+  next: Appointment
+): boolean {
+  const normStatus = normalizeStatus(next.status);
+  if (normStatus !== 'Quoted') return false;
+  if (!prev) return true;
+  if (prev.status !== 'Quoted') return true;
+  const quoteStamp = Number(next.quoteUpdatedAt || 0);
+  const totalStr =
+    next.totalQuote !== null && next.totalQuote !== undefined ? String(next.totalQuote) : '';
+  return quoteStamp > prev.quoteUpdatedAt || (totalStr !== '' && totalStr !== prev.totalQuote);
+}
+
+export function findActiveQuoteBannerTarget(
+  appointments: Appointment[],
+  dismissedVersionKeys: ReadonlySet<string>
+): QuoteBannerCandidate | null {
+  const quoted = appointments
+    .filter((a) => normalizeStatus(a.status) === 'Quoted')
+    .sort(
+      (a, b) =>
+        Number(b.quoteUpdatedAt || b.updatedAt || b.createdAt || 0) -
+        Number(a.quoteUpdatedAt || a.updatedAt || a.createdAt || 0)
+    );
+
+  for (const appt of quoted) {
+    const versionKey = getQuoteAlertVersionKey(appt);
+    if (dismissedVersionKeys.has(versionKey)) continue;
+    const vehicleTitle = `${appt.year} ${appt.make} ${appt.model}`.trim() || 'Your Vehicle';
+    const formattedTotal =
+      appt.totalQuote !== null && appt.totalQuote !== undefined
+        ? `$${formatCurrency(appt.totalQuote)}`
+        : 'Ready';
+    return {
+      appointment: appt,
+      versionKey,
+      title: `Quote Ready for ${vehicleTitle} (${formattedTotal})`,
+      sub: `${appt.code}: Review your itemized Labor + Oil/Parts quote and Confirm or Decline your ${appt.timeFrame} appointment.`,
+    };
+  }
+
+  return null;
+}
+

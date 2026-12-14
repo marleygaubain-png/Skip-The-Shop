@@ -180,6 +180,7 @@ function DispatchBookingCard({
   const [mechanicNote, setMechanicNote] = useState<string>(appt.mechanicNote || '');
   const [savingQuote, setSavingQuote] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [awardingAction, setAwardingAction] = useState<string | null>(null);
   const [copiedVin, setCopiedVin] = useState(false);
   const [copiedSms, setCopiedSms] = useState(false);
@@ -330,6 +331,7 @@ function DispatchBookingCard({
 
   const handleSubmitQuote = async () => {
     setSavingQuote(true);
+    setQuoteError(null);
     try {
       const sanitizedItems = sanitizeQuoteLineItems(quoteLineItems);
       await onSendQuote({
@@ -348,6 +350,13 @@ function DispatchBookingCard({
         travelFeeWaived: travelBreakdown.travelFeeWaived,
         isOutsideStandardRadius: travelBreakdown.isOutsideStandardRadius,
       });
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not send quote to Firestore. Verify Owner Google Sign-In is connected at the top and try again.';
+      setQuoteError(msg);
+      onShowToast(msg, 'error');
     } finally {
       setSavingQuote(false);
     }
@@ -355,8 +364,16 @@ function DispatchBookingCard({
 
   const handleStatusClick = async (next: AppointmentStatus) => {
     setUpdatingStatus(true);
+    setQuoteError(null);
     try {
       await onUpdateStatus(appt, next);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not update appointment status. Verify Owner Google Sign-In is connected at the top and try again.';
+      setQuoteError(msg);
+      onShowToast(msg, 'error');
     } finally {
       setUpdatingStatus(false);
     }
@@ -691,6 +708,15 @@ function DispatchBookingCard({
             onMechanicNoteChange={setMechanicNote}
           />
 
+          {quoteError && (
+            <div
+              role="alert"
+              className="rounded-xl bg-red-50 border border-red-300 px-3.5 py-2.5 text-xs font-bold text-red-900"
+            >
+              {quoteError}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
@@ -699,8 +725,21 @@ function DispatchBookingCard({
               className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
-              <span>{savingQuote ? 'Sending Quote...' : 'Send Quote & Notify Customer'}</span>
+              <span>
+                {savingQuote
+                  ? 'Finalizing & Sending Quote...'
+                  : normStatus === 'Quoted'
+                    ? 'Update & Resend Final Quote'
+                    : 'Finalize & Send Quote'}
+              </span>
             </button>
+
+            {normStatus === 'Quoted' && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Quote Live on Customer Account</span>
+              </span>
+            )}
 
             {phoneDigits && (
               <a

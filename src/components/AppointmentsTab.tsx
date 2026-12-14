@@ -50,6 +50,8 @@ interface AppointmentsTabProps {
   onOpenCancel: (appt: Appointment) => void;
   onSwitchTab: (tab: TabKey) => void;
   highlightAppointmentId: string | null;
+  onRefreshAppointments?: () => Promise<void>;
+  refreshingAppointments?: boolean;
   embedded?: boolean;
 }
 
@@ -115,6 +117,8 @@ export function AppointmentsTab({
   onOpenCancel,
   onSwitchTab,
   highlightAppointmentId,
+  onRefreshAppointments,
+  refreshingAppointments = false,
   embedded = false,
 }: AppointmentsTabProps) {
   const [lookupInput, setLookupInput] = useState('');
@@ -159,6 +163,9 @@ export function AppointmentsTab({
   const handleLookupSubmit = (e: FormEvent) => {
     e.preventDefault();
     setActiveLookupQuery(lookupInput.trim());
+    if (isSignedIn && onRefreshAppointments) {
+      void onRefreshAppointments();
+    }
   };
 
   const handleClearLookup = () => {
@@ -251,6 +258,22 @@ export function AppointmentsTab({
                 <span>Sign In to Sync Live Quotes</span>
               </button>
             ) : null}
+
+            {isSignedIn && onRefreshAppointments && (
+              <button
+                type="button"
+                disabled={refreshingAppointments}
+                onClick={() => void onRefreshAppointments()}
+                data-testid="refresh-quotes-btn"
+                className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-60 border border-white/25 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
+              >
+                <RotateCcw
+                  className={`w-3.5 h-3.5 ${refreshingAppointments ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{refreshingAppointments ? 'Checking...' : 'Refresh Quotes'}</span>
+              </button>
+            )}
 
             <button
               type="button"

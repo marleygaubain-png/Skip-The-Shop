@@ -13,13 +13,16 @@ import {
   createDefaultQuoteLineItems,
   createEmptyBookingDraft,
   filterAppointmentsByLookup,
+  findActiveQuoteBannerTarget,
   formatBookingSubmitError,
   formatEngineFromNHTSA,
   formatPartBrandPreferences,
   getAvailableSlotsForDate,
+  getQuoteAlertVersionKey,
   getRemovableServiceKeyForRowId,
   hasSubstantialBookingDraft,
   isMechanicProvidingParts,
+  isQuoteNewlyReadyOrUpdated,
   parseMileageValue,
   resolveInvoiceBrand,
   sanitizeAppointmentInput,
@@ -794,5 +797,93 @@ test('formatBookingSubmitError returns actionable messages for permission, quota
   const netErr = new Error('Failed to fetch: client is offline');
   assert.match(formatBookingSubmitError(netErr, '(385) 333-8263'), /internet connection/i);
 });
+
+test('findActiveQuoteBannerTarget surfaces active Quoted appointments on refresh and respects dismissed versions', () => {
+  const base: Appointment = {
+    id: 'appt-1',
+    code: 'STS-4102',
+    customerUid: 'cust-1',
+    customerName: 'Alex Driver',
+    phone: '385-555-0100',
+    email: 'alex@example.com',
+    address: '123 Main St, Herriman, UT 84096',
+    distanceFromBaseMiles: 3.1,
+    date: '2026-08-20',
+    timeFrame: '10:00 AM',
+    vin: '',
+    year: '2022',
+    make: 'Toyota',
+    model: 'Rav4',
+    engine: '2.5L I4',
+    driveType: 'AWD',
+    fuelType: 'Gas',
+    mileage: 32000,
+    packageType: 'Full Service Package',
+    laborPrice: 50,
+    oilType: 'Full Synthetic',
+    partsOption: 'Quote oil & filter for my vehicle',
+    addons: [],
+    notes: '',
+    notifySms: true,
+    notifyEmail: true,
+    partsQuote: 45,
+    totalQuote: 95,
+    mechanicNote: 'Ready to go',
+    customerDeclineNote: '',
+    status: 'Quoted',
+    quoteUpdatedAt: 1700000000000,
+    createdAt: 1699999000000,
+    updatedAt: 1700000000000,
+    source: 'cloud',
+  };
+
+  // Fresh load / refresh with no dismissed keys pops up the Quoted banner
+  const first = findActiveQuoteBannerTarget([base], new Set());
+  assert.ok(first);
+  assert.equal(first.appointment.id, 'appt-1');
+  assert.match(first.title, /2022 Toyota Rav4 \(\$95\.00\)/);
+
+  // Dismissing that exact version suppresses the banner
+  const dismissed = new Set([first.versionKey]);
+  assert.equal(findActiveQuoteBannerTarget([base], dismissed), null);
+
+  // When owner updates the quote with a new timestamp/total, a new version pops back up
+  const updated: Appointment = { ...base, partsQuote: 52, totalQuote: 102, quoteUpdatedAt: 1700000500000 };
+  const second = findActiveQuoteBannerTarget([updated], dismissed);
+  assert.ok(second);
+  assert.notEqual(second.versionKey, getQuoteAlertVersionKey(base));
+  assert.match(second.title, /\$102\.00/);
+
+  // Confirmed / Estimate Requested appointments never trigger the Quoted banner
+  assert.equal(findActiveQuoteBannerTarget([{ ...base, status: 'Confirmed' }], new Set()), null);
+  assert.equal(
+    findActiveQuoteBannerTarget([{ ...base, status: 'Estimate Requested' }], new Set()),
+    null
+  );
+
+  // Transition detection catches both Estimate Requested -> Quoted and re-quoted price updates
+  assert.equal(
+    isQuoteNewlyReadyOrUpdated(
+      { status: 'Estimate Requested', quoteUpdatedAt: 0, totalQuote: '' },
+      base
+    ),
+    true
+  );
+  assert.equal(
+    isQuoteNewlyReadyOrUpdated(
+      { status: 'Quoted', quoteUpdatedAt: 1700000000000, totalQuote: '95' },
+      base
+    ),
+    false
+  );
+  assert.equal(
+    isQuoteNewlyReadyOrUpdated(
+      { status: 'Quoted', quoteUpdatedAt: 1700000000000, totalQuote: '95' },
+      updated
+    ),
+    true
+  );
+});
+
 
 
