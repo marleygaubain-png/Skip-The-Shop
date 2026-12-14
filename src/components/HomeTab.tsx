@@ -414,12 +414,12 @@ export function HomeTab({
             </div>
           </article>
 
-          {/* Card 3: Engine Air Filter Replacement */}
+          {/* Card 3: Engine Air Filter Replacement (Add-On Only) */}
           <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
             <div>
               <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
-                  Free Install Labor
+                  Package Add-On · $0 Labor
                 </span>
                 <Wind className="w-4 h-4 text-charcoal" aria-hidden="true" />
               </div>
@@ -432,7 +432,7 @@ export function HomeTab({
                     $0
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
-                    labor (parts only w/ service)
+                    install labor (parts only)
                   </span>
                 </div>
                 <ul className="space-y-1.5 text-xs text-slate-600 pt-1">
@@ -451,25 +451,25 @@ export function HomeTab({
                 </ul>
               </div>
             </div>
-            <div className="p-5 pt-0">
-              <button
-                type="button"
-                onClick={() =>
-                  onQuickBookService('Full Service Package', { addAirFilter: true })
-                }
-                className="w-full py-3 px-4 rounded-xl bg-charcoal hover:bg-crimson text-white font-extrabold text-sm transition-colors"
-              >
-                Book Now
-              </button>
+            <div className="px-5 pb-5 pt-2">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700 leading-snug">
+                <span className="block font-extrabold text-charcoal">
+                  Add-On Only
+                </span>
+                <span>
+                  Available as an add-on when booking either of our 2 main packages (Full Service or
+                  Basic Oil Change).
+                </span>
+              </div>
             </div>
           </article>
 
-          {/* Card 4: Wiper Blade Replacement */}
+          {/* Card 4: Wiper Blade Replacement (Add-On Only) */}
           <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
             <div>
               <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
-                  Free Install Labor
+                  Package Add-On · $0 Labor
                 </span>
                 <Sparkles className="w-4 h-4 text-charcoal" aria-hidden="true" />
               </div>
@@ -482,7 +482,7 @@ export function HomeTab({
                     $0
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
-                    labor (parts only w/ service)
+                    install labor (parts only)
                   </span>
                 </div>
                 <ul className="space-y-1.5 text-xs text-slate-600 pt-1">
@@ -501,16 +501,16 @@ export function HomeTab({
                 </ul>
               </div>
             </div>
-            <div className="p-5 pt-0">
-              <button
-                type="button"
-                onClick={() =>
-                  onQuickBookService('Full Service Package', { addWipers: true })
-                }
-                className="w-full py-3 px-4 rounded-xl bg-charcoal hover:bg-crimson text-white font-extrabold text-sm transition-colors"
-              >
-                Book Now
-              </button>
+            <div className="px-5 pb-5 pt-2">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700 leading-snug">
+                <span className="block font-extrabold text-charcoal">
+                  Add-On Only
+                </span>
+                <span>
+                  Available as an add-on when booking either of our 2 main packages (Full Service or
+                  Basic Oil Change).
+                </span>
+              </div>
             </div>
           </article>
         </div>
@@ -681,21 +681,17 @@ export function HomeTab({
                 $0 Install Labor on Filters &amp; Wipers
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Add an engine air filter or fresh wiper blades to any oil change and pay zero extra
-                labor — whether you provide the parts or have us bring them.
+                Available as optional add-ons when booking either of our 2 main oil change packages
+                (Full Service or Basic) — pay zero extra labor whether you supply the parts or have
+                us bring them.
               </p>
             </div>
             <button
               type="button"
-              onClick={() =>
-                onQuickBookService('Full Service Package', {
-                  addAirFilter: true,
-                  addWipers: true,
-                })
-              }
+              onClick={() => onNavigate('services')}
               className="inline-flex items-center gap-1.5 text-sm font-extrabold text-crimson hover:text-crimson-dark"
             >
-              <span>Book With Free Add-On Install</span>
+              <span>Compare Our 2 Oil Change Packages</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>

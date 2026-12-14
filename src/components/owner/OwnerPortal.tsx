@@ -6,6 +6,7 @@ import {
   ClipboardList,
   ExternalLink,
   Image as ImageIcon,
+  Lock,
   LogIn,
   LogOut,
   Plus,
@@ -29,6 +30,7 @@ import { OwnerDispatchTab } from './OwnerDispatchTab';
 import { OwnerScheduleTab } from './OwnerScheduleTab';
 import { OwnerLoyaltyTab } from './OwnerLoyaltyTab';
 import { OwnerBrandingTab } from './OwnerBrandingTab';
+import { OwnerLoginGate, type OwnerAuthSession } from './OwnerLoginGate';
 import {
   DeleteBookingModal,
   DeleteLoyaltyMemberModal,
@@ -113,6 +115,8 @@ export function OwnerPortal({
   onResetDatabase,
   onShowToast,
 }: OwnerPortalProps) {
+  // Server-verified Owner Portal session held strictly in memory (never localStorage/sessionStorage)
+  const [ownerSession, setOwnerSession] = useState<OwnerAuthSession | null>(null);
   const [activeTab, setActiveTab] = useState<OwnerTabKey>('dispatch');
   const [highlightAppointmentId, setHighlightAppointmentId] = useState<string | null>(null);
   const [newBookingOpen, setNewBookingOpen] = useState(false);
@@ -139,34 +143,74 @@ export function OwnerPortal({
     }, 80);
   }, []);
 
+  const handleLockOwnerPortal = useCallback(async () => {
+    const token = ownerSession?.token;
+    setOwnerSession(null);
+    setNewBookingOpen(false);
+    setDeleteTarget(null);
+    setEditMemberTarget(null);
+    setDeleteMemberTarget(null);
+    setResetDbOpen(false);
+    if (token) {
+      try {
+        await fetch('/api/owner-auth', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ action: 'logout' }),
+        });
+      } catch {
+        // Local memory token is already cleared
+      }
+    }
+  }, [ownerSession]);
+
+  // Mandatory login gate: block all Owner Portal UI & data until server-verified sign-in completes
+  if (!ownerSession) {
+    return (
+      <OwnerLoginGate
+        siteBranding={siteBranding}
+        onAuthenticated={setOwnerSession}
+        onBackToCustomer={onBackToCustomer}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-offwhite text-slate-800">
-      {/* Sticky Navy & Chrome Owner Header */}
-      <header className="sticky top-0 z-40 bg-navy text-white border-b border-slate-700 shadow-lg">
+    <div className="min-h-screen flex flex-col bg-offwhite text-slate-900">
+      {/* Sticky Dark Charcoal & Crimson Owner Header matching Customer Site */}
+      <header className="sticky top-0 z-40 bg-charcoal text-white border-b border-charcoal-border shadow-xl">
+        {/* Signature crimson racing-stripe top accent */}
+        <div className="h-1 bg-gradient-to-r from-crimson via-crimson-light to-crimson" />
+
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
           {/* Top Command Row */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 py-3">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <BrandLogo
                 variant="dark-surface"
                 customLogoUrl={siteBranding.logoDataUrl}
-                className="h-10 w-10 sm:h-11 sm:w-11 shrink-0"
+                className="h-9 w-9 sm:h-10 sm:w-10 shrink-0"
               />
               <div className="min-w-0">
-                <h1 className="font-slab font-black text-xs sm:text-base tracking-wide text-white truncate">
+                <h1 className="font-slab font-extrabold text-xs sm:text-base tracking-wide text-white truncate">
                   SKIP THE SHOP <span className="text-crimson-light">L.L.C.</span>{' '}
-                  <span className="hidden sm:inline text-chrome font-bold">— OWNER &amp; DISPATCH</span>
+                  <span className="hidden sm:inline text-slate-300 font-bold">
+                    — OWNER &amp; DISPATCH
+                  </span>
                 </h1>
-                <div className="flex items-center gap-2 text-[11px] text-chrome">
+                <div className="flex items-center gap-2 text-[11px] text-slate-400">
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      isVerifiedOwner ? 'bg-emerald-400' : 'bg-amber-400'
+                      isVerifiedOwner ? 'bg-emerald-400' : 'bg-crimson-light'
                     }`}
                   />
                   <span className="truncate">
-                    {isVerifiedOwner
-                      ? `Live Firestore Connected (${user?.email})`
-                      : 'Local Session Mode — Sign in to sync cloud DB'}
+                    Signed in as <strong className="text-white">{ownerSession.username}</strong>
+                    {isVerifiedOwner ? ` · Cloud Sync (${user?.email})` : ' · Local Dispatch Sync'}
                   </span>
                 </div>
               </div>
@@ -186,7 +230,7 @@ export function OwnerPortal({
               <button
                 type="button"
                 onClick={onBackToCustomer}
-                className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-chrome/30 text-white font-semibold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 bg-charcoal-surface hover:bg-slate-800 border border-charcoal-border text-slate-200 hover:text-white font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
                 <span>Customer Site</span>
@@ -195,7 +239,7 @@ export function OwnerPortal({
               <button
                 type="button"
                 onClick={() => setResetDbOpen(true)}
-                className="inline-flex items-center gap-1 bg-white/10 hover:bg-red-900/60 border border-slate-600 text-chrome-light hover:text-white font-semibold text-xs px-2.5 py-2 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 bg-charcoal-surface hover:bg-red-950/80 border border-charcoal-border text-slate-300 hover:text-white font-bold text-xs px-2.5 py-2 rounded-lg transition-colors whitespace-nowrap"
                 title="Reset all appointments and manual blocks"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -204,8 +248,18 @@ export function OwnerPortal({
 
               <button
                 type="button"
+                onClick={() => void handleLockOwnerPortal()}
+                className="inline-flex items-center gap-1.5 bg-charcoal-surface hover:bg-slate-800 border border-charcoal-border text-slate-200 hover:text-white font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
+                title="Sign out and lock the Owner Portal"
+              >
+                <Lock className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
+                <span>Lock Portal</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setNewBookingOpen(true)}
-                className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs px-3 sm:px-4 py-2 rounded-lg shadow transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs px-3 sm:px-4 py-2 rounded-lg shadow-sm transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>New Booking</span>
@@ -213,19 +267,19 @@ export function OwnerPortal({
             </div>
           </div>
 
-          {/* 3-Tab Command Bar */}
+          {/* 4-Tab Charcoal Command Bar */}
           <nav
             aria-label="Owner Portal Tabs"
-            className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar py-1.5 sm:py-2 border-t border-slate-700/70"
+            className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar py-2 border-t border-charcoal-border"
           >
             <button
               type="button"
               onClick={() => handleSelectOwnerTab('dispatch')}
               aria-current={activeTab === 'dispatch' ? 'page' : undefined}
-              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'dispatch'
-                  ? 'bg-white text-navy shadow-sm'
-                  : 'text-chrome-light hover:text-white hover:bg-white/10'
+                  ? 'bg-white text-charcoal shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-charcoal-surface'
               }`}
             >
               <ClipboardList className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
@@ -241,10 +295,10 @@ export function OwnerPortal({
               type="button"
               onClick={() => handleSelectOwnerTab('schedule')}
               aria-current={activeTab === 'schedule' ? 'page' : undefined}
-              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'schedule'
-                  ? 'bg-white text-navy shadow-sm'
-                  : 'text-chrome-light hover:text-white hover:bg-white/10'
+                  ? 'bg-white text-charcoal shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-charcoal-surface'
               }`}
             >
               <CalendarClock className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
@@ -256,16 +310,16 @@ export function OwnerPortal({
               type="button"
               onClick={() => handleSelectOwnerTab('loyalty')}
               aria-current={activeTab === 'loyalty' ? 'page' : undefined}
-              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'loyalty'
-                  ? 'bg-white text-navy shadow-sm'
-                  : 'text-chrome-light hover:text-white hover:bg-white/10'
+                  ? 'bg-white text-charcoal shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-charcoal-surface'
               }`}
             >
               <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               <span>Loyalty Members</span>
               {loyaltyMembers.length > 0 && (
-                <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-amber-400 text-navy text-[10px] font-black inline-flex items-center justify-center tabular-nums">
+                <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-amber-400 text-charcoal text-[10px] font-black inline-flex items-center justify-center tabular-nums">
                   {loyaltyMembers.length}
                 </span>
               )}
@@ -275,10 +329,10 @@ export function OwnerPortal({
               type="button"
               onClick={() => handleSelectOwnerTab('branding')}
               aria-current={activeTab === 'branding' ? 'page' : undefined}
-              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'branding'
-                  ? 'bg-white text-navy shadow-sm'
-                  : 'text-chrome-light hover:text-white hover:bg-white/10'
+                  ? 'bg-white text-charcoal shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-charcoal-surface'
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
@@ -287,7 +341,6 @@ export function OwnerPortal({
             </button>
           </nav>
         </div>
-        <div className="chrome-divider" />
       </header>
 
       {/* Cloud Auth Connection Strip */}
@@ -298,8 +351,8 @@ export function OwnerPortal({
               <div className="flex items-center gap-2 text-emerald-800 font-semibold">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
                 <span>
-                  Authenticated Owner Dispatch ({user?.email}) — all quotes, blocks &amp; branding
-                  sync live across devices.
+                  Live Cloud Firestore Connected ({user?.email}) — all quotes, blocks &amp;
+                  branding sync live across devices.
                 </span>
               </div>
               <button
@@ -308,36 +361,37 @@ export function OwnerPortal({
                 className="self-start sm:self-auto inline-flex items-center gap-1.5 text-slate-600 hover:text-crimson font-bold"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Sign Out</span>
+                <span>Disconnect Google Sync</span>
               </button>
             </>
           ) : user ? (
             <>
               <p className="text-amber-900 font-semibold">
-                Signed in as <strong>{user.email}</strong>. Cloud Firestore dispatch requires the
-                verified owner account (<strong>{OWNER_EMAIL}</strong>). Running in Local Session
-                Mode.
+                Signed in to Google as <strong>{user.email}</strong>. Cloud Firestore dispatch
+                requires the verified owner account (<strong>{OWNER_EMAIL}</strong>). Running in
+                Local Session Mode.
               </p>
               <button
                 type="button"
                 onClick={onSignOut}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-navy font-bold px-3 py-1.5 rounded-lg"
+                className="self-start sm:self-auto inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-charcoal font-bold px-3 py-1.5 rounded-lg"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Switch Account</span>
+                <span>Switch Google Account</span>
               </button>
             </>
           ) : (
             <>
               <p className="text-slate-600">
-                <strong className="text-navy">Local Session Mode:</strong> Changes sync immediately
-                with the Customer Site in this browser. Sign in with your owner Google account (
-                <strong>{OWNER_EMAIL}</strong>) for cross-device live Firestore sync.
+                <strong className="text-charcoal">Owner Session Active ({ownerSession.username}):</strong>{' '}
+                Changes sync immediately with the Customer Site in this browser. Optionally connect
+                your owner Google account (<strong>{OWNER_EMAIL}</strong>) for cross-device live
+                Firestore sync.
               </p>
               <button
                 type="button"
                 onClick={onSignInWithGoogle}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 bg-navy hover:bg-crimson text-white font-bold px-3.5 py-1.5 rounded-lg transition-colors whitespace-nowrap"
+                className="self-start sm:self-auto inline-flex items-center gap-1.5 bg-charcoal hover:bg-crimson text-white font-bold px-3.5 py-1.5 rounded-lg transition-colors whitespace-nowrap"
               >
                 <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Owner Google Sign-In</span>

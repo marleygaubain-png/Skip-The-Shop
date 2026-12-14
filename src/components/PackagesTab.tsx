@@ -72,17 +72,18 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
       </div>
 
       {/* Pricing & Quote Workflow Callout */}
-      <div className="bg-navy text-white rounded-2xl p-6 mb-8 shadow-lg border border-slate-700/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-charcoal text-white rounded-2xl p-6 mb-8 shadow-lg border border-charcoal-border flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="max-w-3xl">
           <h3 className="font-slab text-base sm:text-lg font-bold text-white">
             How Our Pricing &amp; Quote Approval Works
           </h3>
-          <p className="text-xs sm:text-sm text-chrome-light mt-1 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
             Choose <strong className="text-white">Full Service ($50.00)</strong> or{' '}
             <strong className="text-white">Basic Service ($35.00)</strong> with{' '}
             <strong className="text-white">free mobile dispatch within 5 miles</strong> ($3.00/mi
-            beyond 5 miles), and pick your exact hourly arrival time (8:00 AM – 5:00 PM). We send
-            your itemized quote right here so you can{' '}
+            beyond 5 miles). Engine air filter and wiper blade installs are available as{' '}
+            <strong className="text-white">$0-labor add-ons</strong> when booking either of our 2
+            main packages. We send your itemized quote right here so you can{' '}
             <strong className="text-white">Confirm or Decline</strong> in one tap.
           </p>
         </div>

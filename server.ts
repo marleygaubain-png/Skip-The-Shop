@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executeVinPartsLookup } from './api/vin-parts-lookup.ts';
+import { executeOwnerAuthPost, executeOwnerAuthStatus } from './api/owner-auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +18,25 @@ async function startServer() {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
+  });
+
+  app.get('/api/owner-auth', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = executeOwnerAuthStatus({
+      authorizationHeader: req.headers.authorization,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/owner-auth', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const result = executeOwnerAuthPost({
+      body: req.body,
+      authorizationHeader: req.headers.authorization,
+      clientIp,
+    });
+    res.status(result.status).json(result.body);
   });
 
   app.post('/api/vin-parts-lookup', async (req: Request, res: Response) => {

@@ -261,20 +261,6 @@ export function Header({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => handleNavClick('book-now', { bookIntent: 'schedule' })}
-                    className="w-full text-left px-4 py-2.5 hover:bg-red-50/70 transition-colors flex items-center gap-3"
-                  >
-                    <CalendarCheck className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
-                    <div>
-                      <span className="block text-sm font-extrabold text-crimson">Book Now</span>
-                      <span className="block text-xs text-slate-500">
-                        Reserve your driveway or workplace slot
-                      </span>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
                     onClick={() => handleNavClick('services')}
                     className="w-full text-left px-4 py-2.5 hover:bg-slate-50 transition-colors flex items-center gap-3"
                   >
@@ -807,13 +793,6 @@ export function Header({
             </button>
             {mobileExpanded === 'services' && (
               <div className="border-t border-charcoal-border bg-charcoal px-2 py-2 space-y-1">
-                <button
-                  type="button"
-                  onClick={() => handleNavClick('book-now', { bookIntent: 'schedule' })}
-                  className="w-full text-left px-3 py-2 rounded-lg text-sm text-crimson-light hover:bg-charcoal-surface font-extrabold"
-                >
-                  Book Now
-                </button>
                 <button
                   type="button"
                   onClick={() => handleNavClick('services')}
