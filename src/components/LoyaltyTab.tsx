@@ -1039,6 +1039,11 @@ export function LoyaltyTab({
                   placeholder="you@example.com"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
                 />
+                {authMode === 'signup' && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Booking quotes and status updates are sent here automatically by email.
+                  </p>
+                )}
               </div>
             )}
 

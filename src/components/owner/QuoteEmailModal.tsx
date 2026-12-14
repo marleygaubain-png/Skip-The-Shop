@@ -39,6 +39,7 @@ interface QuoteEmailModalProps {
   payload: QuoteEmailModalPayload | null;
   siteBranding: SiteBranding;
   ownerAuthToken?: string;
+  getFirebaseIdToken?: () => Promise<string | undefined>;
   emailServiceStatus?: EmailServiceStatus;
   onClose: () => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -93,6 +94,7 @@ export function QuoteEmailModal({
   payload,
   siteBranding,
   ownerAuthToken,
+  getFirebaseIdToken,
   emailServiceStatus,
   onClose,
   onShowToast,
@@ -185,14 +187,19 @@ export function QuoteEmailModal({
       onShowToast('This booking does not have a customer email address saved.', 'error');
       return;
     }
-    if (!ownerAuthToken) {
-      onShowToast('Owner session not active. Lock and sign back in to send.', 'error');
+    const firebaseIdToken = getFirebaseIdToken ? await getFirebaseIdToken() : undefined;
+    if (!ownerAuthToken && !firebaseIdToken) {
+      onShowToast(
+        'Owner session not active. Sign in with your Owner Google Account to send.',
+        'error'
+      );
       return;
     }
     setSendingDirect(true);
     try {
       const result = await sendCustomerEmailViaApi({
-        ownerAuthToken,
+        ownerAuthToken: ownerAuthToken || '',
+        firebaseIdToken,
         to: builtEmail.to,
         subject: builtEmail.subject,
         html: builtEmail.html,

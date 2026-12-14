@@ -69,10 +69,11 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
-  app.get('/api/send-email', (req: Request, res: Response) => {
+  app.get('/api/send-email', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    const result = executeSendEmailStatus({
+    const result = await executeSendEmailStatus({
       authorizationHeader: req.headers.authorization,
+      firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
       verifyToken: verifySessionToken,
     });
     res.status(result.status).json(result.body);
@@ -84,6 +85,7 @@ async function startServer() {
     const result = await executeSendEmailPost({
       body: req.body,
       authorizationHeader: req.headers.authorization,
+      firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
       clientIp,
       verifyToken: verifySessionToken,
     });

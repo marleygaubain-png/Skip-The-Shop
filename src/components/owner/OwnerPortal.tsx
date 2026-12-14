@@ -200,21 +200,32 @@ export function OwnerPortal({
     }
   }, [autoEmailEnabled]);
 
+  const getFirebaseIdToken = useCallback(async (): Promise<string | undefined> => {
+    if (!user) return undefined;
+    try {
+      return await user.getIdToken();
+    } catch {
+      return undefined;
+    }
+  }, [user]);
+
   useEffect(() => {
-    if (!ownerSession?.token) {
+    if (!ownerSession?.token && !user) {
       setEmailServiceStatus({ checked: false, configured: false, provider: null });
       return;
     }
     let cancelled = false;
-    void fetchEmailServiceStatus(ownerSession.token).then((status) => {
+    void (async () => {
+      const firebaseIdToken = await getFirebaseIdToken();
+      const status = await fetchEmailServiceStatus(ownerSession?.token || '', firebaseIdToken);
       if (!cancelled) {
         setEmailServiceStatus(status);
       }
-    });
+    })();
     return () => {
       cancelled = true;
     };
-  }, [ownerSession?.token]);
+  }, [ownerSession?.token, user, getFirebaseIdToken]);
 
   const handleSelectOwnerTab = useCallback((tab: OwnerTabKey) => {
     setActiveTab(tab);
@@ -226,12 +237,11 @@ export function OwnerPortal({
       await onSendQuote(params);
 
       const recipientEmail = (params.appointment.email || '').trim();
-      if (
-        !autoEmailEnabled ||
-        !ownerSession?.token ||
-        !recipientEmail ||
-        params.appointment.notifyEmail === false
-      ) {
+      if (!autoEmailEnabled || !recipientEmail) {
+        return;
+      }
+      const firebaseIdToken = await getFirebaseIdToken();
+      if (!ownerSession?.token && !firebaseIdToken) {
         return;
       }
 
@@ -275,7 +285,8 @@ export function OwnerPortal({
       });
 
       const res = await sendCustomerEmailViaApi({
-        ownerAuthToken: ownerSession.token,
+        ownerAuthToken: ownerSession?.token || '',
+        firebaseIdToken,
         to: built.to,
         subject: built.subject,
         html: built.html,
@@ -299,6 +310,7 @@ export function OwnerPortal({
       onSendQuote,
       autoEmailEnabled,
       ownerSession?.token,
+      getFirebaseIdToken,
       siteBranding.mechanicName,
       siteBranding.logoDataUrl,
       onShowToast,
@@ -319,12 +331,11 @@ export function OwnerPortal({
       }
 
       const recipientEmail = (appointment.email || '').trim();
-      if (
-        !autoEmailEnabled ||
-        !ownerSession?.token ||
-        !recipientEmail ||
-        appointment.notifyEmail === false
-      ) {
+      if (!autoEmailEnabled || !recipientEmail) {
+        return;
+      }
+      const firebaseIdToken = await getFirebaseIdToken();
+      if (!ownerSession?.token && !firebaseIdToken) {
         return;
       }
 
@@ -356,7 +367,8 @@ export function OwnerPortal({
       });
 
       const res = await sendCustomerEmailViaApi({
-        ownerAuthToken: ownerSession.token,
+        ownerAuthToken: ownerSession?.token || '',
+        firebaseIdToken,
         to: built.to,
         subject: built.subject,
         html: built.html,
@@ -380,6 +392,7 @@ export function OwnerPortal({
       onUpdateStatus,
       autoEmailEnabled,
       ownerSession?.token,
+      getFirebaseIdToken,
       siteBranding.mechanicName,
       siteBranding.logoDataUrl,
       onShowToast,
@@ -783,6 +796,7 @@ export function OwnerPortal({
             loyaltyMembers={loyaltyMembers}
             siteBranding={siteBranding}
             ownerAuthToken={ownerSession.token}
+            getFirebaseIdToken={getFirebaseIdToken}
             emailServiceStatus={emailServiceStatus}
             highlightAppointmentId={highlightAppointmentId}
             onSendQuote={handleSendQuoteWithAutoEmail}

@@ -12,18 +12,24 @@ export interface SendCustomerEmailResult {
 }
 
 export async function fetchEmailServiceStatus(
-  ownerAuthToken: string
+  ownerAuthToken: string,
+  firebaseIdToken?: string
 ): Promise<EmailServiceStatus> {
-  if (!ownerAuthToken) {
+  if (!ownerAuthToken && !firebaseIdToken) {
     return { checked: true, configured: false, provider: null };
+  }
+  const headers: Record<string, string> = {};
+  if (ownerAuthToken) {
+    headers.Authorization = `Bearer ${ownerAuthToken}`;
+  }
+  if (firebaseIdToken) {
+    headers['X-Firebase-Id-Token'] = firebaseIdToken;
   }
   try {
     const res = await fetch('/api/send-email', {
       method: 'GET',
       cache: 'no-store',
-      headers: {
-        Authorization: `Bearer ${ownerAuthToken}`,
-      },
+      headers,
     });
     if (!res.ok) {
       return { checked: true, configured: false, provider: null };
@@ -44,6 +50,7 @@ export async function fetchEmailServiceStatus(
 
 export async function sendCustomerEmailViaApi(params: {
   ownerAuthToken: string;
+  firebaseIdToken?: string;
   to: string;
   subject: string;
   html: string;
@@ -58,23 +65,30 @@ export async function sendCustomerEmailViaApi(params: {
       error: 'No email address is saved on this booking.',
     };
   }
-  if (!params.ownerAuthToken) {
+  if (!params.ownerAuthToken && !params.firebaseIdToken) {
     return {
       sent: false,
       configured: false,
       provider: null,
-      error: 'Owner session expired. Lock and sign back in to send emails.',
+      error: 'Owner session expired. Please sign in with your Owner Google Account to send emails.',
     };
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.ownerAuthToken) {
+    headers.Authorization = `Bearer ${params.ownerAuthToken}`;
+  }
+  if (params.firebaseIdToken) {
+    headers['X-Firebase-Id-Token'] = params.firebaseIdToken;
   }
 
   try {
     const res = await fetch('/api/send-email', {
       method: 'POST',
       cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${params.ownerAuthToken}`,
-      },
+      headers,
       body: JSON.stringify({
         to: cleanTo,
         subject: params.subject,

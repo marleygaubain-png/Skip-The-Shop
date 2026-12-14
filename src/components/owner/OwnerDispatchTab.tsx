@@ -73,6 +73,7 @@ interface OwnerDispatchTabProps {
   loyaltyMembers: LoyaltyMember[];
   siteBranding: SiteBranding;
   ownerAuthToken?: string;
+  getFirebaseIdToken?: () => Promise<string | undefined>;
   emailServiceStatus?: EmailServiceStatus;
   highlightAppointmentId: string | null;
   onSendQuote: (params: {
@@ -1020,6 +1021,7 @@ export function OwnerDispatchTab({
   loyaltyMembers,
   siteBranding,
   ownerAuthToken,
+  getFirebaseIdToken,
   emailServiceStatus,
   highlightAppointmentId,
   onSendQuote,
@@ -1193,6 +1195,7 @@ export function OwnerDispatchTab({
         payload={emailPreviewPayload}
         siteBranding={siteBranding}
         ownerAuthToken={ownerAuthToken}
+        getFirebaseIdToken={getFirebaseIdToken}
         emailServiceStatus={emailServiceStatus}
         onClose={() => setEmailPreviewPayload(null)}
         onShowToast={onShowToast}

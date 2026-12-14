@@ -1,5 +1,6 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import {
   __resetOwnerAuthStateForTests,
   executeOwnerAuthPost,
@@ -22,6 +23,28 @@ function getValidOwnerToken(): string {
   return String(setup.body.token);
 }
 
+function createSignedTestFirebaseJwt(params: {
+  privateKeyPem: string;
+  kid?: string;
+  alg?: string;
+  payload: Record<string, unknown>;
+}): string {
+  const headerB64 = Buffer.from(
+    JSON.stringify({
+      alg: params.alg ?? 'RS256',
+      kid: params.kid ?? 'test-kid-1',
+      typ: 'JWT',
+    }),
+    'utf8'
+  ).toString('base64url');
+  const payloadB64 = Buffer.from(JSON.stringify(params.payload), 'utf8').toString('base64url');
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(`${headerB64}.${payloadB64}`);
+  signer.end();
+  const sigB64 = signer.sign(params.privateKeyPem).toString('base64url');
+  return `${headerB64}.${payloadB64}.${sigB64}`;
+}
+
 describe('/api/send-email — Authenticated Automatic Customer Email Delivery', () => {
   beforeEach(() => {
     __resetOwnerAuthStateForTests();
@@ -29,7 +52,7 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
   });
 
   it('rejects unauthenticated GET and POST requests with 401', async () => {
-    const statusRes = executeSendEmailStatus({
+    const statusRes = await executeSendEmailStatus({
       authorizationHeader: undefined,
       verifyToken: verifySessionToken,
     });
@@ -59,7 +82,7 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
     const token = getValidOwnerToken();
     const emptyEnv: Record<string, string | undefined> = {};
 
-    const statusRes = executeSendEmailStatus({
+    const statusRes = await executeSendEmailStatus({
       authorizationHeader: `Bearer ${token}`,
       env: emptyEnv,
       verifyToken: verifySessionToken,
@@ -195,7 +218,7 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
     assert.equal(emptyHtml.status, 400);
   });
 
-  it('verifies owner Bearer tokens statelessly across independent Vercel serverless instances when OWNER_PORTAL env vars are set', () => {
+  it('verifies owner Bearer tokens statelessly across independent Vercel serverless instances when OWNER_PORTAL env vars are set', async () => {
     const prevUser = process.env.OWNER_PORTAL_USERNAME;
     const prevPass = process.env.OWNER_PORTAL_PASSWORD;
     const prevSecret = process.env.OWNER_SESSION_SECRET;
@@ -212,7 +235,7 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
       const token = String(login.body.token);
 
       // Pure stateless verification (no verifyToken override — exact Vercel /api/send-email path)
-      const statusRes = executeSendEmailStatus({
+      const statusRes = await executeSendEmailStatus({
         authorizationHeader: `Bearer ${token}`,
         env: {
           OWNER_PORTAL_USERNAME: 'OwnerTest',
@@ -231,6 +254,152 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
       else process.env.OWNER_PORTAL_PASSWORD = prevPass;
       if (prevSecret === undefined) delete process.env.OWNER_SESSION_SECRET;
       else process.env.OWNER_SESSION_SECRET = prevSecret;
+    }
+  });
+
+  it('verifies cryptographic RS256 Firebase Owner ID tokens across Vercel Lambdas even without OWNER_SESSION_SECRET and rejects forged/non-owner tokens', async () => {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const fetchGoogleCerts = async () => ({ 'test-kid-1': publicKey });
+    const nowMs = Date.now();
+    const nowSec = Math.floor(nowMs / 1000);
+    const projectId = 'gen-lang-client-0671687759';
+
+    const validOwnerJwt = createSignedTestFirebaseJwt({
+      privateKeyPem: privateKey,
+      payload: {
+        aud: projectId,
+        iss: `https://securetoken.google.com/${projectId}`,
+        sub: 'owner-uid-1',
+        iat: nowSec - 60,
+        exp: nowSec + 3600,
+        email: 'marleygaubain@gmail.com',
+        email_verified: true,
+      },
+    });
+
+    // Even when Authorization carries an unverifiable cross-Lambda HMAC token (no env secret),
+    // the verified Firebase Owner ID Token authorizes both GET status and POST send!
+    const statusRes = await executeSendEmailStatus({
+      authorizationHeader: 'Bearer unverifiable.hmac',
+      firebaseIdTokenHeader: validOwnerJwt,
+      env: {
+        RESEND_API_KEY: 're_mock',
+        EMAIL_FROM: 'Skip The Shop L.L.C. <quotes@skiptheshop.site>',
+      },
+      now: nowMs,
+      fetchGoogleCerts,
+    });
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.body.configured, true);
+    assert.equal(statusRes.body.provider, 'resend');
+
+    const postRes = await executeSendEmailPost({
+      body: {
+        to: 'customer@example.com',
+        subject: 'Your Quote is Ready',
+        html: '<p>Ready!</p>',
+        plainText: 'Ready!',
+      },
+      authorizationHeader: 'Bearer unverifiable.hmac',
+      firebaseIdTokenHeader: validOwnerJwt,
+      clientIp: '10.0.0.8',
+      env: {
+        RESEND_API_KEY: 're_mock',
+        EMAIL_FROM: 'Skip The Shop L.L.C. <quotes@skiptheshop.site>',
+      },
+      now: nowMs,
+      fetchGoogleCerts,
+      transports: {
+        sendViaResend: async () => ({ id: 're_firebase_ok' }),
+      },
+    });
+    assert.equal(postRes.status, 200);
+    assert.equal(postRes.body.sent, true);
+
+    // Non-owner email MUST be rejected with 401
+    const nonOwnerJwt = createSignedTestFirebaseJwt({
+      privateKeyPem: privateKey,
+      payload: {
+        aud: projectId,
+        iss: `https://securetoken.google.com/${projectId}`,
+        sub: 'attacker-uid',
+        iat: nowSec - 60,
+        exp: nowSec + 3600,
+        email: 'random-customer@gmail.com',
+        email_verified: true,
+      },
+    });
+    const rejectedNonOwner = await executeSendEmailStatus({
+      firebaseIdTokenHeader: nonOwnerJwt,
+      env: { RESEND_API_KEY: 're_mock' },
+      now: nowMs,
+      fetchGoogleCerts,
+    });
+    assert.equal(rejectedNonOwner.status, 401);
+
+    // Unverified email, expired token, wrong audience, and alg:none MUST all be rejected with 401
+    for (const badToken of [
+      createSignedTestFirebaseJwt({
+        privateKeyPem: privateKey,
+        payload: {
+          aud: projectId,
+          iss: `https://securetoken.google.com/${projectId}`,
+          sub: 'owner-uid-1',
+          iat: nowSec - 60,
+          exp: nowSec + 3600,
+          email: 'marleygaubain@gmail.com',
+          email_verified: false,
+        },
+      }),
+      createSignedTestFirebaseJwt({
+        privateKeyPem: privateKey,
+        payload: {
+          aud: projectId,
+          iss: `https://securetoken.google.com/${projectId}`,
+          sub: 'owner-uid-1',
+          iat: nowSec - 7200,
+          exp: nowSec - 10,
+          email: 'marleygaubain@gmail.com',
+          email_verified: true,
+        },
+      }),
+      createSignedTestFirebaseJwt({
+        privateKeyPem: privateKey,
+        payload: {
+          aud: 'wrong-project-id',
+          iss: 'https://securetoken.google.com/wrong-project-id',
+          sub: 'owner-uid-1',
+          iat: nowSec - 60,
+          exp: nowSec + 3600,
+          email: 'marleygaubain@gmail.com',
+          email_verified: true,
+        },
+      }),
+      createSignedTestFirebaseJwt({
+        privateKeyPem: privateKey,
+        alg: 'none',
+        payload: {
+          aud: projectId,
+          iss: `https://securetoken.google.com/${projectId}`,
+          sub: 'owner-uid-1',
+          iat: nowSec - 60,
+          exp: nowSec + 3600,
+          email: 'marleygaubain@gmail.com',
+          email_verified: true,
+        },
+      }),
+    ]) {
+      const res = await executeSendEmailStatus({
+        firebaseIdTokenHeader: badToken,
+        env: { RESEND_API_KEY: 're_mock' },
+        now: nowMs,
+        fetchGoogleCerts,
+      });
+      assert.equal(res.status, 401);
     }
   });
 });

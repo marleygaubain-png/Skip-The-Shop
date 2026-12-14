@@ -226,7 +226,7 @@ export function NewBookingModal({
             : 'Quote oil & filter for my vehicle',
         addons,
         notes: notes.trim(),
-        notifySms: true,
+        notifySms: false,
         notifyEmail: Boolean(email.trim()),
         partsQuote: parsedParts,
         totalQuote: computedTotal,

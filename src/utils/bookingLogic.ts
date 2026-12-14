@@ -1289,8 +1289,8 @@ export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {
     selectedAddressCoords: null,
     address: prefillAddress,
     notes: '',
-    notifySms: true,
-    notifyEmail: false,
+    notifySms: false,
+    notifyEmail: true,
     saveVehicleToGarage: true,
     pendingReferralCode: '',
   };
@@ -1422,8 +1422,8 @@ export function sanitizeBookingDraft(
       };
     })(),
     notes: typeof src.notes === 'string' ? src.notes : base.notes,
-    notifySms: typeof src.notifySms === 'boolean' ? src.notifySms : base.notifySms,
-    notifyEmail: typeof src.notifyEmail === 'boolean' ? src.notifyEmail : base.notifyEmail,
+    notifySms: false,
+    notifyEmail: true,
     saveVehicleToGarage:
       typeof src.saveVehicleToGarage === 'boolean'
         ? src.saveVehicleToGarage

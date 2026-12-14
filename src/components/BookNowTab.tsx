@@ -181,8 +181,6 @@ export function BookNowTab({
     selectedAddressCoords,
     address,
     notes,
-    notifySms,
-    notifyEmail,
   } = bookingDraft;
 
   const setVin = (v: string) => onUpdateBookingDraft({ vin: v });
@@ -207,8 +205,6 @@ export function BookNowTab({
   const setPhone = (v: string) => onUpdateBookingDraft({ phone: v });
   const setEmail = (v: string) => onUpdateBookingDraft({ email: v });
   const setNotes = (v: string) => onUpdateBookingDraft({ notes: v });
-  const setNotifySms = (v: boolean) => onUpdateBookingDraft({ notifySms: v });
-  const setNotifyEmail = (v: boolean) => onUpdateBookingDraft({ notifyEmail: v });
 
   // Transient UI state
   const [vinDecoding, setVinDecoding] = useState(false);
@@ -934,6 +930,19 @@ export function BookNowTab({
       return;
     }
 
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      onShowToast(
+        'Please enter a valid email address so we can send your quote and booking updates automatically.',
+        'error'
+      );
+      const emailEl = document.getElementById('email');
+      if (emailEl) {
+        emailEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        emailEl.focus();
+      }
+      return;
+    }
+
     if (!selectedSlot || !availableSlots.includes(selectedSlot)) {
       onShowToast(
         'That time slot is already confirmed for this date. Please pick an available hour.',
@@ -1031,8 +1040,8 @@ export function BookNowTab({
       }),
       addons: selectedAddons,
       notes: notes.trim(),
-      notifySms,
-      notifyEmail,
+      notifySms: false,
+      notifyEmail: true,
       partsQuote: null,
       totalQuote: null,
       mechanicNote: '',
@@ -2186,16 +2195,20 @@ export function BookNowTab({
 
             <div>
               <label htmlFor="email" className="block text-sm font-semibold text-slate-700 mb-1">
-                Email Address <span className="text-slate-400 font-normal">(Optional)</span>
+                Email Address *
               </label>
               <input
                 id="email"
                 type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="jordan@example.com"
                 className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
               />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Quotes, confirmations, and service updates are emailed here automatically.
+              </p>
             </div>
 
             <div className="sm:col-span-2">
@@ -2457,39 +2470,19 @@ export function BookNowTab({
             />
           </div>
 
-          {/* Quote Alert Preferences */}
+          {/* Automatic Email Updates Notice */}
           <div className="mt-4 bg-blue-50/70 border border-blue-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
                 <span className="text-xs sm:text-sm font-bold text-navy">
-                  Preferred Quote Contact Method
+                  Automatic Email Updates Enabled
                 </span>
               </div>
               <p className="text-[11px] text-slate-600">
-                Quotes appear in My Appointments (when signed in), and our mechanic can also text or
-                email your quote directly.
+                Your itemized quote, booking confirmation, en-route alerts, and completion receipt
+                are sent automatically to your email (and appear in My Appointments).
               </p>
-              <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-700">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={notifySms}
-                    onChange={(e) => setNotifySms(e.target.checked)}
-                    className="w-4 h-4 accent-crimson rounded"
-                  />
-                  <span className="font-medium">Text / SMS Quote</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={notifyEmail}
-                    onChange={(e) => setNotifyEmail(e.target.checked)}
-                    className="w-4 h-4 accent-navy rounded"
-                  />
-                  <span className="font-medium">Email Quote</span>
-                </label>
-              </div>
             </div>
             <button
               type="button"
