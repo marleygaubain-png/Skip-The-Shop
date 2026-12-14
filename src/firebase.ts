@@ -57,7 +57,7 @@ import {
 } from './utils/bookingLogic';
 import { sanitizeGarageVehicleInput } from './utils/garageLogic';
 import { extractAuthErrorCode } from './utils/authError';
-import { OWNER_BLOCK_APPOINTMENT_ID } from './utils/constants';
+import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
 import { resolveAppointmentTravelFields } from './utils/travelFeeLogic';
 import {
   applyStampDelta,
@@ -203,11 +203,67 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
+function createCodedAuthError(code: string, message: string): Error & { code: string } {
+  const err = new Error(message) as Error & { code: string };
+  err.code = code;
+  return err;
+}
+
+export async function isAccountDeactivatedCloud(uid: string): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, 'deactivatedAccounts', uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function hasActiveLoyaltyProfileCloud(uid: string): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, 'loyaltyMembers', uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeDeactivatedAccount(
+  uid: string,
+  onUpdate: (deactivated: boolean) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'deactivatedAccounts', uid),
+    (snap) => {
+      onUpdate(snap.exists());
+    },
+    (error) => {
+      console.warn(`Deactivated account listener warning (deactivatedAccounts/${uid}):`, error.message);
+    }
+  );
+}
+
 export async function signInWithEmailPasswordCloud(
   email: string,
   password: string
 ): Promise<User> {
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  const isOwnerAccount =
+    cred.user.emailVerified &&
+    cred.user.email?.toLowerCase() === OWNER_EMAIL.toLowerCase();
+
+  if (!isOwnerAccount) {
+    const [memberSnap, deactivatedSnap] = await Promise.all([
+      getDoc(doc(db, 'loyaltyMembers', cred.user.uid)),
+      getDoc(doc(db, 'deactivatedAccounts', cred.user.uid)).catch(() => null),
+    ]);
+    if (!memberSnap.exists() || Boolean(deactivatedSnap?.exists())) {
+      await signOut(auth);
+      throw createCodedAuthError(
+        'auth/account-deactivated',
+        'This account has been deactivated. Switch to Create Account to sign up again.'
+      );
+    }
+  }
   return cred.user;
 }
 
@@ -234,7 +290,8 @@ export async function findAvailableReferralCodeCloud(
         return candidate;
       }
     } catch {
-      return candidate;
+      // Skip candidate if denied (e.g., inactive/orphaned code doc)
+      continue;
     }
   }
 
@@ -340,6 +397,9 @@ export async function createLoyaltyProfileCloud(
     createdAt: serverTimestamp(),
   });
 
+  // Atomically clear any prior owner deactivation tombstone when the customer signs up again
+  batch.delete(doc(db, 'deactivatedAccounts', uid));
+
   try {
     await batch.commit();
   } catch (error) {
@@ -374,44 +434,73 @@ export async function signUpLoyaltyWithEmailPasswordCloud(params: {
   phone: string;
   referredBy?: string;
 }): Promise<{ user: User; member: LoyaltyMember }> {
-  const cred = await createUserWithEmailAndPassword(
-    auth,
-    params.email.trim(),
-    params.password
-  );
+  const trimmedEmail = params.email.trim();
   const fullName = `${params.firstName.trim()} ${params.lastName.trim()}`.trim();
+  let signedUser: User;
+
   try {
-    await updateProfile(cred.user, { displayName: fullName });
+    const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, params.password);
+    signedUser = cred.user;
+  } catch (createErr) {
+    const code = extractAuthErrorCode(createErr);
+    if (code !== 'auth/email-already-in-use') {
+      throw createErr;
+    }
+
+    // If this email belonged to a previously deleted/deactivated customer, allow clean re-signup
+    let existingCred;
+    try {
+      existingCred = await signInWithEmailAndPassword(auth, trimmedEmail, params.password);
+    } catch {
+      throw createCodedAuthError(
+        'auth/re-signup-password-mismatch',
+        'This email was previously registered. Enter your previous password to re-register, or click Forgot Password to reset it first.'
+      );
+    }
+
+    const existingMemberSnap = await getDoc(doc(db, 'loyaltyMembers', existingCred.user.uid));
+    if (existingMemberSnap.exists()) {
+      await signOut(auth);
+      throw createErr;
+    }
+
+    signedUser = existingCred.user;
+  }
+
+  try {
+    await updateProfile(signedUser, { displayName: fullName });
   } catch {
     // Non-fatal if displayName update fails
   }
-  const member = await createLoyaltyProfileCloud(cred.user.uid, {
+
+  const member = await createLoyaltyProfileCloud(signedUser.uid, {
     firstName: params.firstName,
     lastName: params.lastName,
-    email: params.email,
+    email: trimmedEmail,
     phone: params.phone,
     referredBy: params.referredBy,
   });
-  return { user: cred.user, member };
+  return { user: signedUser, member };
 }
 
 export function subscribeLoyaltyMember(
   uid: string,
-  onUpdate: (member: LoyaltyMember | null) => void
+  onUpdate: (member: LoyaltyMember | null, meta: { fromCache: boolean }) => void
 ): Unsubscribe {
   const path = `loyaltyMembers/${uid}`;
   return onSnapshot(
     doc(db, 'loyaltyMembers', uid),
     (snap) => {
+      const fromCache = snap.metadata.fromCache;
       if (!snap.exists()) {
-        onUpdate(null);
+        onUpdate(null, { fromCache });
         return;
       }
-      onUpdate(mapDocToLoyaltyMember(snap.id, snap.data()));
+      onUpdate(mapDocToLoyaltyMember(snap.id, snap.data()), { fromCache });
     },
     (error) => {
       console.warn(`Loyalty member snapshot warning (${path}):`, error.message);
-      onUpdate(null);
+      onUpdate(null, { fromCache: true });
     }
   );
 }
@@ -494,6 +583,18 @@ export async function lookupReferralCodeCloud(
       ownerUid,
     };
   } catch (error) {
+    const errMsg = error instanceof Error ? error.message.toLowerCase() : '';
+    const errCode =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code || '').toLowerCase()
+        : '';
+    if (errCode.includes('permission-denied') || errMsg.includes('permission')) {
+      return {
+        valid: false,
+        code,
+        error: `Referral code "${code}" is no longer active.`,
+      };
+    }
     console.warn('Referral code lookup error:', error);
     return {
       valid: false,
@@ -626,16 +727,50 @@ export async function ownerDeleteLoyaltyMemberCloud(
   member: LoyaltyMember
 ): Promise<void> {
   const path = `loyaltyMembers/${member.uid}`;
-  const batch = writeBatch(db);
-  batch.delete(doc(db, 'loyaltyMembers', member.uid));
-
-  const normCode = normalizeReferralCodeInput(member.referralCode || '');
-  if (normCode.length >= 5 && normCode.length <= 16) {
-    batch.delete(doc(db, 'referralCodes', normCode));
-  }
-
   try {
-    await batch.commit();
+    const [garageSnap, ownedCodesSnap] = await Promise.all([
+      getDocs(collection(db, 'loyaltyMembers', member.uid, 'garage')),
+      getDocs(query(collection(db, 'referralCodes'), where('ownerUid', '==', member.uid))),
+    ]);
+
+    const deleteRefs = new Map<string, ReturnType<typeof doc>>();
+    deleteRefs.set(`loyaltyMembers/${member.uid}`, doc(db, 'loyaltyMembers', member.uid));
+
+    for (const gDoc of garageSnap.docs) {
+      deleteRefs.set(gDoc.ref.path, gDoc.ref);
+    }
+
+    for (const cDoc of ownedCodesSnap.docs) {
+      deleteRefs.set(cDoc.ref.path, cDoc.ref);
+    }
+
+    const normCode = normalizeReferralCodeInput(member.referralCode || '');
+    if (normCode.length >= 5 && normCode.length <= 16) {
+      const codeRef = doc(db, 'referralCodes', normCode);
+      deleteRefs.set(codeRef.path, codeRef);
+    }
+
+    const allDeletes = Array.from(deleteRefs.values());
+    const firstChunk = allDeletes.slice(0, 399);
+    const remaining = allDeletes.slice(399);
+
+    const firstBatch = writeBatch(db);
+    for (const ref of firstChunk) {
+      firstBatch.delete(ref);
+    }
+    firstBatch.set(doc(db, 'deactivatedAccounts', member.uid), {
+      uid: member.uid,
+      deactivatedAt: serverTimestamp(),
+    });
+    await firstBatch.commit();
+
+    for (let i = 0; i < remaining.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const ref of remaining.slice(i, i + 400)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -1210,25 +1345,70 @@ export async function ownerUnblockSlotCloud(
   }
 }
 
-export async function ownerWipeDatabaseCloud(): Promise<void> {
+export async function ownerWipeDatabaseCloud(options?: {
+  includeLoyalty?: boolean;
+  includeReviews?: boolean;
+}): Promise<void> {
   const apptSnap = await getDocs(collection(db, 'appointments'));
   const slotSnap = await getDocs(collection(db, 'bookedSlots'));
 
-  const refs = [
+  const deleteRefs: Array<ReturnType<typeof doc>> = [
     ...apptSnap.docs.map((d) => d.ref),
     ...slotSnap.docs.map((d) => d.ref),
   ];
+  const deactivateUids: string[] = [];
 
-  // Commit in chunks of 400 to stay safely below Firestore 500-op batch ceiling
-  for (let i = 0; i < refs.length; i += 400) {
+  if (options?.includeLoyalty) {
+    const [membersSnap, codesSnap] = await Promise.all([
+      getDocs(collection(db, 'loyaltyMembers')),
+      getDocs(collection(db, 'referralCodes')),
+    ]);
+    for (const mDoc of membersSnap.docs) {
+      deactivateUids.push(mDoc.id);
+      deleteRefs.push(mDoc.ref);
+      const garageSnap = await getDocs(collection(db, 'loyaltyMembers', mDoc.id, 'garage'));
+      for (const gDoc of garageSnap.docs) {
+        deleteRefs.push(gDoc.ref);
+      }
+    }
+    for (const cDoc of codesSnap.docs) {
+      deleteRefs.push(cDoc.ref);
+    }
+  }
+
+  if (options?.includeReviews) {
+    const reviewsSnap = await getDocs(collection(db, 'websiteReviews'));
+    for (const rDoc of reviewsSnap.docs) {
+      deleteRefs.push(rDoc.ref);
+    }
+  }
+
+  // Commit deletes in chunks of 400 to stay safely below Firestore 500-op batch ceiling
+  for (let i = 0; i < deleteRefs.length; i += 400) {
     const batch = writeBatch(db);
-    for (const ref of refs.slice(i, i + 400)) {
+    for (const ref of deleteRefs.slice(i, i + 400)) {
       batch.delete(ref);
     }
     try {
       await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, 'appointments');
+    }
+  }
+
+  // Write deactivation tombstones for wiped loyalty accounts
+  for (let i = 0; i < deactivateUids.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const uid of deactivateUids.slice(i, i + 400)) {
+      batch.set(doc(db, 'deactivatedAccounts', uid), {
+        uid,
+        deactivatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'deactivatedAccounts');
     }
   }
 }

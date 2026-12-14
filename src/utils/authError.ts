@@ -148,6 +148,22 @@ export function formatEmailAuthError(error: unknown): FormattedAuthError {
         tone: 'error',
         durationMs: 11000,
       };
+    case 'auth/account-deactivated':
+      return {
+        code,
+        message:
+          'This account has been deactivated and removed from Driveway Rewards. Switch to Create Account if you would like to sign up again.',
+        tone: 'error',
+        durationMs: 8000,
+      };
+    case 'auth/re-signup-password-mismatch':
+      return {
+        code,
+        message:
+          'This email was previously registered. Enter your previous password to re-register, or click Forgot Password to reset it first.',
+        tone: 'error',
+        durationMs: 8000,
+      };
     case 'auth/network-request-failed':
       return {
         code,

@@ -81,7 +81,10 @@ interface OwnerPortalProps {
   onBulkBlockOpen: (date: string, timeFrames: string[]) => Promise<void>;
   onBulkUnblockManual: (date: string, timeFrames: string[]) => Promise<void>;
   onPublishBranding: (branding: SiteBranding) => Promise<void>;
-  onResetDatabase: () => Promise<void>;
+  onResetDatabase: (options?: {
+    includeLoyalty?: boolean;
+    includeReviews?: boolean;
+  }) => Promise<void>;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -482,6 +485,7 @@ export function OwnerPortal({
       <ResetDbModal
         open={resetDbOpen}
         totalAppointments={appointments.length}
+        totalLoyaltyMembers={loyaltyMembers.length}
         onClose={() => setResetDbOpen(false)}
         onConfirmReset={onResetDatabase}
       />

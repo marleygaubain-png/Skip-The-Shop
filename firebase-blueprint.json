@@ -774,6 +774,26 @@
         }
       },
       "required": ["name", "email", "topic", "vehicle", "message", "createdAt"]
+    },
+    "DeactivatedAccount": {
+      "title": "DeactivatedAccount",
+      "description": "Tombstone marker created when the shop owner permanently deletes a loyalty customer, ensuring their session and invite codes stay deactivated until they explicitly sign up again.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the deactivated customer account."
+        },
+        "deactivatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account was deactivated."
+        }
+      },
+      "required": ["uid", "deactivatedAt"]
     }
   },
   "firestore": {
@@ -812,6 +832,10 @@
     "/contactMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },
       "description": "Private customer inquiries submitted through the footer Contact Form (public create, owner-only read/delete)."
+    },
+    "/deactivatedAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/DeactivatedAccount" },
+      "description": "Owner-written deactivation tombstones preventing deleted loyalty customers from remaining signed in until they explicitly create a new account."
     }
   }
 }

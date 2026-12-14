@@ -1,4 +1,4 @@
-import type { DecodedVinSpecs, PackageName } from '../types/booking';
+import type { PackageName } from '../types/booking';
 
 export const BRAND_LOGO_URL =
   '/assets/aistudio/Gemini_Generated_Image_aki6utaki6utaki6_376eb302.png';
@@ -230,47 +230,6 @@ export const ZERO_LABOR_ADDONS = [
   },
 ] as const;
 
-export const SAMPLE_VIN_FALLBACKS: Record<string, DecodedVinSpecs> = {
-  '1FTEW1EP5JFA12345': {
-    vin: '1FTEW1EP5JFA12345',
-    year: '2018',
-    make: 'Ford',
-    model: 'F-150 XLT',
-    engine: '2.7L V6 Turbo Gasoline',
-    bodyClass: 'Pickup',
-    driveType: '4WD/4-Wheel Drive/4x4',
-    fuelType: 'Gasoline',
-  },
-  '2HKRW2H58LH601234': {
-    vin: '2HKRW2H58LH601234',
-    year: '2020',
-    make: 'Honda',
-    model: 'CR-V EX',
-    engine: '1.5L I4 Turbo Gasoline',
-    bodyClass: 'Sport Utility Vehicle (SUV)',
-    driveType: 'AWD/All-Wheel Drive',
-    fuelType: 'Gasoline',
-  },
-  '3C6UR5DL7KG512345': {
-    vin: '3C6UR5DL7KG512345',
-    year: '2019',
-    make: 'Ram',
-    model: '2500 Big Horn',
-    engine: '6.7L I6 Turbo Diesel',
-    bodyClass: 'Pickup',
-    driveType: '4WD/4-Wheel Drive/4x4',
-    fuelType: 'Diesel',
-  },
-};
-
-export const SAMPLE_VIN_CHIPS = [
-  { vin: '1FTEW1EP5JFA12345', label: '2018 Ford F-150 4WD' },
-  { vin: '2HKRW2H58LH601234', label: '2020 Honda CR-V' },
-  { vin: '3C6UR5DL7KG512345', label: '2019 Ram 2500 Diesel' },
-] as const;
-
-export const SAMPLE_MILEAGE_CHIPS = [25000, 55000, 85000, 125000] as const;
-
 export const SERVICE_AREA_REGIONS = [
   {
     title: 'South & SW Valley',
@@ -388,45 +347,6 @@ export const CONTACT_TOPICS = [
   'Extended Driving Distance (>20 mi)',
   'Multi-Vehicle / Family Driveway Service',
   'Workmanship Warranty & Follow-Up',
-] as const;
-
-export const STARTER_WEBSITE_REVIEWS = [
-  {
-    id: 'featured-review-1',
-    reviewerName: 'Megan H.',
-    city: 'South Jordan, UT',
-    vehicle: '2021 Honda Odyssey',
-    serviceType: 'Full Service Package',
-    rating: 5,
-    comment:
-      'Not having to haul three kids into a waiting room for an oil change was worth every penny. Ryan arrived right on time, put down protective mats, topped off our fluids, and left our driveway spotless.',
-    createdAt: 1741564800000,
-    source: 'featured' as const,
-  },
-  {
-    id: 'featured-review-2',
-    reviewerName: 'Tyler B.',
-    city: 'Herriman, UT',
-    vehicle: '2019 Ford F-150 2.7L',
-    serviceType: 'Full Service Package',
-    rating: 5,
-    comment:
-      'Got an itemized quote before confirming with zero surprise upsells. He also installed my engine air filter and wiper blades with zero extra labor charge while I worked from home.',
-    createdAt: 1740873600000,
-    source: 'featured' as const,
-  },
-  {
-    id: 'featured-review-3',
-    reviewerName: 'Kelsey R.',
-    city: 'Lehi, UT',
-    vehicle: '2020 Subaru Outback',
-    serviceType: 'Basic Service',
-    rating: 5,
-    comment:
-      'I supplied my own full synthetic oil and OEM filter and paid the flat $35 labor rate plus transparent travel fee. Super honest, quick, and clean—already saved my car in My Garage for next time.',
-    createdAt: 1740096000000,
-    source: 'featured' as const,
-  },
 ] as const;
 
 // Verbatim constraints synchronized with firebase-blueprint.json

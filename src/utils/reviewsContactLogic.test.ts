@@ -76,7 +76,7 @@ test('validateWebsiteReviewInput rejects missing name or short comment and accep
 });
 
 test('computeReviewSummary averages ratings rounded to 1 decimal place', () => {
-  assert.deepEqual(computeReviewSummary([]), { count: 0, average: 5.0 });
+  assert.deepEqual(computeReviewSummary([]), { count: 0, average: 0 });
 
   const sample: WebsiteReview[] = [
     {

@@ -10,6 +10,8 @@ import {
   createWebsiteReviewCloud,
   declineCloudAppointment,
   deleteGarageVehicleCloud,
+  hasActiveLoyaltyProfileCloud,
+  isAccountDeactivatedCloud,
   lookupReferralCodeCloud,
   ownerAwardLoyaltyStampCloud,
   ownerAwardReferrerStampCloud,
@@ -33,6 +35,7 @@ import {
   signUpLoyaltyWithEmailPasswordCloud,
   subscribeAllLoyaltyMembers,
   subscribeCustomerAppointments,
+  subscribeDeactivatedAccount,
   subscribeGarageVehicles,
   subscribeLoyaltyMember,
   subscribeOwnerAppointments,
@@ -75,7 +78,6 @@ import {
 import {
   OWNER_BLOCK_APPOINTMENT_ID,
   OWNER_EMAIL,
-  STARTER_WEBSITE_REVIEWS,
   ZERO_LABOR_ADDONS,
 } from './utils/constants';
 import { formatEmailAuthError, formatGoogleAuthError } from './utils/authError';
@@ -342,6 +344,9 @@ export default function App() {
     Map<string, { status: string; quoteUpdatedAt: number; totalQuote: string }>
   >(new Map());
   const initialCloudLoadRef = useRef(false);
+  const authSignUpInProgressRef = useRef(false);
+  const allowGoogleSignupProfileRef = useRef(false);
+  const deactivationHandledUidRef = useRef<string | null>(null);
 
   const isVerifiedOwner = Boolean(
     authUser?.emailVerified &&
@@ -480,17 +485,63 @@ export default function App() {
     };
   }, [authReady, isVerifiedOwner]);
 
-  // Customer Loyalty Member live listener (works for Email/Password & Google users)
+  // Customer Loyalty Member live listener + automatic permanent deactivation enforcement
   useEffect(() => {
     if (!authReady || !authUser?.uid) {
       setCloudLoyaltyMember(null);
+      deactivationHandledUidRef.current = null;
       return;
     }
-    const unsub = subscribeLoyaltyMember(authUser.uid, (member) => {
+
+    const uid = authUser.uid;
+    const isPasswordProvider = authUser.providerData.some((p) => p.providerId === 'password');
+
+    const enforceDeactivatedSignOut = (reason: string) => {
+      if (isVerifiedOwner || authSignUpInProgressRef.current) return;
+      if (deactivationHandledUidRef.current === uid) return;
+      deactivationHandledUidRef.current = uid;
+      setCloudLoyaltyMember(null);
+      setCloudGarageVehicles([]);
+      setSignedInViaExistingAccount(false);
+      setLocalLoyaltyMembers((prev) => prev.filter((m) => m.uid !== uid));
+      setLocalGarageVehicles([]);
+      void signOutUser().catch(() => {
+        // Ignore sign-out errors if already signed out
+      });
+      showToast(reason, 'error', 8000);
+    };
+
+    const unsubMember = subscribeLoyaltyMember(uid, (member, meta) => {
       setCloudLoyaltyMember(member);
+      if (member) {
+        allowGoogleSignupProfileRef.current = false;
+        deactivationHandledUidRef.current = null;
+        return;
+      }
+      // If Firestore server confirms an email/password account has no loyalty profile,
+      // it was permanently deleted by the owner — immediately sign out so refresh never restores it.
+      if (!meta.fromCache && isPasswordProvider && !isVerifiedOwner && !authSignUpInProgressRef.current) {
+        enforceDeactivatedSignOut(
+          'This account has been deactivated. Switch to Create Account if you would like to sign up again.'
+        );
+      }
     });
-    return unsub;
-  }, [authReady, authUser]);
+
+    const unsubDeactivated = isVerifiedOwner
+      ? () => {}
+      : subscribeDeactivatedAccount(uid, (isDeactivated) => {
+          if (isDeactivated && !allowGoogleSignupProfileRef.current && !authSignUpInProgressRef.current) {
+            enforceDeactivatedSignOut(
+              'Your account has been deactivated and removed from Driveway Rewards. Create a new account if you would like to sign up again.'
+            );
+          }
+        });
+
+    return () => {
+      unsubMember();
+      unsubDeactivated();
+    };
+  }, [authReady, authUser, isVerifiedOwner, showToast]);
 
   // Customer My Garage live listener
   useEffect(() => {
@@ -655,30 +706,30 @@ export default function App() {
   }, [cloudAppointments, localAppointments]);
 
   const ownerAppointments = useMemo(() => {
-    const cloudSource = isVerifiedOwner ? ownerCloudAppointments : cloudAppointments;
-    const cloudCodes = new Set(cloudSource.map((a) => a.code));
+    if (isVerifiedOwner) {
+      return [...ownerCloudAppointments].sort((a, b) => b.createdAt - a.createdAt);
+    }
+    const cloudCodes = new Set(cloudAppointments.map((a) => a.code));
     const localOnly = localAppointments.filter((a) => !cloudCodes.has(a.code));
-    return [...cloudSource, ...localOnly].sort((a, b) => b.createdAt - a.createdAt);
+    return [...cloudAppointments, ...localOnly].sort((a, b) => b.createdAt - a.createdAt);
   }, [isVerifiedOwner, ownerCloudAppointments, cloudAppointments, localAppointments]);
 
   const ownerLoyaltyMembers = useMemo(() => {
-    const cloudSource = isVerifiedOwner
-      ? ownerCloudLoyaltyMembers
-      : cloudLoyaltyMember
-        ? [cloudLoyaltyMember]
-        : [];
+    if (isVerifiedOwner) {
+      return [...ownerCloudLoyaltyMembers].sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+    const cloudSource = cloudLoyaltyMember ? [cloudLoyaltyMember] : [];
     const cloudUids = new Set(cloudSource.map((m) => m.uid));
     const localOnly = localLoyaltyMembers.filter((m) => !cloudUids.has(m.uid));
     return [...cloudSource, ...localOnly].sort((a, b) => b.updatedAt - a.updatedAt);
   }, [isVerifiedOwner, ownerCloudLoyaltyMembers, cloudLoyaltyMember, localLoyaltyMembers]);
 
   const activeLoyaltyMember = useMemo(() => {
-    if (cloudLoyaltyMember) return cloudLoyaltyMember;
     if (authUser?.uid) {
-      return localLoyaltyMembers.find((m) => m.uid === authUser.uid) ?? null;
+      return cloudLoyaltyMember;
     }
     return null;
-  }, [cloudLoyaltyMember, authUser, localLoyaltyMembers]);
+  }, [cloudLoyaltyMember, authUser]);
 
   const activeGarageVehicles = useMemo(() => {
     if (authUser?.uid) {
@@ -707,9 +758,6 @@ export default function App() {
     const byId = new Map<string, WebsiteReview>();
     for (const r of cloudWebsiteReviews) byId.set(r.id, r);
     for (const r of localWebsiteReviews) {
-      if (!byId.has(r.id)) byId.set(r.id, r);
-    }
-    for (const r of STARTER_WEBSITE_REVIEWS) {
       if (!byId.has(r.id)) byId.set(r.id, r);
     }
     return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
@@ -862,19 +910,43 @@ export default function App() {
 
   const handleSignInWithGoogle = useCallback(async () => {
     try {
+      const signingUpIntent = loyaltyAuthModeIntent === 'signup';
+      if (signingUpIntent) {
+        allowGoogleSignupProfileRef.current = true;
+      }
       const user = await signInWithGoogle();
       if (user) {
-        setSignedInViaExistingAccount(true);
+        const isOwnerAccount =
+          user.emailVerified && user.email?.toLowerCase() === OWNER_EMAIL.toLowerCase();
+        if (!isOwnerAccount && !signingUpIntent) {
+          const [deactivated, hasProfile] = await Promise.all([
+            isAccountDeactivatedCloud(user.uid),
+            hasActiveLoyaltyProfileCloud(user.uid),
+          ]);
+          if (deactivated && !hasProfile) {
+            allowGoogleSignupProfileRef.current = false;
+            await signOutUser();
+            showToast(
+              'This account has been deactivated. Switch to Create Account to sign up again.',
+              'error',
+              8000
+            );
+            return;
+          }
+        }
+        setSignedInViaExistingAccount(!signingUpIntent);
         showToast('Signed in with Google! Live cloud sync is now active.');
       }
     } catch (err) {
+      allowGoogleSignupProfileRef.current = false;
       const formatted = formatGoogleAuthError(err, window.location.hostname);
       console.error('Google sign-in error:', formatted.code, err);
       showToast(formatted.message, formatted.tone, formatted.durationMs);
     }
-  }, [showToast]);
+  }, [loyaltyAuthModeIntent, showToast]);
 
   const handleSignOut = useCallback(async () => {
+    allowGoogleSignupProfileRef.current = false;
     await signOutUser();
     setSignedInViaExistingAccount(false);
     setGaragePrefillVehicle(null);
@@ -1097,9 +1169,11 @@ export default function App() {
       password: string;
       phone: string;
     }) => {
+      authSignUpInProgressRef.current = true;
       try {
         const { member } = await signUpLoyaltyWithEmailPasswordCloud(params);
         setCloudLoyaltyMember(member);
+        deactivationHandledUidRef.current = null;
         setSignedInViaExistingAccount(false);
         setAccountSubTab('rewards');
         setShowRewardsTutorial(true);
@@ -1127,6 +1201,8 @@ export default function App() {
         const formatted = formatEmailAuthError(err);
         showToast(formatted.message, formatted.tone, formatted.durationMs);
         throw new Error(formatted.message);
+      } finally {
+        authSignUpInProgressRef.current = false;
       }
     },
     [bookingDraft, selectedPackage, showToast]
@@ -1142,31 +1218,38 @@ export default function App() {
       if (!authUser?.uid) {
         throw new Error('Please sign in first.');
       }
-      const member = await createLoyaltyProfileCloud(authUser.uid, params);
-      setCloudLoyaltyMember(member);
-      setSignedInViaExistingAccount(false);
-      setAccountSubTab('rewards');
-      setShowRewardsTutorial(true);
+      authSignUpInProgressRef.current = true;
+      try {
+        const member = await createLoyaltyProfileCloud(authUser.uid, params);
+        setCloudLoyaltyMember(member);
+        allowGoogleSignupProfileRef.current = false;
+        deactivationHandledUidRef.current = null;
+        setSignedInViaExistingAccount(false);
+        setAccountSubTab('rewards');
+        setShowRewardsTutorial(true);
 
-      let savedVehicleLabel = '';
-      if (bookingDraft.saveVehicleToGarage !== false) {
-        const vehiclePayload = buildGarageVehicleFromDraft({
-          draft: bookingDraft,
-          packageType: selectedPackage,
-        });
-        if (vehiclePayload) {
-          try {
-            await saveGarageVehicleCloud(member.uid, vehiclePayload);
-            savedVehicleLabel = ` & saved your ${vehiclePayload.year} ${vehiclePayload.make} ${vehiclePayload.model} to My Garage`;
-          } catch (garageErr) {
-            console.warn('Non-fatal garage auto-save warning:', garageErr);
+        let savedVehicleLabel = '';
+        if (bookingDraft.saveVehicleToGarage !== false) {
+          const vehiclePayload = buildGarageVehicleFromDraft({
+            draft: bookingDraft,
+            packageType: selectedPackage,
+          });
+          if (vehiclePayload) {
+            try {
+              await saveGarageVehicleCloud(member.uid, vehiclePayload);
+              savedVehicleLabel = ` & saved your ${vehiclePayload.year} ${vehiclePayload.make} ${vehiclePayload.model} to My Garage`;
+            } catch (garageErr) {
+              console.warn('Non-fatal garage auto-save warning:', garageErr);
+            }
           }
         }
-      }
 
-      showToast(
-        `Account activated! Your referral code is ${member.referralCode}${savedVehicleLabel}.`
-      );
+        showToast(
+          `Account activated! Your referral code is ${member.referralCode}${savedVehicleLabel}.`
+        );
+      } finally {
+        authSignUpInProgressRef.current = false;
+      }
     },
     [authUser, bookingDraft, selectedPackage, showToast]
   );
@@ -1260,40 +1343,9 @@ export default function App() {
         return cloudResult;
       }
 
-      // When signed into cloud Firestore, only cloud-verified referral codes are valid
-      // (Firestore rules require referralCodes/{code} to exist in cloud)
-      if (authUser?.uid) {
-        return cloudResult;
-      }
-
-      // Check local loyalty members fallback (offline/local-only mode)
-      const localMatch = localLoyaltyMembers.find(
-        (m) => normalizeReferralCodeInput(m.referralCode) === normalized
-      );
-      if (localMatch) {
-        const localCheck = validateReferralUsageEligibility({
-          currentUid: authUser?.uid ?? null,
-          currentMemberCode: activeLoyaltyMember?.referralCode ?? null,
-          code: normalized,
-          referrerUid: localMatch.uid,
-        });
-        if (!localCheck.allowed) {
-          return {
-            valid: false,
-            code: normalized,
-            error: localCheck.error,
-          };
-        }
-        return {
-          valid: true,
-          code: normalized,
-          ownerUid: localMatch.uid,
-        };
-      }
-
       return cloudResult;
     },
-    [activeLoyaltyMember, authUser, localLoyaltyMembers]
+    [activeLoyaltyMember, authUser]
   );
 
   // ==================== CUSTOMER ACTIONS ====================
@@ -1797,7 +1849,12 @@ export default function App() {
 
   const handleOwnerEditLoyaltyMember = useCallback(
     async (updatedMember: LoyaltyMember) => {
-      if (isVerifiedOwner && updatedMember.source === 'cloud') {
+      if (updatedMember.source === 'cloud') {
+        if (!isVerifiedOwner) {
+          const msg = `Connect Owner Google Sign-In (${OWNER_EMAIL}) above to save changes to live cloud loyalty accounts.`;
+          showToast(msg, 'error', 6500);
+          throw new Error(msg);
+        }
         await ownerUpdateLoyaltyMemberCloud(updatedMember);
       } else {
         setLocalLoyaltyMembers((prev) =>
@@ -1811,11 +1868,20 @@ export default function App() {
 
   const handleOwnerDeleteLoyaltyMember = useCallback(
     async (member: LoyaltyMember) => {
-      if (isVerifiedOwner && member.source === 'cloud') {
+      if (member.source === 'cloud') {
+        if (!isVerifiedOwner) {
+          const msg = `Connect Owner Google Sign-In (${OWNER_EMAIL}) above to permanently delete and deactivate cloud loyalty accounts.`;
+          showToast(msg, 'error', 7000);
+          throw new Error(msg);
+        }
         await ownerDeleteLoyaltyMemberCloud(member);
       }
       setLocalLoyaltyMembers((prev) => prev.filter((m) => m.uid !== member.uid));
-      showToast(`Deleted loyalty member ${member.name || member.referralCode}.`, 'info');
+      showToast(
+        `Permanently deleted & deactivated ${member.name || member.referralCode} (invite code ${member.referralCode} disabled).`,
+        'info',
+        5500
+      );
     },
     [isVerifiedOwner, showToast]
   );
@@ -1884,7 +1950,12 @@ export default function App() {
 
   const handleOwnerDeleteBooking = useCallback(
     async (appointment: Appointment) => {
-      if (isVerifiedOwner && appointment.source === 'cloud') {
+      if (appointment.source === 'cloud') {
+        if (!isVerifiedOwner) {
+          const msg = `Connect Owner Google Sign-In (${OWNER_EMAIL}) above to permanently delete live cloud bookings.`;
+          showToast(msg, 'error', 6500);
+          throw new Error(msg);
+        }
         await ownerDeleteCloudAppointment(appointment);
       } else {
         setLocalAppointments((prev) => prev.filter((a) => a.id !== appointment.id));
@@ -1987,16 +2058,30 @@ export default function App() {
     [isVerifiedOwner, showToast]
   );
 
-  const handleOwnerResetDatabase = useCallback(async () => {
-    if (isVerifiedOwner) {
-      await ownerWipeDatabaseCloud();
-    }
-    setLocalAppointments([]);
-    setLocalBlockedSlots([]);
-    setNotifications([]);
-    setLiveBanner(null);
-    showToast('All bookings and manual hourly blocks have been cleared.', 'info');
-  }, [isVerifiedOwner, showToast]);
+  const handleOwnerResetDatabase = useCallback(
+    async (options?: { includeLoyalty?: boolean; includeReviews?: boolean }) => {
+      if (isVerifiedOwner) {
+        await ownerWipeDatabaseCloud(options);
+      }
+      setLocalAppointments([]);
+      setLocalBlockedSlots([]);
+      setNotifications([]);
+      setLiveBanner(null);
+      if (options?.includeLoyalty) {
+        setLocalLoyaltyMembers([]);
+        setLocalGarageVehicles([]);
+      }
+      if (options?.includeReviews) {
+        setLocalWebsiteReviews([]);
+      }
+      const extras: string[] = [];
+      if (options?.includeLoyalty) extras.push('loyalty accounts & invite codes');
+      if (options?.includeReviews) extras.push('website reviews');
+      const suffix = extras.length > 0 ? ` along with ${extras.join(' and ')}` : '';
+      showToast(`All bookings and manual hourly blocks${suffix} have been cleared.`, 'info');
+    },
+    [isVerifiedOwner, showToast]
+  );
 
   const jumpToAppointment = useCallback((appointmentId: string) => {
     setHighlightAppointmentId(appointmentId);

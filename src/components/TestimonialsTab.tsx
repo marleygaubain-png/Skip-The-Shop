@@ -102,21 +102,35 @@ export function TestimonialsSection({
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-sm self-start md:self-auto">
-          <div className="flex items-center gap-0.5 text-amber-400" aria-hidden="true">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <Star key={n} className="w-4 h-4 fill-amber-400 text-amber-400" />
-            ))}
+        {summary.count > 0 ? (
+          <div className="inline-flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-sm self-start md:self-auto">
+            <div className="flex items-center gap-0.5 text-amber-400" aria-hidden="true">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star
+                  key={n}
+                  className={`w-4 h-4 ${
+                    n <= Math.round(summary.average)
+                      ? 'fill-amber-400 text-amber-400'
+                      : 'text-slate-200'
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="text-left">
+              <span className="font-slab font-extrabold text-base text-charcoal tabular-nums">
+                {summary.average.toFixed(1)}
+              </span>
+              <span className="text-xs text-slate-500 ml-1.5">
+                ({summary.count} {summary.count === 1 ? 'website review' : 'website reviews'})
+              </span>
+            </div>
           </div>
-          <div className="text-left">
-            <span className="font-slab font-extrabold text-base text-charcoal tabular-nums">
-              {summary.average.toFixed(1)}
-            </span>
-            <span className="text-xs text-slate-500 ml-1.5">
-              ({summary.count} {summary.count === 1 ? 'website review' : 'website reviews'})
-            </span>
+        ) : (
+          <div className="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-sm self-start md:self-auto text-xs font-bold text-slate-600">
+            <MessageSquarePlus className="w-4 h-4 text-crimson" aria-hidden="true" />
+            <span>Be the first to post a website review</span>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Dual-Option Cards: Google Reviews + On-Site Website Review Form */}
@@ -355,55 +369,70 @@ export function TestimonialsSection({
           )}
         </div>
 
-        <div
-          data-testid="website-reviews-feed"
-          className="grid sm:grid-cols-2 gap-4"
-        >
-          {visibleReviews.map((review) => (
-            <article
-              key={review.id}
-              className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`w-4 h-4 ${
-                          star <= review.rating
-                            ? 'fill-amber-400 text-amber-400'
-                            : 'text-slate-200'
-                        }`}
-                      />
-                    ))}
+        {visibleReviews.length === 0 ? (
+          <div
+            data-testid="website-reviews-feed"
+            className="bg-white rounded-2xl p-8 border border-slate-200 text-center space-y-2"
+          >
+            <p className="font-slab text-lg font-extrabold text-charcoal">
+              No Website Reviews Yet
+            </p>
+            <p className="text-sm text-slate-600 max-w-lg mx-auto">
+              Had your oil changed by Skip The Shop L.L.C.? Share your experience using the review
+              form above, or read and leave feedback on our Google Business Profile.
+            </p>
+          </div>
+        ) : (
+          <div
+            data-testid="website-reviews-feed"
+            className="grid sm:grid-cols-2 gap-4"
+          >
+            {visibleReviews.map((review) => (
+              <article
+                key={review.id}
+                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`w-4 h-4 ${
+                            star <= review.rating
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-slate-200'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {review.serviceType}
+                    </span>
                   </div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {review.serviceType}
-                  </span>
+
+                  <p className="text-sm text-slate-700 leading-relaxed">
+                    &ldquo;{review.comment}&rdquo;
+                  </p>
                 </div>
 
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  &ldquo;{review.comment}&rdquo;
-                </p>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                <div>
-                  <span className="font-extrabold text-charcoal">{review.reviewerName}</span>
-                  {review.city && (
-                    <span className="text-slate-500"> · {review.city}</span>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="font-extrabold text-charcoal">{review.reviewerName}</span>
+                    {review.city && (
+                      <span className="text-slate-500"> · {review.city}</span>
+                    )}
+                  </div>
+                  {review.vehicle && (
+                    <span className="font-semibold text-slate-500 truncate max-w-[180px]">
+                      {review.vehicle}
+                    </span>
                   )}
                 </div>
-                {review.vehicle && (
-                  <span className="font-semibold text-slate-500 truncate max-w-[180px]">
-                    {review.vehicle}
-                  </span>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

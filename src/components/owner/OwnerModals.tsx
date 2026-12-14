@@ -22,8 +22,6 @@ import type {
 import {
   HOURLY_TIME_FRAMES,
   OIL_TYPES,
-  SAMPLE_VIN_CHIPS,
-  SAMPLE_VIN_FALLBACKS,
   SERVICE_PACKAGES,
   ZERO_LABOR_ADDONS,
 } from '../../utils/constants';
@@ -143,31 +141,9 @@ export function NewBookingModal({
           return;
         }
       }
-      const fallback = SAMPLE_VIN_FALLBACKS[clean];
-      if (fallback) {
-        setYear(fallback.year);
-        setMake(fallback.make);
-        setModel(fallback.model);
-        setEngine(fallback.engine);
-        setDriveType(fallback.driveType);
-        setFuelType(fallback.fuelType);
-        onShowToast('VIN specs populated!');
-      } else {
-        onShowToast('Could not decode VIN automatically. Please type vehicle specs.', 'info');
-      }
+      onShowToast('Could not decode VIN automatically. Please type vehicle specs.', 'info');
     } catch {
-      const fallback = SAMPLE_VIN_FALLBACKS[clean];
-      if (fallback) {
-        setYear(fallback.year);
-        setMake(fallback.make);
-        setModel(fallback.model);
-        setEngine(fallback.engine);
-        setDriveType(fallback.driveType);
-        setFuelType(fallback.fuelType);
-        onShowToast('VIN specs populated!');
-      } else {
-        onShowToast('NHTSA lookup unavailable offline. Enter vehicle details manually.', 'info');
-      }
+      onShowToast('NHTSA lookup unavailable right now. Enter vehicle details manually.', 'info');
     } finally {
       setDecodingVin(false);
     }
@@ -412,18 +388,6 @@ export function NewBookingModal({
                 <Car className="w-4 h-4 text-crimson" aria-hidden="true" />
                 <span>2. Vehicle &amp; Optional VIN Decoder</span>
               </h3>
-              <div className="flex flex-wrap gap-1">
-                {SAMPLE_VIN_CHIPS.map((chip) => (
-                  <button
-                    key={chip.vin}
-                    type="button"
-                    onClick={() => void handleDecodeVin(chip.vin)}
-                    className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 hover:bg-navy hover:text-white text-slate-600 transition-colors"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             <div className="flex gap-2">
@@ -782,25 +746,44 @@ export function DeleteBookingModal({
 interface ResetDbModalProps {
   open: boolean;
   totalAppointments: number;
+  totalLoyaltyMembers: number;
   onClose: () => void;
-  onConfirmReset: () => Promise<void>;
+  onConfirmReset: (options: {
+    includeLoyalty: boolean;
+    includeReviews: boolean;
+  }) => Promise<void>;
 }
 
 export function ResetDbModal({
   open,
   totalAppointments,
+  totalLoyaltyMembers,
   onClose,
   onConfirmReset,
 }: ResetDbModalProps) {
   const [resetting, setResetting] = useState(false);
+  const [includeLoyalty, setIncludeLoyalty] = useState(false);
+  const [includeReviews, setIncludeReviews] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) {
+      setIncludeLoyalty(false);
+      setIncludeReviews(false);
+      setError('');
+    }
+  }, [open]);
 
   if (!open) return null;
 
   const handleConfirm = async () => {
     setResetting(true);
+    setError('');
     try {
-      await onConfirmReset();
+      await onConfirmReset({ includeLoyalty, includeReviews });
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reset database right now.');
     } finally {
       setResetting(false);
     }
@@ -830,6 +813,46 @@ export function ResetDbModal({
           </div>
         </div>
 
+        <div className="space-y-2.5 rounded-xl bg-offwhite border border-slate-200 p-3.5 text-xs">
+          <label className="flex items-start gap-2.5 cursor-pointer text-slate-700">
+            <input
+              type="checkbox"
+              checked={includeLoyalty}
+              onChange={(e) => setIncludeLoyalty(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 text-crimson focus:ring-crimson"
+            />
+            <span>
+              <strong className="text-navy">
+                Also deactivate &amp; remove all {totalLoyaltyMembers} loyalty member
+                {totalLoyaltyMembers === 1 ? '' : 's'}
+              </strong>{' '}
+              (permanently deactivates their accounts, saved garages &amp; invite codes)
+            </span>
+          </label>
+
+          <label className="flex items-start gap-2.5 cursor-pointer text-slate-700">
+            <input
+              type="checkbox"
+              checked={includeReviews}
+              onChange={(e) => setIncludeReviews(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 text-crimson focus:ring-crimson"
+            />
+            <span>
+              <strong className="text-navy">Also remove all website reviews</strong> (clears on-site
+              review feed)
+            </span>
+          </label>
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-crimson"
+          >
+            {error}
+          </p>
+        )}
+
         <div className="flex items-center justify-end gap-2 pt-2">
           <button
             type="button"
@@ -844,7 +867,7 @@ export function ResetDbModal({
             onClick={() => void handleConfirm()}
             className="px-5 py-2 rounded-xl text-sm font-extrabold bg-crimson hover:bg-crimson-dark text-white shadow disabled:opacity-60"
           >
-            {resetting ? 'Wiping...' : 'Reset All Bookings'}
+            {resetting ? 'Wiping...' : 'Confirm Reset'}
           </button>
         </div>
       </div>
@@ -1114,6 +1137,11 @@ export function DeleteLoyaltyMemberModal({
   onConfirmDelete,
 }: DeleteLoyaltyMemberModalProps) {
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setError('');
+  }, [member]);
 
   if (!member) return null;
 
@@ -1121,9 +1149,16 @@ export function DeleteLoyaltyMemberModal({
 
   const handleConfirm = async () => {
     setDeleting(true);
+    setError('');
     try {
       await onConfirmDelete(member);
       onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not permanently delete this loyalty member. Please ensure Owner Google Sign-In is connected.'
+      );
     } finally {
       setDeleting(false);
     }
@@ -1146,16 +1181,27 @@ export function DeleteLoyaltyMemberModal({
               id="delete-loyalty-member-title"
               className="font-slab text-lg font-extrabold text-navy"
             >
-              Delete Loyalty Member?
+              Permanently Deactivate &amp; Delete Member?
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              This permanently deletes <strong>{displayName}</strong>&apos;s Driveway Rewards card (
+              This permanently removes <strong>{displayName}</strong>&apos;s Driveway Rewards card (
               <span className="font-mono font-bold text-navy">{member.referralCode}</span>,{' '}
               {member.stamps}/4 stamps, {member.availableRewards} available reward
-              {member.availableRewards === 1 ? '' : 's'}) and removes their referral code.
+              {member.availableRewards === 1 ? '' : 's'}), clears their saved garage, immediately
+              deactivates their invite code, and locks their account until they explicitly sign up
+              again.
             </p>
           </div>
         </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-crimson"
+          >
+            {error}
+          </p>
+        )}
 
         <div className="flex items-center justify-end gap-2 pt-2">
           <button
@@ -1172,7 +1218,7 @@ export function DeleteLoyaltyMemberModal({
             onClick={() => void handleConfirm()}
             className="px-5 py-2 rounded-xl text-sm font-extrabold bg-crimson hover:bg-crimson-dark text-white shadow disabled:opacity-60"
           >
-            {deleting ? 'Deleting...' : 'Yes, Delete'}
+            {deleting ? 'Deactivating...' : 'Yes, Permanently Delete'}
           </button>
         </div>
       </div>

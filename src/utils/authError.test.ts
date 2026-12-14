@@ -1,8 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractAuthErrorCode, formatGoogleAuthError } from './authError';
+import { extractAuthErrorCode, formatEmailAuthError, formatGoogleAuthError } from './authError';
+import * as constants from './constants';
 
-describe('authError — Firebase Google Sign-In diagnostics', () => {
+describe('authError — Firebase Google & Email Sign-In diagnostics', () => {
   it('extracts Firebase auth error codes from objects and message strings', () => {
     assert.equal(
       extractAuthErrorCode({ code: 'auth/unauthorized-domain' }),
@@ -38,5 +39,26 @@ describe('authError — Firebase Google Sign-In diagnostics', () => {
     const net = formatGoogleAuthError({ code: 'auth/network-request-failed' });
     assert.equal(net.tone, 'error');
     assert.ok(net.message.toLowerCase().includes('network'));
+  });
+
+  it('formats deactivated loyalty account and re-signup password mismatch errors clearly', () => {
+    const deactivated = formatEmailAuthError({ code: 'auth/account-deactivated' });
+    assert.equal(deactivated.tone, 'error');
+    assert.ok(deactivated.message.toLowerCase().includes('deactivated'));
+    assert.ok(deactivated.message.toLowerCase().includes('sign up'));
+
+    const reSignupMismatch = formatEmailAuthError({
+      code: 'auth/re-signup-password-mismatch',
+    });
+    assert.equal(reSignupMismatch.tone, 'error');
+    assert.ok(reSignupMismatch.message.toLowerCase().includes('reset'));
+  });
+
+  it('does not export sample VIN chips or fake starter reviews', () => {
+    const exportedKeys = Object.keys(constants);
+    assert.equal(exportedKeys.includes('STARTER_WEBSITE_REVIEWS'), false);
+    assert.equal(exportedKeys.includes('SAMPLE_VIN_CHIPS'), false);
+    assert.equal(exportedKeys.includes('SAMPLE_VIN_FALLBACKS'), false);
+    assert.equal(exportedKeys.includes('SAMPLE_MILEAGE_CHIPS'), false);
   });
 });

@@ -213,7 +213,8 @@ service cloud.firestore {
             refUid != request.auth.uid &&
             exists(/databases/$(database)/documents/referralCodes/$(refCode)) &&
             get(/databases/$(database)/documents/referralCodes/$(refCode)).data.active == true &&
-            get(/databases/$(database)/documents/referralCodes/$(refCode)).data.ownerUid == refUid
+            get(/databases/$(database)/documents/referralCodes/$(refCode)).data.ownerUid == refUid &&
+            exists(/databases/$(database)/documents/loyaltyMembers/$(refUid))
           )
         );
     }
@@ -348,6 +349,14 @@ service cloud.firestore {
         data.vehicle is string && data.vehicle.size() <= 80 &&
         data.message is string && data.message.size() >= 10 && data.message.size() <= 1500 &&
         data.createdAt is timestamp;
+    }
+
+    function isValidDeactivatedAccount(data, accountId) {
+      return data.keys().hasAll(['uid', 'deactivatedAt']) &&
+        data.keys().hasOnly(['uid', 'deactivatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == accountId &&
+        data.deactivatedAt is timestamp;
     }
 
     function isNonTerminalAppointment() {
@@ -599,9 +608,14 @@ service cloud.firestore {
       }
     }
 
-    // 4. Referral Codes Index (Authenticated Single-Doc Lookup Only — Prevents Guest Probing & Self-Referrals)
+    // 4. Referral Codes Index (Authenticated Single-Doc Lookup Only — Prevents Guest Probing, Self-Referrals & Deactivated Codes)
     match /referralCodes/{codeId} {
-      allow get: if isValidReferralCodeId(codeId) && isSignedIn();
+      allow get: if isValidReferralCodeId(codeId) && isSignedIn() && (
+        isAdmin() ||
+        resource == null ||
+        (resource.data.active == true &&
+          exists(/databases/$(database)/documents/loyaltyMembers/$(resource.data.ownerUid)))
+      );
       allow list: if isAdmin();
 
       allow create: if isValidReferralCodeId(codeId) &&
@@ -670,6 +684,24 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // 9. Deactivated Accounts Tombstones (Owner-Written, Cleared Atomically Only When Customer Re-Signs Up)
+    match /deactivatedAccounts/{accountId} {
+      allow get: if isValidId(accountId) && (
+        (isSignedIn() && request.auth.uid == accountId) || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(accountId) &&
+        isAdmin() &&
+        isValidDeactivatedAccount(incoming(), accountId) &&
+        incoming().deactivatedAt == request.time;
+      allow delete: if isValidId(accountId) && (
+        isAdmin() ||
+        (isSignedIn() &&
+          request.auth.uid == accountId &&
+          existsAfter(/databases/$(database)/documents/loyaltyMembers/$(accountId)))
+      );
     }
   }
 }

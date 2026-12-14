@@ -70,7 +70,7 @@ export function computeReviewSummary(reviews: WebsiteReview[]): {
   count: number;
   average: number;
 } {
-  if (!reviews.length) return { count: 0, average: 5.0 };
+  if (!reviews.length) return { count: 0, average: 0 };
   const sum = reviews.reduce((acc, r) => acc + Math.min(5, Math.max(1, Number(r.rating) || 5)), 0);
   return {
     count: reviews.length,
