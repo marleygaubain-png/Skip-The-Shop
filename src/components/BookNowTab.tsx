@@ -34,8 +34,6 @@ import type {
 } from '../types/booking';
 import {
   AIR_FILTER_BRAND_OPTIONS,
-  BUSINESS_PHONE_DISPLAY,
-  BUSINESS_PHONE_HREF,
   DEFAULT_BRAND_PREFERENCE,
   HOURLY_TIME_FRAMES,
   OEM_OIL_OPTION,
@@ -924,7 +922,7 @@ export function BookNowTab({
       }, 60);
     } catch (err) {
       console.error('Appointment submission failed:', err);
-      onShowToast(formatBookingSubmitError(err, BUSINESS_PHONE_DISPLAY), 'error');
+      onShowToast(formatBookingSubmitError(err), 'error');
     } finally {
       setSubmitting(false);
       setSubmittingLabel('');
@@ -987,8 +985,8 @@ export function BookNowTab({
                     </>
                   ) : (
                     <>
-                      Save your code below and sign in with Google to sync this request to our live
-                      mechanic queue, or call/text {BUSINESS_PHONE_DISPLAY}.
+                      Save your code below and sign in under My Account to sync this request to our
+                      live mechanic queue, or send us a note through the Contact Form.
                     </>
                   )}
                 </p>
@@ -1111,12 +1109,13 @@ export function BookNowTab({
               <Bell className="w-4 h-4 text-crimson-light" aria-hidden="true" />
               <span>{alertBtnText}</span>
             </button>
-            <a
-              href={BUSINESS_PHONE_HREF}
-              className="inline-flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-navy font-bold text-sm px-4 py-3 rounded-xl transition-colors tabular-nums"
+            <button
+              type="button"
+              onClick={() => onSwitchTab('contact')}
+              className="inline-flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-navy font-bold text-sm px-4 py-3 rounded-xl transition-colors"
             >
-              Call/Text: {BUSINESS_PHONE_DISPLAY}
-            </a>
+              Contact Form
+            </button>
           </div>
         </div>
       )}

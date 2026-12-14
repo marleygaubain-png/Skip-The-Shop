@@ -340,7 +340,7 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
                       Ready to Lock In Your Time Slot?
                     </div>
                     <p style="margin:0 0 14px 0;font-size:13px;line-height:1.55;color:#475569;">
-                      Confirm or decline right inside <strong>My Appointments</strong> on our website, reply directly to this email, or call/text me at <a href="${BUSINESS_PHONE_HREF}" style="color:#C8102E;font-weight:700;text-decoration:none;">${safePhone}</a>. Payment is only collected once your service is complete.
+                      Confirm or decline right inside <strong>My Appointments</strong> on our website, reply directly to this email, or call me (Call Only) at <a href="${BUSINESS_PHONE_HREF}" style="color:#C8102E;font-weight:700;text-decoration:none;">${safePhone}</a>. Payment is only collected once your service is complete.
                     </p>
                     ${ctaButtonHtml}
                   </td>
@@ -362,7 +362,7 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
                     </div>
                     <div style="font-size:12px;color:#64748B;margin-top:4px;line-height:1.5;">
                       Licensed &amp; Insured &middot; Herriman, UT (20-Mile Driving Distance)<br/>
-                      Call / Text: <a href="${BUSINESS_PHONE_HREF}" style="color:#1B2A4A;font-weight:700;text-decoration:none;">${safePhone}</a>${
+                      Call Only: <a href="${BUSINESS_PHONE_HREF}" style="color:#1B2A4A;font-weight:700;text-decoration:none;">${safePhone}</a>${
                         cleanSiteUrl
                           ? ` &middot; <a href="${safeSiteUrl}" style="color:#C8102E;font-weight:700;text-decoration:none;">${safeSiteDisplay}</a>`
                           : ''
@@ -435,13 +435,13 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     `  ESTIMATED TOTAL:       $${formatCurrency(total)}\n` +
     `${noteBlock}\n` +
     `HOW TO CONFIRM:\n` +
-    `Open My Appointments on our website to Confirm or Decline with one tap, reply directly to this email, or call/text ${BUSINESS_PHONE_DISPLAY}.\n` +
+    `Open My Appointments on our website to Confirm or Decline with one tap, reply directly to this email, or call (Call Only): ${BUSINESS_PHONE_DISPLAY}.\n` +
     (cleanSiteUrl ? `Website: ${cleanSiteUrl}\n` : '') +
     `\nBest regards,\n\n` +
     `${ownerName}, Owner\n` +
     `Skip The Shop L.L.C. | Mobile Oil Changes\n` +
     `Licensed & Insured · Herriman, UT\n` +
-    `Call/Text: ${BUSINESS_PHONE_DISPLAY}`;
+    `Call Only: ${BUSINESS_PHONE_DISPLAY}`;
 
   // Standards-compliant unsent .eml draft for Apple Mail / Outlook / Thunderbird
   const boundary = `----=_SkipTheShop_${params.code.replace(/[^A-Za-z0-9]/g, '')}`;

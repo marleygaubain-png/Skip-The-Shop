@@ -341,6 +341,29 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidWebsiteReview(data) {
+      return data.keys().hasAll(['reviewerName', 'city', 'vehicle', 'serviceType', 'rating', 'comment', 'createdAt']) &&
+        data.keys().hasOnly(['reviewerName', 'city', 'vehicle', 'serviceType', 'rating', 'comment', 'createdAt']) &&
+        data.reviewerName is string && data.reviewerName.size() >= 2 && data.reviewerName.size() <= 60 &&
+        data.city is string && data.city.size() <= 60 &&
+        data.vehicle is string && data.vehicle.size() <= 80 &&
+        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 80 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 800 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'topic', 'vehicle', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'topic', 'vehicle', 'message', 'createdAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 80 &&
+        data.vehicle is string && data.vehicle.size() <= 80 &&
+        data.message is string && data.message.size() >= 10 && data.message.size() <= 1500 &&
+        data.createdAt is timestamp;
+    }
+
     function isNonTerminalAppointment() {
       return !(existing().status in ['Completed', 'Cancelled']);
     }
@@ -639,6 +662,28 @@ service cloud.firestore {
       allow update: if isValidId(adminId) && isVerifiedUser() && isValidAdminUser(incoming()) &&
         incoming().createdAt == existing().createdAt && isAdmin();
       allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // 7. Website Reviews (Public Non-PII Testimonials — Public Create/Read, Owner Delete)
+    match /websiteReviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId) &&
+        isValidWebsiteReview(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // 8. Contact Messages (Private PII Inquiries — Public Create, Owner-Only Read/Delete)
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(messageId) && isAdmin();
     }
   }
 }

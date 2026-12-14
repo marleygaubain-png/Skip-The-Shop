@@ -1,5 +1,4 @@
 import React from 'react';
-import { BUSINESS_PHONE_DISPLAY, BUSINESS_PHONE_HREF } from '../utils/constants';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -35,12 +34,8 @@ export class ErrorBoundary extends React.Component<
               Something went wrong
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              We ran into a temporary issue loading this view. Please reload the page, or call/text
-              us directly at{' '}
-              <a href={BUSINESS_PHONE_HREF} className="font-bold text-crimson underline">
-                {BUSINESS_PHONE_DISPLAY}
-              </a>
-              .
+              We ran into a temporary issue loading this view. Please reload the page to continue,
+              or reach out via our Contact Form in the footer.
             </p>
             <button
               type="button"

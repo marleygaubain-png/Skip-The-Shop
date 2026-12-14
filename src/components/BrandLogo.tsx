@@ -37,7 +37,7 @@ export function BrandLogo({
       >
         <img
           src={resolvedSrc}
-          alt="Skip The Shop L.L.C. Mobile Oil Changes Licensed & Insured (385) 333-8263 Logo"
+          alt="Skip The Shop L.L.C. Mobile Oil Changes Licensed & Insured Logo"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           className={`w-full h-full object-contain select-none ${

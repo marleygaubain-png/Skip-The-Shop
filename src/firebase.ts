@@ -39,12 +39,14 @@ import type {
   Appointment,
   AppointmentStatus,
   BookedSlot,
+  ContactMessage,
   GarageVehicle,
   LoyaltyHistoryEntry,
   LoyaltyMember,
   QuoteLineItems,
   ReferralCodeLookupResult,
   SiteBranding,
+  WebsiteReview,
 } from './types/booking';
 import {
   buildSlotId,
@@ -64,6 +66,12 @@ import {
   redeemLoyaltyReward,
 } from './utils/loyaltyLogic';
 import { sanitizeBrandingInput } from './utils/ownerLogic';
+import {
+  sanitizeContactMessageInput,
+  sanitizeWebsiteReviewInput,
+  type ContactDraftInput,
+  type ReviewDraftInput,
+} from './utils/reviewsContactLogic';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -1442,4 +1450,103 @@ export async function deleteGarageVehicleCloud(
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// ==================== WEBSITE REVIEWS & CONTACT MESSAGES ====================
+function mapDocToWebsiteReview(id: string, data: Record<string, unknown>): WebsiteReview {
+  const clean = sanitizeWebsiteReviewInput({
+    reviewerName: String(data.reviewerName || 'Verified Customer'),
+    city: String(data.city || ''),
+    vehicle: String(data.vehicle || ''),
+    serviceType: String(data.serviceType || 'Mobile Oil Change'),
+    rating: typeof data.rating === 'number' ? data.rating : 5,
+    comment: String(data.comment || ''),
+  });
+  return {
+    id,
+    ...clean,
+    source: 'cloud',
+    createdAt: toMillis(data.createdAt),
+  };
+}
+
+export function subscribeWebsiteReviews(
+  onUpdate: (reviews: WebsiteReview[]) => void
+): Unsubscribe {
+  const path = 'websiteReviews';
+  const q = query(collection(db, 'websiteReviews'), limit(50));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: WebsiteReview[] = [];
+      snapshot.forEach((docSnap) => {
+        list.push(mapDocToWebsiteReview(docSnap.id, docSnap.data()));
+      });
+      list.sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    (error) => {
+      console.warn(`Website reviews snapshot warning (${path}):`, error.message);
+      onUpdate([]);
+    }
+  );
+}
+
+export async function createWebsiteReviewCloud(
+  input: ReviewDraftInput
+): Promise<WebsiteReview> {
+  const clean = sanitizeWebsiteReviewInput(input);
+  const docRef = doc(collection(db, 'websiteReviews'));
+  const path = `websiteReviews/${docRef.id}`;
+  const payload = {
+    reviewerName: clean.reviewerName,
+    city: clean.city,
+    vehicle: clean.vehicle,
+    serviceType: clean.serviceType,
+    rating: clean.rating,
+    comment: clean.comment,
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(docRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return {
+    id: docRef.id,
+    ...clean,
+    source: 'cloud',
+    createdAt: Date.now(),
+  };
+}
+
+export async function createContactMessageCloud(
+  input: ContactDraftInput
+): Promise<ContactMessage> {
+  const clean = sanitizeContactMessageInput(input);
+  const docRef = doc(collection(db, 'contactMessages'));
+  const path = `contactMessages/${docRef.id}`;
+  const payload = {
+    name: clean.name,
+    email: clean.email,
+    topic: clean.topic,
+    vehicle: clean.vehicle,
+    message: clean.message,
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(docRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return {
+    id: docRef.id,
+    ...clean,
+    createdAt: Date.now(),
+  };
+}
+
 

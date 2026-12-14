@@ -6,18 +6,13 @@ import {
   CheckCircle2,
   Cloud,
   LogOut,
-  Phone,
+  Mail,
   RotateCcw,
   Search,
   X,
 } from 'lucide-react';
 import type { Appointment, TabKey } from '../types/booking';
-import {
-  BUSINESS_PHONE_DISPLAY,
-  BUSINESS_PHONE_HREF,
-  STATUS_STEPS,
-  ZERO_LABOR_ADDONS,
-} from '../utils/constants';
+import { STATUS_STEPS, ZERO_LABOR_ADDONS } from '../utils/constants';
 import {
   applyCustomerOptionalServiceRemovals,
   buildFormattedInvoiceRows,
@@ -72,8 +67,7 @@ function StatusStepper({ status }: { status: Appointment['status'] }) {
   if (norm === 'Quote Declined') {
     return (
       <div className="bg-amber-50 border border-amber-300 text-amber-900 font-bold text-xs px-3.5 py-2 rounded-lg inline-block">
-        Quote Declined — Call or text {BUSINESS_PHONE_DISPLAY} anytime if you&apos;d like an
-        adjusted quote
+        Quote Declined — Use our Contact Form anytime if you&apos;d like an adjusted quote
       </div>
     );
   }
@@ -313,8 +307,8 @@ export function AppointmentsTab({
             </p>
             <p className="text-sm text-slate-600 mt-2 max-w-lg mx-auto">
               {activeLookupQuery
-                ? `Double-check your phone number or STS-XXXX confirmation code, or call/text ${BUSINESS_PHONE_DISPLAY}.`
-                : 'Submit an estimate request in Book Now or sign in with Google to view live quotes from our team.'}
+                ? 'Double-check your phone number or STS-XXXX confirmation code, or reach out via our Contact Form.'
+                : 'Submit an estimate request in Book Online or sign in to view live quotes from our team.'}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -855,10 +849,14 @@ export function AppointmentsTab({
                         </p>
                       )}
                       <p className="text-xs text-amber-800">
-                        Want an adjusted quote or to supply your own oil &amp; filter? Call/Text{' '}
-                        <a href={BUSINESS_PHONE_HREF} className="font-bold underline">
-                          {BUSINESS_PHONE_DISPLAY}
-                        </a>{' '}
+                        Want an adjusted quote or to supply your own oil &amp; filter?{' '}
+                        <button
+                          type="button"
+                          onClick={() => onSwitchTab('contact')}
+                          className="font-bold underline"
+                        >
+                          Send us a message via our Contact Form
+                        </button>{' '}
                         anytime.
                       </p>
                     </div>
@@ -879,13 +877,14 @@ export function AppointmentsTab({
                           : 'Saved on this device'}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <a
-                        href={BUSINESS_PHONE_HREF}
-                        className="inline-flex items-center gap-1 text-navy hover:text-crimson font-semibold underline tabular-nums"
+                      <button
+                        type="button"
+                        onClick={() => onSwitchTab('contact')}
+                        className="inline-flex items-center gap-1 text-navy hover:text-crimson font-semibold underline"
                       >
-                        <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{BUSINESS_PHONE_DISPLAY}</span>
-                      </a>
+                        <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Questions? Contact Us</span>
+                      </button>
                     </div>
 
                     {!isTerminal && (

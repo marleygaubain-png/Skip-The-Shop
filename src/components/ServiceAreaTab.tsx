@@ -1,11 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, MapPin } from 'lucide-react';
 import type { ServiceRadiusResult } from '../types/booking';
-import {
-  BUSINESS_PHONE_DISPLAY,
-  BUSINESS_PHONE_HREF,
-  SERVICE_AREA_REGIONS,
-} from '../utils/constants';
+import { SERVICE_AREA_REGIONS } from '../utils/constants';
 import { verifyServiceRadius } from '../utils/serviceRadius';
 import {
   FREE_TRAVEL_RADIUS_MILES,
@@ -176,11 +172,9 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
                       <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
                         Your location ({result.matchedLabel}) is outside our current service
                         territory. Commute into South/Central/West Salt Lake Valley or North Utah
-                        County? We can service your vehicle right at your workplace. Call/Text{' '}
-                        <a href={BUSINESS_PHONE_HREF} className="font-bold text-crimson underline">
-                          {BUSINESS_PHONE_DISPLAY}
-                        </a>
-                        .
+                        County? We can service your vehicle right at your workplace — reach out via
+                        our Contact Form in the footer or use our Call Only line in the Services
+                        &amp; Pricing menu.
                       </p>
                     </div>
                   </div>

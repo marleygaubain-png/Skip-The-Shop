@@ -6,6 +6,11 @@ export const BRAND_LOGO_URL =
 export const BUSINESS_PHONE_DISPLAY = '(385) 333-8263';
 export const BUSINESS_PHONE_HREF = 'tel:3853338263';
 export const OWNER_EMAIL = 'marleygaubain@gmail.com';
+export const GOOGLE_REVIEWS_URL =
+  'https://www.google.com/maps/search/?api=1&query=Skip+The+Shop+LLC+Herriman+UT';
+
+export const DEFAULT_HERO_PHOTO_URL =
+  '/src/assets/images/hero_mobile_oil_service_1797220638013.jpg';
 
 // Links to the Owner Portal route (or external Owner Site URL if configured via env)
 export const OWNER_PORTAL_URL =
@@ -347,6 +352,80 @@ export const FAQ_ITEMS = [
     question: 'How does mobile dispatch travel pricing work across your 20-mile driving area?',
     answer:
       'Mobile dispatch is completely FREE ($0.00) within 5.0 driving miles of our local dispatch hub. Beyond 5.0 miles, extended travel is $3.00 per one-way driving mile across our standard 20-mile driving distance (measured by actual road miles—not a straight-line circle—covering South, Central, and West Salt Lake Valley plus North Utah County). Addresses past a 20-mile drive can still be submitted for custom extended-range review and confirmation with your final quote.',
+  },
+  {
+    question: 'Do you back your mobile oil changes and parts with a workmanship guarantee?',
+    answer:
+      'Yes. Every service performed by Skip The Shop L.L.C. is backed by our driveway workmanship guarantee—drain plugs are torqued to factory specification, oil levels are double-checked after warm-up, and all mechanic-supplied filters and oils meet or exceed OEM specifications. If you ever notice a drip or have a follow-up question after your appointment, reach out via our Contact Form right away and we will make it right.',
+  },
+] as const;
+
+export const COMMON_VEHICLE_MAKES = [
+  'Toyota',
+  'Ford',
+  'Honda',
+  'Chevrolet',
+  'Subaru',
+  'Jeep',
+  'Nissan',
+  'GMC',
+  'Ram',
+  'Hyundai',
+  'Kia',
+  'Volkswagen',
+  'Mazda',
+  'Dodge',
+  'BMW',
+  'Lexus',
+  'Acura',
+  'Tesla',
+  'Other',
+] as const;
+
+export const CONTACT_TOPICS = [
+  'General Question',
+  'Quote or Parts Inquiry',
+  'Extended Driving Distance (>20 mi)',
+  'Multi-Vehicle / Family Driveway Service',
+  'Workmanship Warranty & Follow-Up',
+] as const;
+
+export const STARTER_WEBSITE_REVIEWS = [
+  {
+    id: 'featured-review-1',
+    reviewerName: 'Megan H.',
+    city: 'South Jordan, UT',
+    vehicle: '2021 Honda Odyssey',
+    serviceType: 'Full Service Package',
+    rating: 5,
+    comment:
+      'Not having to haul three kids into a waiting room for an oil change was worth every penny. Ryan arrived right on time, put down protective mats, topped off our fluids, and left our driveway spotless.',
+    createdAt: 1741564800000,
+    source: 'featured' as const,
+  },
+  {
+    id: 'featured-review-2',
+    reviewerName: 'Tyler B.',
+    city: 'Herriman, UT',
+    vehicle: '2019 Ford F-150 2.7L',
+    serviceType: 'Full Service Package',
+    rating: 5,
+    comment:
+      'Got an itemized quote before confirming with zero surprise upsells. He also installed my engine air filter and wiper blades with zero extra labor charge while I worked from home.',
+    createdAt: 1740873600000,
+    source: 'featured' as const,
+  },
+  {
+    id: 'featured-review-3',
+    reviewerName: 'Kelsey R.',
+    city: 'Lehi, UT',
+    vehicle: '2020 Subaru Outback',
+    serviceType: 'Basic Service',
+    rating: 5,
+    comment:
+      'I supplied my own full synthetic oil and OEM filter and paid the flat $35 labor rate plus transparent travel fee. Super honest, quick, and clean—already saved my car in My Garage for next time.',
+    createdAt: 1740096000000,
+    source: 'featured' as const,
   },
 ] as const;
 

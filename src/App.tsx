@@ -5,7 +5,9 @@ import {
   completeGoogleRedirectSignIn,
   confirmCloudAppointment,
   createCloudAppointment,
+  createContactMessageCloud,
   createLoyaltyProfileCloud,
+  createWebsiteReviewCloud,
   declineCloudAppointment,
   deleteGarageVehicleCloud,
   lookupReferralCodeCloud,
@@ -37,6 +39,7 @@ import {
   subscribePublicBookedSlots,
   subscribeSiteBranding,
   subscribeToAuth,
+  subscribeWebsiteReviews,
 } from './firebase';
 import type {
   AccountSubTab,
@@ -54,6 +57,7 @@ import type {
   SiteBranding,
   TabKey,
   ToastMessage,
+  WebsiteReview,
 } from './types/booking';
 import {
   buildSlotId,
@@ -68,7 +72,12 @@ import {
   splitFullName,
   type CustomerQuoteRemovalResult,
 } from './utils/bookingLogic';
-import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
+import {
+  OWNER_BLOCK_APPOINTMENT_ID,
+  OWNER_EMAIL,
+  STARTER_WEBSITE_REVIEWS,
+  ZERO_LABOR_ADDONS,
+} from './utils/constants';
 import { formatEmailAuthError, formatGoogleAuthError } from './utils/authError';
 import {
   buildBookingDraftFromGarageVehicle,
@@ -86,18 +95,25 @@ import {
 } from './utils/loyaltyLogic';
 import { sanitizeBrandingInput } from './utils/ownerLogic';
 import {
+  sanitizeWebsiteReviewInput,
+  type ContactDraftInput,
+  type ReviewDraftInput,
+} from './utils/reviewsContactLogic';
+import {
   formatCustomerTravelLine,
   resolveAppointmentTravelFields,
 } from './utils/travelFeeLogic';
-import { Header } from './components/Header';
+import { Header, type NavigateOptions } from './components/Header';
 import { Footer } from './components/Footer';
-import { HowItWorksTab } from './components/HowItWorksTab';
+import { HomeTab, type HeroQuickBookingInput } from './components/HomeTab';
 import { BookNowTab } from './components/BookNowTab';
 import { PackagesTab } from './components/PackagesTab';
 import { ServiceAreaTab } from './components/ServiceAreaTab';
 import { MeetMechanicTab } from './components/MeetMechanicTab';
 import { MyAccountTab } from './components/MyAccountTab';
 import { FaqTab } from './components/FaqTab';
+import { TestimonialsTab } from './components/TestimonialsTab';
+import { ContactTab } from './components/ContactTab';
 import {
   CancelModal,
   DeclineQuoteModal,
@@ -111,6 +127,7 @@ const LOCAL_BLOCKS_KEY = 'sts_owner_manual_blocks_v1';
 const LOCAL_BRANDING_KEY = 'sts_site_branding_v1';
 const LOCAL_LOYALTY_MEMBERS_KEY = 'sts_loyalty_members_v1';
 const LOCAL_GARAGE_KEY = 'sts_garage_vehicles_v1';
+const LOCAL_REVIEWS_KEY = 'sts_website_reviews_v1';
 const SESSION_BOOKING_DRAFT_KEY = 'sts_booking_draft_v1';
 
 const EMPTY_BRANDING: SiteBranding = {
@@ -236,6 +253,25 @@ function saveSessionBookingDraft(draft: BookingFormDraft): void {
   }
 }
 
+function loadLocalWebsiteReviews(): WebsiteReview[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_REVIEWS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as WebsiteReview[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalWebsiteReviews(reviews: WebsiteReview[]): void {
+  try {
+    window.localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(reviews));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export default function App() {
   const [viewMode, setViewMode] = useState<'customer' | 'owner'>(() =>
     window.location.pathname.startsWith('/owner') || window.location.hash === '#owner'
@@ -243,7 +279,7 @@ export default function App() {
       : 'customer'
   );
 
-  const [activeTab, setActiveTab] = useState<TabKey>('how-it-works');
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [accountSubTab, setAccountSubTab] = useState<AccountSubTab>('appointments');
   const [selectedPackage, setSelectedPackage] = useState<PackageName>('Full Service Package');
   const [bookingDraft, setBookingDraft] = useState<BookingFormDraft>(loadSessionBookingDraft);
@@ -264,6 +300,10 @@ export default function App() {
   const [localBlockedSlots, setLocalBlockedSlots] = useState<BookedSlot[]>(loadLocalBlocks);
   const [cloudBranding, setCloudBranding] = useState<SiteBranding | null>(null);
   const [localBranding, setLocalBranding] = useState<SiteBranding>(loadLocalBranding);
+  const [cloudWebsiteReviews, setCloudWebsiteReviews] = useState<WebsiteReview[]>([]);
+  const [localWebsiteReviews, setLocalWebsiteReviews] = useState<WebsiteReview[]>(
+    loadLocalWebsiteReviews
+  );
 
   // Driveway Rewards Loyalty & My Garage state
   const [cloudLoyaltyMember, setCloudLoyaltyMember] = useState<LoyaltyMember | null>(null);
@@ -344,6 +384,10 @@ export default function App() {
   }, [localGarageVehicles]);
 
   useEffect(() => {
+    saveLocalWebsiteReviews(localWebsiteReviews);
+  }, [localWebsiteReviews]);
+
+  useEffect(() => {
     saveSessionBookingDraft(bookingDraft);
   }, [bookingDraft]);
 
@@ -394,6 +438,14 @@ export default function App() {
   useEffect(() => {
     const unsub = subscribeSiteBranding((branding) => {
       setCloudBranding(branding);
+    });
+    return unsub;
+  }, []);
+
+  // Live Website Reviews listener (public read)
+  useEffect(() => {
+    const unsub = subscribeWebsiteReviews((reviews) => {
+      setCloudWebsiteReviews(reviews);
     });
     return unsub;
   }, []);
@@ -650,10 +702,141 @@ export default function App() {
     [mergedAppointments]
   );
 
+  const mergedWebsiteReviews = useMemo<WebsiteReview[]>(() => {
+    const byId = new Map<string, WebsiteReview>();
+    for (const r of cloudWebsiteReviews) byId.set(r.id, r);
+    for (const r of localWebsiteReviews) {
+      if (!byId.has(r.id)) byId.set(r.id, r);
+    }
+    for (const r of STARTER_WEBSITE_REVIEWS) {
+      if (!byId.has(r.id)) byId.set(r.id, r);
+    }
+    return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
+  }, [cloudWebsiteReviews, localWebsiteReviews]);
+
   const handleSwitchTab = useCallback((tab: TabKey) => {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const handleNavigate = useCallback(
+    (tab: TabKey, options?: NavigateOptions) => {
+      if (tab === 'account' && options?.accountIntent) {
+        if (options.accountIntent === 'login') {
+          setLoyaltyAuthModeIntent('signin');
+          setAccountSubTab(authUser?.uid ? 'appointments' : 'rewards');
+        } else if (options.accountIntent === 'signup') {
+          setLoyaltyAuthModeIntent('signup');
+          setAccountSubTab('rewards');
+        } else {
+          setAccountSubTab(options.accountIntent);
+        }
+      }
+
+      setActiveTab(tab);
+
+      if (tab === 'home' && options?.section && options.section !== 'overview') {
+        const targetId = options.section;
+        setTimeout(() => {
+          const el = document.getElementById(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }, 60);
+        return;
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (tab === 'book-now' && options?.bookIntent === 'quote') {
+        showToast('Enter your vehicle details below to get your free itemized quote!', 'info');
+      }
+    },
+    [authUser?.uid, showToast]
+  );
+
+  const handleQuickScheduleFromHero = useCallback(
+    (input: HeroQuickBookingInput) => {
+      const nextPkg: PackageName =
+        input.serviceChoice === 'basic' ? 'Basic Service' : 'Full Service Package';
+      const nextAddons: string[] =
+        input.serviceChoice === 'full-addons'
+          ? [ZERO_LABOR_ADDONS[0].value, ZERO_LABOR_ADDONS[1].value]
+          : [];
+
+      setSelectedPackage(nextPkg);
+      setBookingDraft((prev) => ({
+        ...prev,
+        year: input.year || prev.year,
+        make: input.make || prev.make,
+        model: input.model || prev.model,
+        address: input.locationHint || prev.address,
+        selectedAddons: nextAddons.length > 0 ? nextAddons : prev.selectedAddons,
+      }));
+      setActiveTab('book-now');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const vehicleLabel = [input.year, input.make, input.model].filter(Boolean).join(' ');
+      showToast(
+        vehicleLabel
+          ? `Pre-filled ${vehicleLabel} — finish your details below to book!`
+          : `Selected ${nextPkg} — finish your details below to book!`
+      );
+    },
+    [showToast]
+  );
+
+  const handleQuickBookServiceFromHome = useCallback(
+    (
+      pkg: PackageName,
+      options?: { addAirFilter?: boolean; addWipers?: boolean }
+    ) => {
+      setSelectedPackage(pkg);
+      if (options?.addAirFilter || options?.addWipers) {
+        setBookingDraft((prev) => {
+          const next = new Set(prev.selectedAddons);
+          if (options.addAirFilter) next.add(ZERO_LABOR_ADDONS[0].value);
+          if (options.addWipers) next.add(ZERO_LABOR_ADDONS[1].value);
+          return { ...prev, selectedAddons: Array.from(next) };
+        });
+      }
+      handleSwitchTab('book-now');
+      showToast(`Selected: ${pkg}`);
+    },
+    [handleSwitchTab, showToast]
+  );
+
+  const handleSubmitWebsiteReview = useCallback(
+    async (input: ReviewDraftInput) => {
+      try {
+        const created = await createWebsiteReviewCloud(input);
+        setLocalWebsiteReviews((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+      } catch (err) {
+        console.warn('Cloud review save fallback to local device:', err);
+        const clean = sanitizeWebsiteReviewInput(input);
+        const fallbackReview: WebsiteReview = {
+          id: `local-review-${Date.now()}`,
+          ...clean,
+          source: 'local',
+          createdAt: Date.now(),
+        };
+        setLocalWebsiteReviews((prev) => [fallbackReview, ...prev]);
+      }
+      showToast('Thank you! Your website review is now live.');
+    },
+    [showToast]
+  );
+
+  const handleSubmitContactMessage = useCallback(
+    async (input: ContactDraftInput) => {
+      try {
+        await createContactMessageCloud(input);
+      } catch (err) {
+        console.warn('Contact message cloud write warning:', err);
+      }
+      showToast('Message sent! We will reply to your email shortly.');
+    },
+    [showToast]
+  );
 
   const handleSelectPackage = useCallback(
     (pkg: PackageName) => {
@@ -1259,7 +1442,7 @@ export default function App() {
         setLiveBanner(null);
       }
       showToast(
-        'Quote declined. Call or text (385) 333-8263 anytime if you need an adjusted quote.',
+        'Quote declined. Send us a note via our Contact Form anytime if you need an adjusted quote.',
         'info'
       );
     },
@@ -1862,7 +2045,8 @@ export default function App() {
         activeTab={activeTab}
         siteBranding={effectiveSiteBranding}
         loyaltyMember={activeLoyaltyMember}
-        onSwitchTab={handleSwitchTab}
+        isSignedIn={Boolean(authUser?.uid)}
+        onNavigate={handleNavigate}
         notifications={notifications}
         hasPendingQuote={hasPendingQuote}
         browserNotifPermission={browserNotifPermission}
@@ -1885,6 +2069,17 @@ export default function App() {
       />
 
       <main className="flex-1">
+        {activeTab === 'home' && (
+          <HomeTab
+            siteBranding={effectiveSiteBranding}
+            reviews={mergedWebsiteReviews}
+            onSubmitReview={handleSubmitWebsiteReview}
+            onQuickSchedule={handleQuickScheduleFromHero}
+            onQuickBookService={handleQuickBookServiceFromHome}
+            onNavigate={handleNavigate}
+          />
+        )}
+
         {activeTab === 'account' && (
           <MyAccountTab
             activeSubTab={accountSubTab}
@@ -1928,13 +2123,6 @@ export default function App() {
             highlightAppointmentId={highlightAppointmentId}
             onSwitchTab={handleSwitchTab}
             onShowToast={showToast}
-          />
-        )}
-
-        {activeTab === 'how-it-works' && (
-          <HowItWorksTab
-            siteBranding={effectiveSiteBranding}
-            onSwitchTab={handleSwitchTab}
           />
         )}
 
@@ -1986,6 +2174,14 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'testimonials' && (
+          <TestimonialsTab
+            reviews={mergedWebsiteReviews}
+            onSubmitReview={handleSubmitWebsiteReview}
+            onBookNow={() => handleSwitchTab('book-now')}
+          />
+        )}
+
         {activeTab === 'meet-mechanic' && (
           <MeetMechanicTab
             siteBranding={effectiveSiteBranding}
@@ -1994,11 +2190,19 @@ export default function App() {
         )}
 
         {activeTab === 'faq' && <FaqTab onSwitchTab={handleSwitchTab} />}
+
+        {activeTab === 'contact' && (
+          <ContactTab
+            onSubmitMessage={handleSubmitContactMessage}
+            onBookNow={() => handleSwitchTab('book-now')}
+            onGoToFaq={() => handleSwitchTab('faq')}
+          />
+        )}
       </main>
 
       <Footer
         siteBranding={effectiveSiteBranding}
-        onSwitchTab={handleSwitchTab}
+        onNavigate={handleNavigate}
       />
 
       {/* Modals */}

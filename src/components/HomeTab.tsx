@@ -1,0 +1,718 @@
+import { useState, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  Award,
+  CalendarCheck,
+  Car,
+  CheckCircle2,
+  Clock,
+  Droplets,
+  Gift,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  Wind,
+  Wrench,
+} from 'lucide-react';
+import type { SiteBranding, TabKey, WebsiteReview } from '../types/booking';
+import {
+  COMMON_VEHICLE_MAKES,
+  DEFAULT_HERO_PHOTO_URL,
+} from '../utils/constants';
+import {
+  FREE_TRAVEL_RADIUS_MILES,
+  MAX_STANDARD_RADIUS_MILES,
+  TRAVEL_RATE_PER_MILE,
+} from '../utils/travelFeeLogic';
+import type { ReviewDraftInput } from '../utils/reviewsContactLogic';
+import type { NavigateOptions } from './Header';
+import { TestimonialsSection } from './TestimonialsTab';
+
+export interface HeroQuickBookingInput {
+  year: string;
+  make: string;
+  model: string;
+  serviceChoice: 'full' | 'basic' | 'full-addons' | 'quote';
+  locationHint: string;
+}
+
+interface HomeTabProps {
+  siteBranding: SiteBranding;
+  reviews: WebsiteReview[];
+  onSubmitReview: (input: ReviewDraftInput) => Promise<void>;
+  onQuickSchedule: (input: HeroQuickBookingInput) => void;
+  onQuickBookService: (
+    packageName: 'Full Service Package' | 'Basic Service',
+    options?: { addAirFilter?: boolean; addWipers?: boolean }
+  ) => void;
+  onNavigate: (tab: TabKey, options?: NavigateOptions) => void;
+}
+
+const VEHICLE_YEARS = Array.from({ length: 32 }, (_, idx) => String(2026 - idx));
+
+export function HomeTab({
+  siteBranding,
+  reviews,
+  onSubmitReview,
+  onQuickSchedule,
+  onQuickBookService,
+  onNavigate,
+}: HomeTabProps) {
+  const [year, setYear] = useState('2022');
+  const [make, setMake] = useState('Toyota');
+  const [model, setModel] = useState('');
+  const [serviceChoice, setServiceChoice] =
+    useState<HeroQuickBookingInput['serviceChoice']>('full');
+  const [locationHint, setLocationHint] = useState('');
+
+  const heroImageUrl = siteBranding.bannerDataUrl || DEFAULT_HERO_PHOTO_URL;
+
+  const handleWidgetSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    onQuickSchedule({
+      year,
+      make,
+      model: model.trim(),
+      serviceChoice,
+      locationHint: locationHint.trim(),
+    });
+  };
+
+  return (
+    <div className="tab-panel-active">
+      {/* ==================== 1. HERO + "SCHEDULE YOUR SERVICE" WIDGET ==================== */}
+      <section
+        id="overview"
+        className="relative bg-charcoal text-white overflow-hidden border-b border-charcoal-border"
+      >
+        {/* Background Editorial Photo with High-Contrast Dark Scrim */}
+        <img
+          src={heroImageUrl}
+          alt="Skip The Shop mobile oil change service in a clean residential driveway"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-45"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-charcoal via-charcoal/85 to-charcoal/55" />
+
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+          <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Left Copy & Primary CTAs */}
+            <div className="lg:col-span-7 space-y-6">
+              <div className="inline-flex items-center gap-2 border-l-4 border-crimson pl-3 text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] text-slate-200">
+                Mobile Oil Changes · Northern Utah
+              </div>
+
+              <h1 className="font-slab text-3xl sm:text-5xl lg:text-[52px] font-extrabold tracking-tight leading-[1.08] text-white text-balance">
+                Skip the Waiting Room.{' '}
+                <span className="text-crimson-light">We Service Your Car at Home.</span>
+              </h1>
+
+              <p className="text-base sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
+                Full-service driveway &amp; workplace oil changes backed by 10+ years of automotive
+                experience and 50,000+ oil changes completed. Transparent upfront quotes — zero
+                surprise upsells.
+              </p>
+
+              {/* Bold Action Buttons */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('book-now', { bookIntent: 'schedule' })}
+                  className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-lg transition-colors"
+                >
+                  <CalendarCheck className="w-5 h-5" aria-hidden="true" />
+                  <span>Book Online Now</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('services')}
+                  className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm sm:text-base px-6 py-3.5 rounded-xl transition-colors"
+                >
+                  <span>View Services &amp; Pricing</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Clean Editorial Proof Strip (No Pills) */}
+              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/15 max-w-xl">
+                <div>
+                  <p className="font-slab text-xl sm:text-2xl font-extrabold text-white tabular-nums">
+                    50,000+
+                  </p>
+                  <p className="text-xs text-slate-300 mt-0.5">Oil Changes Completed</p>
+                </div>
+                <div>
+                  <p className="font-slab text-xl sm:text-2xl font-extrabold text-white tabular-nums">
+                    $35 – $50
+                  </p>
+                  <p className="text-xs text-slate-300 mt-0.5">Transparent Base Labor</p>
+                </div>
+                <div>
+                  <p className="font-slab text-xl sm:text-2xl font-extrabold text-white tabular-nums">
+                    {FREE_TRAVEL_RADIUS_MILES} Miles
+                  </p>
+                  <p className="text-xs text-slate-300 mt-0.5">Free Local Dispatch</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Prominent "Schedule Your Service" Interactive Widget */}
+            <div className="lg:col-span-5">
+              <div className="bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+                <div className="bg-charcoal-surface text-white px-6 py-4 border-b-2 border-crimson flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-crimson-light">
+                      Quick Vehicle &amp; Service Selector
+                    </p>
+                    <h2 className="font-slab text-xl font-extrabold mt-0.5">
+                      Schedule Your Service
+                    </h2>
+                  </div>
+                  <Car className="w-7 h-7 text-crimson-light shrink-0" aria-hidden="true" />
+                </div>
+
+                <form onSubmit={handleWidgetSubmit} className="p-6 space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="hero-vehicle-year"
+                        className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                      >
+                        Year
+                      </label>
+                      <select
+                        id="hero-vehicle-year"
+                        value={year}
+                        onChange={(e) => setYear(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                      >
+                        {VEHICLE_YEARS.map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="hero-vehicle-make"
+                        className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                      >
+                        Make
+                      </label>
+                      <select
+                        id="hero-vehicle-make"
+                        value={make}
+                        onChange={(e) => setMake(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                      >
+                        {COMMON_VEHICLE_MAKES.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="hero-vehicle-model"
+                      className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                    >
+                      Model <span className="font-normal text-slate-400">(e.g., Camry, F-150, Outback)</span>
+                    </label>
+                    <input
+                      id="hero-vehicle-model"
+                      type="text"
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder="Enter vehicle model"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="hero-service-select"
+                      className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                    >
+                      Select Service
+                    </label>
+                    <select
+                      id="hero-service-select"
+                      value={serviceChoice}
+                      onChange={(e) =>
+                        setServiceChoice(e.target.value as HeroQuickBookingInput['serviceChoice'])
+                      }
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                    >
+                      <option value="full">Full Service Oil Change — $50.00 Labor</option>
+                      <option value="basic">Basic Oil Change — $35.00 Labor</option>
+                      <option value="full-addons">
+                        Full Service + Air Filter &amp; Wipers ($0 Add-On Labor)
+                      </option>
+                      <option value="quote">Request a Custom Oil &amp; Parts Quote</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="hero-location-hint"
+                      className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                    >
+                      City or ZIP <span className="font-normal text-slate-400">(Optional)</span>
+                    </label>
+                    <input
+                      id="hero-location-hint"
+                      type="text"
+                      value={locationHint}
+                      onChange={(e) => setLocationHint(e.target.value)}
+                      placeholder="e.g., South Jordan, UT or 84095"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm sm:text-base py-3.5 px-5 rounded-xl shadow-md transition-colors"
+                  >
+                    <span>Continue to Book Online</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  <p className="text-[11px] text-slate-500 text-center leading-snug">
+                    No payment due today. Review your itemized quote before your slot is locked in.
+                  </p>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== 2. SERVICES & PRICING GRID ==================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+              Transparent Service Menu
+            </p>
+            <h2 className="font-slab text-2xl sm:text-3xl font-extrabold text-charcoal mt-1">
+              Core Mobile Services &amp; Starting Prices
+            </h2>
+            <p className="text-sm text-slate-600 mt-1.5 max-w-2xl">
+              Clear labor rates with zero hidden shop fees. Oil &amp; filter parts are quoted exact
+              to your vehicle before we dispatch.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('services')}
+            className="inline-flex items-center gap-1.5 text-sm font-extrabold text-crimson hover:text-crimson-dark self-start md:self-auto"
+          >
+            <span>Compare Full Package Details</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {/* Card 1: Full Service Oil Change */}
+          <article className="bg-white rounded-2xl border-2 border-charcoal shadow-md flex flex-col justify-between overflow-hidden">
+            <div>
+              <div className="bg-charcoal text-white px-5 py-3 flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-crimson-light">
+                  Most Popular
+                </span>
+                <Droplets className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+              </div>
+              <div className="p-5 space-y-3">
+                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                  Full Service Oil Change
+                </h3>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-slab text-3xl font-extrabold text-charcoal tabular-nums">
+                    $50
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    labor + oil &amp; filter
+                  </span>
+                </div>
+                <ul className="space-y-1.5 text-xs text-slate-600 pt-1">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Oil drain, factory-spec filter &amp; fresh motor oil</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Tire pressure check &amp; top-off (all 4 + spare)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Washer fluid top-off, inspection &amp; light reset</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div className="p-5 pt-0">
+              <button
+                type="button"
+                onClick={() => onQuickBookService('Full Service Package')}
+                className="w-full py-3 px-4 rounded-xl bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm transition-colors"
+              >
+                Book Now
+              </button>
+            </div>
+          </article>
+
+          {/* Card 2: Basic Oil Change */}
+          <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
+            <div>
+              <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                  Essential Service
+                </span>
+                <Wrench className="w-4 h-4 text-charcoal" aria-hidden="true" />
+              </div>
+              <div className="p-5 space-y-3">
+                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                  Basic Oil Change
+                </h3>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-slab text-3xl font-extrabold text-charcoal tabular-nums">
+                    $35
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    labor + oil &amp; filter
+                  </span>
+                </div>
+                <ul className="space-y-1.5 text-xs text-slate-600 pt-1">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Clean driveway oil drain &amp; new oil filter</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Factory-spec fresh oil fill &amp; leak verification</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Old oil hauled away &amp; recycled responsibly</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div className="p-5 pt-0">
+              <button
+                type="button"
+                onClick={() => onQuickBookService('Basic Service')}
+                className="w-full py-3 px-4 rounded-xl bg-charcoal hover:bg-crimson text-white font-extrabold text-sm transition-colors"
+              >
+                Book Now
+              </button>
+            </div>
+          </article>
+
+          {/* Card 3: Engine Air Filter Replacement */}
+          <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
+            <div>
+              <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                  Free Install Labor
+                </span>
+                <Wind className="w-4 h-4 text-charcoal" aria-hidden="true" />
+              </div>
+              <div className="p-5 space-y-3">
+                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                  Engine Air Filter
+                </h3>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-slab text-3xl font-extrabold text-emerald-700 tabular-nums">
+                    $0
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    labor (parts only w/ service)
+                  </span>
+                </div>
+                <ul className="space-y-1.5 text-xs text-slate-600 pt-1">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Boosts engine airflow &amp; fuel efficiency</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Supply your own filter or let us bring OEM-fit</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Optional on quote — toggle off anytime</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div className="p-5 pt-0">
+              <button
+                type="button"
+                onClick={() =>
+                  onQuickBookService('Full Service Package', { addAirFilter: true })
+                }
+                className="w-full py-3 px-4 rounded-xl bg-charcoal hover:bg-crimson text-white font-extrabold text-sm transition-colors"
+              >
+                Book Now
+              </button>
+            </div>
+          </article>
+
+          {/* Card 4: Wiper Blade Replacement */}
+          <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
+            <div>
+              <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                  Free Install Labor
+                </span>
+                <Sparkles className="w-4 h-4 text-charcoal" aria-hidden="true" />
+              </div>
+              <div className="p-5 space-y-3">
+                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                  Wiper Blade Install
+                </h3>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-slab text-3xl font-extrabold text-emerald-700 tabular-nums">
+                    $0
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    labor (parts only w/ service)
+                  </span>
+                </div>
+                <ul className="space-y-1.5 text-xs text-slate-600 pt-1">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>All-season blades sized exact to your VIN</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Bring your own blades or we source &amp; install</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                    <span>Optional on quote — keep or skip with 1 click</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div className="p-5 pt-0">
+              <button
+                type="button"
+                onClick={() =>
+                  onQuickBookService('Full Service Package', { addWipers: true })
+                }
+                className="w-full py-3 px-4 rounded-xl bg-charcoal hover:bg-crimson text-white font-extrabold text-sm transition-colors"
+              >
+                Book Now
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* ==================== 3. WHY CHOOSE US (#why-choose-us) ==================== */}
+      <section
+        id="why-choose-us"
+        className="bg-charcoal text-white border-y border-charcoal-border scroll-mt-20"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+          <div className="max-w-2xl mb-10">
+            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson-light">
+              Why Choose Skip The Shop
+            </p>
+            <h2 className="font-slab text-2xl sm:text-3xl font-extrabold text-white mt-1">
+              Shop-Grade Precision Without Leaving Your Driveway
+            </h2>
+            <p className="text-sm text-slate-300 mt-2 leading-relaxed">
+              We replace noisy waiting rooms and pushy quick-lube upsells with one dedicated
+              mechanic, clean containment mats, and crystal-clear pricing.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+              <Award className="w-7 h-7 text-crimson-light" aria-hidden="true" />
+              <h3 className="font-slab text-base font-extrabold text-white">
+                10+ Years &amp; 50,000+ Changes
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Seasoned automotive care with proper drain-plug torque, OEM-spec oil weights, and
+                new crush washers every time.
+              </p>
+            </div>
+
+            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+              <ShieldCheck className="w-7 h-7 text-crimson-light" aria-hidden="true" />
+              <h3 className="font-slab text-base font-extrabold text-white">
+                You Control Every Line Item
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Approve your itemized quote before we arrive — and remove optional wipers or air
+                filters in one click without cancelling your oil change.
+              </p>
+            </div>
+
+            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+              <MapPin className="w-7 h-7 text-crimson-light" aria-hidden="true" />
+              <h3 className="font-slab text-base font-extrabold text-white">
+                5-Mi Free · 20-Mi Driving Coverage
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Mobile dispatch is free within {FREE_TRAVEL_RADIUS_MILES} miles and just $
+                {TRAVEL_RATE_PER_MILE.toFixed(2)}/mi beyond that up to{' '}
+                {MAX_STANDARD_RADIUS_MILES} driving miles.
+              </p>
+            </div>
+
+            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+              <Clock className="w-7 h-7 text-crimson-light" aria-hidden="true" />
+              <h3 className="font-slab text-base font-extrabold text-white">
+                Zero-Mess Driveway Guarantee
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Heavy-duty spill containment mats protect your concrete, and all used motor oil &amp;
+                filters are hauled away cleanly.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => onNavigate('service-area')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-bold transition-colors"
+            >
+              <MapPin className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+              <span>Check Your City in Our Serviceable Area</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('meet-mechanic')}
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-300 hover:text-white underline"
+            >
+              <span>Meet Your Mechanic →</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== 4. CURRENT SPECIALS (#current-specials) ==================== */}
+      <section
+        id="current-specials"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 scroll-mt-20"
+      >
+        <div className="mb-8">
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+            Current Specials &amp; Rewards
+          </p>
+          <h2 className="font-slab text-2xl sm:text-3xl font-extrabold text-charcoal mt-1">
+            Save Every Time You Skip the Shop
+          </h2>
+        </div>
+
+        <div className="grid md:grid-cols-3 gap-6">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between space-y-5">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-red-50 text-crimson flex items-center justify-center">
+                <Gift className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-crimson">
+                Driveway Rewards
+              </p>
+              <h3 className="font-slab text-xl font-extrabold text-charcoal">
+                $35 OFF Every 5th Oil Change
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Create a free account to automatically earn 1 stamp per completed oil change. After
+                4 stamps, unlock a $35 credit automatically on your 5th visit.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('account', { accountIntent: 'rewards' })}
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-crimson hover:text-crimson-dark"
+            >
+              <span>Join Driveway Rewards</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between space-y-5">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                <Users className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                Neighbor Referral Bonus
+              </p>
+              <h3 className="font-slab text-xl font-extrabold text-charcoal">
+                Give $5, Get $5 Credit
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Share your personal referral code from My Account. Your neighbor saves $5 on their
+                first mobile oil change and you earn a $5 credit toward your next service.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('account', { accountIntent: 'rewards' })}
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-charcoal hover:text-crimson"
+            >
+              <span>Get Your Referral Code</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between space-y-5">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-slate-100 text-charcoal flex items-center justify-center">
+                <Sparkles className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                Bundled Add-On Offer
+              </p>
+              <h3 className="font-slab text-xl font-extrabold text-charcoal">
+                $0 Install Labor on Filters &amp; Wipers
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Add an engine air filter or fresh wiper blades to any oil change and pay zero extra
+                labor — whether you provide the parts or have us bring them.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onQuickBookService('Full Service Package', {
+                  addAirFilter: true,
+                  addWipers: true,
+                })
+              }
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-crimson hover:text-crimson-dark"
+            >
+              <span>Book With Free Add-On Install</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== 5. DUAL-OPTION TESTIMONIALS SECTION ==================== */}
+      <section className="bg-slate-100/80 border-t border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+          <TestimonialsSection
+            reviews={reviews}
+            onSubmitReview={onSubmitReview}
+            compact
+            onViewAllReviews={() => onNavigate('testimonials')}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}

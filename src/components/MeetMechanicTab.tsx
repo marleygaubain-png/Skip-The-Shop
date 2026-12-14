@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, MapPin, Phone, ShieldCheck, User, Wrench } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Mail, MapPin, ShieldCheck, User, Wrench } from 'lucide-react';
 import type { SiteBranding, TabKey } from '../types/booking';
 import {
-  BUSINESS_PHONE_DISPLAY,
-  BUSINESS_PHONE_HREF,
   DEFAULT_MECHANIC_BIO,
   DEFAULT_MECHANIC_NAME,
   DEFAULT_MECHANIC_PHOTO_URL,
@@ -131,13 +129,14 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
                     <span>Book Your Mobile Oil Change</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
-                  <a
-                    href={BUSINESS_PHONE_HREF}
-                    className="w-full inline-flex items-center justify-center gap-2 bg-offwhite hover:bg-slate-200/70 border border-slate-300 text-navy font-bold text-sm px-5 py-3 rounded-xl transition-colors tabular-nums"
+                  <button
+                    type="button"
+                    onClick={() => onSwitchTab('contact')}
+                    className="w-full inline-flex items-center justify-center gap-2 bg-offwhite hover:bg-slate-200/70 border border-slate-300 text-navy font-bold text-sm px-5 py-3 rounded-xl transition-colors"
                   >
-                    <Phone className="w-4 h-4 text-crimson" aria-hidden="true" />
-                    <span>Call or Text {BUSINESS_PHONE_DISPLAY}</span>
-                  </a>
+                    <Mail className="w-4 h-4 text-crimson" aria-hidden="true" />
+                    <span>Send a Message via Contact Form</span>
+                  </button>
                 </div>
               </div>
             </div>

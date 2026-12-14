@@ -687,6 +687,93 @@
         }
       },
       "required": ["email", "role", "createdAt"]
+    },
+    "WebsiteReview": {
+      "title": "WebsiteReview",
+      "description": "Public non-PII on-site customer testimonial submitted by customers without requiring a Google account.",
+      "type": "object",
+      "properties": {
+        "reviewerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Public display name of the reviewer (e.g. First Name + Last Initial)."
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional Utah city or town."
+        },
+        "vehicle": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional vehicle year, make, and model."
+        },
+        "serviceType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Service package received."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 800,
+          "description": "Customer testimonial text."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["reviewerName", "city", "vehicle", "serviceType", "rating", "comment", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Private customer inquiry submitted via the footer Contact Form; readable only by verified shop owner/admin.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Sender full name."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Sender email address for reply."
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Selected inquiry topic."
+        },
+        "vehicle": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional vehicle details."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500,
+          "description": "Customer message or question."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["name", "email", "topic", "vehicle", "message", "createdAt"]
     }
   },
   "firestore": {
@@ -717,6 +804,14 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Owner and mechanic RBAC directory."
+    },
+    "/websiteReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/WebsiteReview" },
+      "description": "Public non-PII on-site customer reviews (public create/read, owner delete)."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Private customer inquiries submitted through the footer Contact Form (public create, owner-only read/delete)."
     }
   }
 }

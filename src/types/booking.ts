@@ -1,11 +1,13 @@
 export type TabKey =
+  | 'home'
   | 'account'
-  | 'how-it-works'
   | 'book-now'
   | 'services'
   | 'service-area'
+  | 'testimonials'
   | 'meet-mechanic'
-  | 'faq';
+  | 'faq'
+  | 'contact';
 
 export type AccountSubTab = 'appointments' | 'garage' | 'rewards';
 
@@ -361,4 +363,26 @@ export interface BookingFormDraft {
   notifyEmail: boolean;
   saveVehicleToGarage?: boolean;
   pendingReferralCode?: string;
+}
+
+export interface WebsiteReview {
+  id: string;
+  reviewerName: string;
+  city: string;
+  vehicle: string;
+  serviceType: string;
+  rating: number;
+  comment: string;
+  createdAt: number;
+  source?: 'cloud' | 'local' | 'featured';
+}
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  topic: string;
+  vehicle: string;
+  message: string;
+  createdAt: number;
 }

@@ -1182,7 +1182,7 @@ export function validateBookingSubmission(params: {
  * Formats Firestore / network / validation errors caught during booking submission
  * into clear, actionable customer messages.
  */
-export function formatBookingSubmitError(err: unknown, phoneDisplay: string): string {
+export function formatBookingSubmitError(err: unknown, _phoneDisplay?: string): string {
   const rawMessage = err instanceof Error ? err.message : String(err ?? '');
   let innerError = rawMessage;
 
@@ -1200,7 +1200,7 @@ export function formatBookingSubmitError(err: unknown, phoneDisplay: string): st
   const lower = innerError.toLowerCase();
 
   if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
-    return `Our online booking system hit its daily cloud limit. Please call or text ${phoneDisplay} to book immediately.`;
+    return 'Our online booking system hit its daily cloud limit. Please use our Contact Form in the footer or our Call Only line in the Services & Pricing menu to book immediately.';
   }
   if (lower.includes('unauthenticated') || lower.includes('auth/')) {
     return 'Your sign-in session expired. Please sign in again under My Account and resubmit your request.';
@@ -1214,10 +1214,10 @@ export function formatBookingSubmitError(err: unknown, phoneDisplay: string): st
     return 'Connection interrupted while saving your request. Please check your internet connection and try again.';
   }
   if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
-    return `Could not save your booking — please double-check your phone (7+ digits), full street address, 4-digit year, and sign-in status, then try again or call ${phoneDisplay}.`;
+    return 'Could not save your booking — please double-check your phone (7+ digits), full street address, 4-digit year, and sign-in status, then try again or reach out via our Contact Form.';
   }
 
-  return `Could not submit your appointment right now. Please try again or call ${phoneDisplay}.`;
+  return 'Could not submit your appointment right now. Please try again or reach out via our Contact Form.';
 }
 
 export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {

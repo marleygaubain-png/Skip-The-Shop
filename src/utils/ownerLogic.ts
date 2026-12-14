@@ -198,12 +198,12 @@ export function buildQuoteEmailHref(params: {
     `${travelLine}\n` +
     `Estimated Total: $${formatCurrency(total)}\n` +
     `${noteBlock}\n` +
-    `Visit My Appointments on our website to Confirm or Decline with one tap, reply to this email, or call/text (385) 333-8263.\n\n` +
+    `Visit My Appointments on our website to Confirm or Decline with one tap, reply to this email, or call (Call Only): (385) 333-8263.\n\n` +
     `Best regards,\n\n` +
     `${ownerName}, Owner\n` +
     `Skip The Shop L.L.C. | Mobile Oil Changes\n` +
     `Licensed & Insured · Herriman, UT\n` +
-    `Call/Text: (385) 333-8263`;
+    `Call Only: (385) 333-8263`;
   return `mailto:${encodeURIComponent(params.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 

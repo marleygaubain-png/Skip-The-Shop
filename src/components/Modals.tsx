@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertCircle } from 'lucide-react';
 import type { Appointment, BookedSlot, ServiceRadiusResult } from '../types/booking';
-import { BUSINESS_PHONE_DISPLAY, BUSINESS_PHONE_HREF } from '../utils/constants';
 import {
   getAvailableSlotsForDate,
   getDefaultTomorrowDate,
@@ -63,11 +62,8 @@ export function OutsideRadiusModal({
         </div>
         <p className="text-xs text-slate-500 mt-3">
           Work inside one of the cities above? You can book an oil change right at your workplace
-          parking lot. Questions? Call or text{' '}
-          <a href={BUSINESS_PHONE_HREF} className="font-bold text-crimson underline">
-            {BUSINESS_PHONE_DISPLAY}
-          </a>
-          .
+          parking lot. Questions? Use our Contact Form in the footer or our Call Only line in the
+          Services &amp; Pricing menu.
         </p>
         <div className="flex flex-wrap justify-end gap-2.5 mt-5 pt-3 border-t border-slate-100">
           <button
