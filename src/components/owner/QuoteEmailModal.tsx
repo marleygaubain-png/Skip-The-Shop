@@ -39,7 +39,7 @@ interface QuoteEmailModalProps {
   payload: QuoteEmailModalPayload | null;
   siteBranding: SiteBranding;
   ownerAuthToken?: string;
-  getFirebaseIdToken?: () => Promise<string | undefined>;
+  getFirebaseIdToken?: (forceRefresh?: boolean) => Promise<string | undefined>;
   emailServiceStatus?: EmailServiceStatus;
   onClose: () => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -197,7 +197,7 @@ export function QuoteEmailModal({
     }
     setSendingDirect(true);
     try {
-      const result = await sendCustomerEmailViaApi({
+      let result = await sendCustomerEmailViaApi({
         ownerAuthToken: ownerAuthToken || '',
         firebaseIdToken,
         to: builtEmail.to,
@@ -205,6 +205,19 @@ export function QuoteEmailModal({
         html: builtEmail.html,
         plainText: builtEmail.plainText,
       });
+      if (!result.sent && result.status === 401 && getFirebaseIdToken) {
+        const refreshedToken = await getFirebaseIdToken(true);
+        if (refreshedToken) {
+          result = await sendCustomerEmailViaApi({
+            ownerAuthToken: ownerAuthToken || '',
+            firebaseIdToken: refreshedToken,
+            to: builtEmail.to,
+            subject: builtEmail.subject,
+            html: builtEmail.html,
+            plainText: builtEmail.plainText,
+          });
+        }
+      }
       if (result.sent) {
         setSentDirect(true);
         onShowToast(`Branded quote emailed directly to ${builtEmail.to}!`);

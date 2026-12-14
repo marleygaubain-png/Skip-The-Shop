@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import nodemailer from 'nodemailer';
 
 /**
@@ -68,10 +70,40 @@ const rateBuckets = new Map<string, RateBucket>();
 
 const FIREBASE_GOOGLE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const FIREBASE_ACCOUNTS_LOOKUP_URL =
+  'https://identitytoolkit.googleapis.com/v1/accounts:lookup';
 const DEFAULT_FIREBASE_PROJECT_ID = 'gen-lang-client-0671687759';
 const DEFAULT_OWNER_EMAIL = 'marleygaubain@gmail.com';
 
 let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+let cachedFirebaseConfig: { projectId?: string; apiKey?: string } | null | undefined = undefined;
+
+function readRepoFirebaseConfig(): { projectId?: string; apiKey?: string } | null {
+  if (cachedFirebaseConfig !== undefined) return cachedFirebaseConfig;
+  const candidates = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), '..', 'firebase-applet-config.json'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8')) as {
+          projectId?: string;
+          apiKey?: string;
+        };
+        cachedFirebaseConfig = {
+          projectId: typeof parsed.projectId === 'string' ? parsed.projectId.trim() : undefined,
+          apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : undefined,
+        };
+        return cachedFirebaseConfig;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  cachedFirebaseConfig = null;
+  return null;
+}
 
 /** Exposed strictly for deterministic unit testing. */
 export function __resetEmailRateLimitForTests(): void {
@@ -85,6 +117,11 @@ export type OwnerTokenVerifier = (
 ) => { valid: boolean };
 
 export type GoogleCertsFetcher = () => Promise<Record<string, string>>;
+
+export type FirebaseLookupFetcher = (
+  idToken: string,
+  apiKey: string
+) => Promise<{ email?: string; emailVerified?: boolean } | null>;
 
 function timingSafeStringEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a, 'utf8');
@@ -119,13 +156,24 @@ function extractJwtBearerToken(authorizationHeader?: string | string[]): string 
   return match ? match[1] : null;
 }
 
+function isThreePartJwt(raw: string): boolean {
+  return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(raw);
+}
+
 function extractFirebaseIdToken(
   firebaseIdTokenHeader?: string | string[],
-  authorizationHeader?: string | string[]
+  authorizationHeader?: string | string[],
+  bodyToken?: unknown
 ): string | null {
   const direct = getHeaderString(firebaseIdTokenHeader);
-  if (direct && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(direct)) {
+  if (direct && isThreePartJwt(direct)) {
     return direct;
+  }
+  if (typeof bodyToken === 'string') {
+    const trimmed = bodyToken.trim();
+    if (trimmed && isThreePartJwt(trimmed)) {
+      return trimmed;
+    }
   }
   return extractJwtBearerToken(authorizationHeader);
 }
@@ -221,23 +269,63 @@ async function fetchGooglePublicCerts(now: number, forceRefresh = false): Promis
   }
 }
 
+async function defaultLookupFirebaseUser(
+  idToken: string,
+  apiKey: string
+): Promise<{ email?: string; emailVerified?: boolean } | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const res = await fetch(
+      `${FIREBASE_ACCOUNTS_LOOKUP_URL}?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as {
+      users?: Array<{ email?: string; emailVerified?: boolean }>;
+    } | null;
+    const first = data?.users?.[0];
+    return first ? { email: first.email, emailVerified: first.emailVerified } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getAllowedOwnerEmails(env: Record<string, string | undefined>): Set<string> {
+  const allowed = new Set<string>([DEFAULT_OWNER_EMAIL.toLowerCase()]);
+  const envOwner = (env.OWNER_EMAIL || '').trim().toLowerCase();
+  if (envOwner) {
+    allowed.add(envOwner);
+  }
+  return allowed;
+}
+
 /**
  * Cryptographically verifies a Firebase Auth RS256 ID token against Google's official X.509
- * public certificates and confirms the caller is the verified owner account.
+ * public certificates (with official Firebase Identity Toolkit lookup fallback) and confirms
+ * the caller is the verified owner account.
  */
 export async function verifyFirebaseOwnerIdToken(params: {
   idToken: string | null;
   env?: Record<string, string | undefined>;
   now?: number;
   fetchGoogleCerts?: GoogleCertsFetcher;
-}): Promise<{ valid: boolean }> {
+  lookupFirebaseUser?: FirebaseLookupFetcher;
+}): Promise<{ valid: boolean; reason?: string }> {
   const { idToken } = params;
-  if (!idToken) return { valid: false };
+  if (!idToken) return { valid: false, reason: 'no_firebase_token' };
 
   const parts = idToken.split('.');
-  if (parts.length !== 3) return { valid: false };
+  if (parts.length !== 3) return { valid: false, reason: 'malformed_jwt' };
   const [headerB64, payloadB64, sigB64] = parts;
-  if (!headerB64 || !payloadB64 || !sigB64) return { valid: false };
+  if (!headerB64 || !payloadB64 || !sigB64) return { valid: false, reason: 'malformed_jwt' };
 
   let header: { alg?: unknown; kid?: unknown };
   let payload: {
@@ -253,34 +341,45 @@ export async function verifyFirebaseOwnerIdToken(params: {
     header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
     payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
   } catch {
-    return { valid: false };
+    return { valid: false, reason: 'invalid_jwt_json' };
   }
 
   // Strictly require RS256 and a string key ID (blocks alg:none / HS256 downgrade attacks)
   if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid.trim()) {
-    return { valid: false };
+    return { valid: false, reason: 'unsupported_alg' };
   }
 
   const now = params.now ?? Date.now();
   const nowSec = Math.floor(now / 1000);
   const env = params.env ?? process.env;
-  const projectId = (env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID).trim();
-  const ownerEmail = (env.OWNER_EMAIL || DEFAULT_OWNER_EMAIL).trim().toLowerCase();
+  const repoConfig = readRepoFirebaseConfig();
+  const projectId = (
+    env.FIREBASE_PROJECT_ID ||
+    repoConfig?.projectId ||
+    DEFAULT_FIREBASE_PROJECT_ID
+  ).trim();
+  const allowedOwners = getAllowedOwnerEmails(env);
 
+  if (payload.aud !== projectId || payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    return { valid: false, reason: 'project_mismatch' };
+  }
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
+    return { valid: false, reason: 'missing_sub' };
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    return { valid: false, reason: 'token_expired' };
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 600) {
+    return { valid: false, reason: 'token_iat_future' };
+  }
+  if (payload.email_verified !== true) {
+    return { valid: false, reason: 'email_unverified' };
+  }
   if (
-    payload.aud !== projectId ||
-    payload.iss !== `https://securetoken.google.com/${projectId}` ||
-    typeof payload.sub !== 'string' ||
-    payload.sub.length === 0 ||
-    typeof payload.exp !== 'number' ||
-    payload.exp <= nowSec ||
-    typeof payload.iat !== 'number' ||
-    payload.iat > nowSec + 300 ||
-    payload.email_verified !== true ||
     typeof payload.email !== 'string' ||
-    payload.email.trim().toLowerCase() !== ownerEmail
+    !allowedOwners.has(payload.email.trim().toLowerCase())
   ) {
-    return { valid: false };
+    return { valid: false, reason: 'email_mismatch' };
   }
 
   try {
@@ -293,28 +392,49 @@ export async function verifyFirebaseOwnerIdToken(params: {
       certs = await fetchGooglePublicCerts(now, true);
       certPem = certs[header.kid];
     }
-    if (!certPem || typeof certPem !== 'string') {
-      return { valid: false };
+    if (certPem && typeof certPem === 'string') {
+      const publicKey = crypto.createPublicKey(certPem);
+      const verifier = crypto.createVerify('RSA-SHA256');
+      verifier.update(`${headerB64}.${payloadB64}`);
+      verifier.end();
+      const sigBuf = Buffer.from(sigB64, 'base64url');
+      if (verifier.verify(publicKey, sigBuf)) {
+        return { valid: true };
+      }
+      return { valid: false, reason: 'signature_invalid' };
     }
-
-    const verifier = crypto.createVerify('RSA-SHA256');
-    verifier.update(`${headerB64}.${payloadB64}`);
-    verifier.end();
-    const sigBuf = Buffer.from(sigB64, 'base64url');
-    return { valid: verifier.verify(certPem, sigBuf) };
   } catch {
-    return { valid: false };
+    // Fall through to official Firebase Identity Toolkit lookup if cert fetch fails transiently
   }
+
+  // Fallback: verify directly with Google's Firebase Identity Toolkit server
+  const firebaseApiKey = (env.FIREBASE_WEB_API_KEY || repoConfig?.apiKey || '').trim();
+  if (firebaseApiKey) {
+    const lookupFn = params.lookupFirebaseUser ?? defaultLookupFirebaseUser;
+    const lookedUp = await lookupFn(idToken, firebaseApiKey);
+    if (
+      lookedUp &&
+      lookedUp.emailVerified === true &&
+      typeof lookedUp.email === 'string' &&
+      allowedOwners.has(lookedUp.email.trim().toLowerCase())
+    ) {
+      return { valid: true };
+    }
+  }
+
+  return { valid: false, reason: 'cert_verification_failed' };
 }
 
 async function verifyOwnerRequest(params: {
   authorizationHeader?: string | string[];
   firebaseIdTokenHeader?: string | string[];
+  bodyFirebaseIdToken?: unknown;
   env?: Record<string, string | undefined>;
   now: number;
   verifyToken?: OwnerTokenVerifier;
   fetchGoogleCerts?: GoogleCertsFetcher;
-}): Promise<{ valid: boolean }> {
+  lookupFirebaseUser?: FirebaseLookupFetcher;
+}): Promise<{ valid: boolean; reason?: string }> {
   const ownerToken = extractOwnerHmacBearerToken(params.authorizationHeader);
   if (ownerToken) {
     const hmacResult = params.verifyToken
@@ -327,7 +447,8 @@ async function verifyOwnerRequest(params: {
 
   const firebaseIdToken = extractFirebaseIdToken(
     params.firebaseIdTokenHeader,
-    params.authorizationHeader
+    params.authorizationHeader,
+    params.bodyFirebaseIdToken
   );
   if (firebaseIdToken) {
     return verifyFirebaseOwnerIdToken({
@@ -335,10 +456,11 @@ async function verifyOwnerRequest(params: {
       env: params.env,
       now: params.now,
       fetchGoogleCerts: params.fetchGoogleCerts,
+      lookupFirebaseUser: params.lookupFirebaseUser,
     });
   }
 
-  return { valid: false };
+  return { valid: false, reason: 'no_firebase_token' };
 }
 
 function sanitizeHeaderValue(raw: unknown): string {
@@ -494,6 +616,7 @@ export async function executeSendEmailStatus(params: {
   now?: number;
   verifyToken?: OwnerTokenVerifier;
   fetchGoogleCerts?: GoogleCertsFetcher;
+  lookupFirebaseUser?: FirebaseLookupFetcher;
 }): Promise<SendEmailExecutionResult> {
   const now = params.now ?? Date.now();
   const verified = await verifyOwnerRequest({
@@ -503,11 +626,15 @@ export async function executeSendEmailStatus(params: {
     now,
     verifyToken: params.verifyToken,
     fetchGoogleCerts: params.fetchGoogleCerts,
+    lookupFirebaseUser: params.lookupFirebaseUser,
   });
   if (!verified.valid) {
     return {
       status: 401,
-      body: { error: 'Owner Portal authentication required.' },
+      body: {
+        error: 'Owner Portal authentication required.',
+        reason: verified.reason || 'unauthorized',
+      },
     };
   }
 
@@ -531,22 +658,35 @@ export async function executeSendEmailPost(params: {
   transports?: SendEmailTransports;
   verifyToken?: OwnerTokenVerifier;
   fetchGoogleCerts?: GoogleCertsFetcher;
+  lookupFirebaseUser?: FirebaseLookupFetcher;
 }): Promise<SendEmailExecutionResult> {
   const now = params.now ?? Date.now();
+  const bodyObj =
+    params.body && typeof params.body === 'object' && !Array.isArray(params.body)
+      ? (params.body as Record<string, unknown>)
+      : {};
+
   const verified = await verifyOwnerRequest({
     authorizationHeader: params.authorizationHeader,
     firebaseIdTokenHeader: params.firebaseIdTokenHeader,
+    bodyFirebaseIdToken: bodyObj.firebaseIdToken,
     env: params.env,
     now,
     verifyToken: params.verifyToken,
     fetchGoogleCerts: params.fetchGoogleCerts,
+    lookupFirebaseUser: params.lookupFirebaseUser,
   });
   if (!verified.valid) {
+    const reason = verified.reason || 'unauthorized';
+    const hint =
+      reason === 'no_firebase_token'
+        ? 'Refresh this page and ensure your Owner Google Account is connected, then try again.'
+        : `Sign in with your Owner Google Account and try again (${reason}).`;
     return {
       status: 401,
       body: {
-        error:
-          'Owner authentication required to send customer emails. Sign in with your Owner Google Account and try again.',
+        error: `Owner authentication required to send customer emails. ${hint}`,
+        reason,
       },
     };
   }
@@ -557,11 +697,6 @@ export async function executeSendEmailPost(params: {
       body: { error: 'Email rate limit reached. Please wait a few minutes and try again.' },
     };
   }
-
-  const bodyObj =
-    params.body && typeof params.body === 'object' && !Array.isArray(params.body)
-      ? (params.body as Record<string, unknown>)
-      : {};
 
   const to = sanitizeHeaderValue(bodyObj.to);
   const subject = sanitizeHeaderValue(bodyObj.subject);

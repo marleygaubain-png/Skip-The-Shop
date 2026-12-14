@@ -25,6 +25,7 @@ import type {
   SiteBranding,
   ToastMessage,
 } from '../../types/booking';
+import { auth } from '../../firebase';
 import { DEFAULT_MECHANIC_NAME, OWNER_EMAIL } from '../../utils/constants';
 import {
   fetchEmailServiceStatus,
@@ -200,24 +201,34 @@ export function OwnerPortal({
     }
   }, [autoEmailEnabled]);
 
-  const getFirebaseIdToken = useCallback(async (): Promise<string | undefined> => {
-    if (!user) return undefined;
-    try {
-      return await user.getIdToken();
-    } catch {
-      return undefined;
-    }
-  }, [user]);
+  const getFirebaseIdToken = useCallback(
+    async (forceRefresh = false): Promise<string | undefined> => {
+      const activeUser = user ?? auth.currentUser;
+      if (!activeUser) return undefined;
+      try {
+        return await activeUser.getIdToken(forceRefresh);
+      } catch {
+        return undefined;
+      }
+    },
+    [user]
+  );
 
   useEffect(() => {
-    if (!ownerSession?.token && !user) {
+    if (!ownerSession?.token && !user && !auth.currentUser) {
       setEmailServiceStatus({ checked: false, configured: false, provider: null });
       return;
     }
     let cancelled = false;
     void (async () => {
-      const firebaseIdToken = await getFirebaseIdToken();
-      const status = await fetchEmailServiceStatus(ownerSession?.token || '', firebaseIdToken);
+      const firebaseIdToken = await getFirebaseIdToken(false);
+      let status = await fetchEmailServiceStatus(ownerSession?.token || '', firebaseIdToken);
+      if (!status.configured && (user || auth.currentUser)) {
+        const freshToken = await getFirebaseIdToken(true);
+        if (freshToken && freshToken !== firebaseIdToken) {
+          status = await fetchEmailServiceStatus(ownerSession?.token || '', freshToken);
+        }
+      }
       if (!cancelled) {
         setEmailServiceStatus(status);
       }
@@ -284,7 +295,7 @@ export function OwnerPortal({
         siteUrl: origin,
       });
 
-      const res = await sendCustomerEmailViaApi({
+      let res = await sendCustomerEmailViaApi({
         ownerAuthToken: ownerSession?.token || '',
         firebaseIdToken,
         to: built.to,
@@ -292,6 +303,19 @@ export function OwnerPortal({
         html: built.html,
         plainText: built.plainText,
       });
+      if (!res.sent && res.status === 401) {
+        const refreshedToken = await getFirebaseIdToken(true);
+        if (refreshedToken) {
+          res = await sendCustomerEmailViaApi({
+            ownerAuthToken: ownerSession?.token || '',
+            firebaseIdToken: refreshedToken,
+            to: built.to,
+            subject: built.subject,
+            html: built.html,
+            plainText: built.plainText,
+          });
+        }
+      }
 
       if (res.sent) {
         setEmailServiceStatus({
@@ -366,7 +390,7 @@ export function OwnerPortal({
         siteUrl: origin,
       });
 
-      const res = await sendCustomerEmailViaApi({
+      let res = await sendCustomerEmailViaApi({
         ownerAuthToken: ownerSession?.token || '',
         firebaseIdToken,
         to: built.to,
@@ -374,6 +398,19 @@ export function OwnerPortal({
         html: built.html,
         plainText: built.plainText,
       });
+      if (!res.sent && res.status === 401) {
+        const refreshedToken = await getFirebaseIdToken(true);
+        if (refreshedToken) {
+          res = await sendCustomerEmailViaApi({
+            ownerAuthToken: ownerSession?.token || '',
+            firebaseIdToken: refreshedToken,
+            to: built.to,
+            subject: built.subject,
+            html: built.html,
+            plainText: built.plainText,
+          });
+        }
+      }
 
       if (res.sent) {
         setEmailServiceStatus({

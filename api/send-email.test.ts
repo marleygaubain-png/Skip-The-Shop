@@ -401,6 +401,64 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
       });
       assert.equal(res.status, 401);
     }
+
+    // Body firebaseIdToken fallback works even when X-Firebase-Id-Token header is omitted
+    const bodyFallbackRes = await executeSendEmailPost({
+      body: {
+        to: 'customer@example.com',
+        subject: 'Status Confirmed',
+        html: '<p>Confirmed</p>',
+        plainText: 'Confirmed',
+        firebaseIdToken: validOwnerJwt,
+      },
+      authorizationHeader: 'Bearer unverifiable.hmac',
+      clientIp: '10.0.0.9',
+      env: {
+        RESEND_API_KEY: 're_mock',
+        EMAIL_FROM: 'Skip The Shop L.L.C. <quotes@skiptheshop.site>',
+      },
+      now: nowMs,
+      fetchGoogleCerts,
+      transports: {
+        sendViaResend: async () => ({ id: 're_body_fallback_ok' }),
+      },
+    });
+    assert.equal(bodyFallbackRes.status, 200);
+    assert.equal(bodyFallbackRes.body.sent, true);
+
+    // Fallback to Firebase Identity Toolkit lookup when X.509 cert fetch fails transiently
+    const lookupFallbackRes = await executeSendEmailStatus({
+      firebaseIdTokenHeader: validOwnerJwt,
+      env: {
+        RESEND_API_KEY: 're_mock',
+        FIREBASE_WEB_API_KEY: 'test-web-key',
+      },
+      now: nowMs,
+      fetchGoogleCerts: async () => {
+        throw new Error('transient cert fetch timeout');
+      },
+      lookupFirebaseUser: async () => ({
+        email: 'marleygaubain@gmail.com',
+        emailVerified: true,
+      }),
+    });
+    assert.equal(lookupFallbackRes.status, 200);
+    assert.equal(lookupFallbackRes.body.configured, true);
+
+    // Missing Firebase token + unverifiable HMAC returns clear no_firebase_token reason
+    const staleTabRes = await executeSendEmailPost({
+      body: {
+        to: 'customer@example.com',
+        subject: 'Quote',
+        html: '<p>Hi</p>',
+      },
+      authorizationHeader: 'Bearer unverifiable.hmac',
+      clientIp: '10.0.0.10',
+      env: { RESEND_API_KEY: 're_mock' },
+      now: nowMs,
+    });
+    assert.equal(staleTabRes.status, 401);
+    assert.equal(staleTabRes.body.reason, 'no_firebase_token');
   });
 });
 

@@ -8,6 +8,7 @@ export interface SendCustomerEmailResult {
   sent: boolean;
   configured: boolean;
   provider: 'resend' | 'smtp' | null;
+  status?: number;
   error?: string;
 }
 
@@ -21,6 +22,8 @@ export async function fetchEmailServiceStatus(
   const headers: Record<string, string> = {};
   if (ownerAuthToken) {
     headers.Authorization = `Bearer ${ownerAuthToken}`;
+  } else if (firebaseIdToken) {
+    headers.Authorization = `Bearer ${firebaseIdToken}`;
   }
   if (firebaseIdToken) {
     headers['X-Firebase-Id-Token'] = firebaseIdToken;
@@ -79,6 +82,8 @@ export async function sendCustomerEmailViaApi(params: {
   };
   if (params.ownerAuthToken) {
     headers.Authorization = `Bearer ${params.ownerAuthToken}`;
+  } else if (params.firebaseIdToken) {
+    headers.Authorization = `Bearer ${params.firebaseIdToken}`;
   }
   if (params.firebaseIdToken) {
     headers['X-Firebase-Id-Token'] = params.firebaseIdToken;
@@ -94,6 +99,7 @@ export async function sendCustomerEmailViaApi(params: {
         subject: params.subject,
         html: params.html,
         plainText: params.plainText,
+        firebaseIdToken: params.firebaseIdToken || undefined,
       }),
     });
 
@@ -109,6 +115,7 @@ export async function sendCustomerEmailViaApi(params: {
         sent: true,
         configured: true,
         provider: data.provider ?? null,
+        status: res.status,
       };
     }
 
@@ -116,6 +123,7 @@ export async function sendCustomerEmailViaApi(params: {
       sent: false,
       configured: data.configured ?? res.status !== 503,
       provider: data.provider ?? null,
+      status: res.status,
       error: data.error || `Could not send email (HTTP ${res.status}).`,
     };
   } catch (err) {

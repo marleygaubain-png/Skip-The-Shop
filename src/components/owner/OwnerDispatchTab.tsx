@@ -73,7 +73,7 @@ interface OwnerDispatchTabProps {
   loyaltyMembers: LoyaltyMember[];
   siteBranding: SiteBranding;
   ownerAuthToken?: string;
-  getFirebaseIdToken?: () => Promise<string | undefined>;
+  getFirebaseIdToken?: (forceRefresh?: boolean) => Promise<string | undefined>;
   emailServiceStatus?: EmailServiceStatus;
   highlightAppointmentId: string | null;
   onSendQuote: (params: {
