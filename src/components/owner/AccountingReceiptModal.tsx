@@ -17,6 +17,7 @@ import { formatCurrency, formatNumberWithCommas } from '../../utils/bookingLogic
 import {
   BUSINESS_NAME,
   BUSINESS_PHONE_DISPLAY,
+  BUSINESS_WEBSITE_DISPLAY,
   DEFAULT_MECHANIC_NAME,
   SERVICE_BASE_LABEL,
 } from '../../utils/constants';
@@ -341,7 +342,7 @@ export function AccountingReceiptModal({
                       Mobile Oil Changes &amp; Preventive Maintenance · {SERVICE_BASE_LABEL}
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Technician: {mechanicName} · Call Only: {BUSINESS_PHONE_DISPLAY}
+                      Technician: {mechanicName} · Call Only: {BUSINESS_PHONE_DISPLAY} · {BUSINESS_WEBSITE_DISPLAY}
                     </p>
                   </div>
                 </div>

@@ -549,7 +549,7 @@ export function buildReferralSmsCopy(
   siteUrl: string
 ): string {
   const cleanCode = normalizeReferralCodeInput(referralCode);
-  const cleanUrl = (siteUrl || '').trim() || 'https://skiptheshopllc.com';
+  const cleanUrl = (siteUrl || '').trim() || 'https://www.skiptheshop.site';
   return `Hey! I use Skip The Shop L.L.C. for mobile oil changes right in my driveway—no waiting at a shop. Create a free account at ${cleanUrl} and use my referral code ${cleanCode} when you book to get $5 off your first oil change!`;
 }
 
@@ -561,7 +561,7 @@ export function buildReferralEmailCopy(
   siteUrl: string
 ): string {
   const cleanCode = normalizeReferralCodeInput(referralCode);
-  const cleanUrl = (siteUrl || '').trim() || 'https://skiptheshopllc.com';
+  const cleanUrl = (siteUrl || '').trim() || 'https://www.skiptheshop.site';
   return [
     'Subject: Get $5 off a mobile oil change right in your driveway!',
     '',

@@ -47,24 +47,43 @@ const MAX_USERNAME_LEN = 64;
 const MIN_PASSWORD_LEN = 6;
 const MAX_PASSWORD_LEN = 128;
 
-function createSessionSecret(): Buffer {
-  const envSecret = (process.env.OWNER_SESSION_SECRET || '').trim();
-  if (envSecret.length >= 16) {
-    return crypto.createHash('sha256').update(envSecret).digest();
-  }
+function createFallbackRandomSecret(): Buffer {
   return crypto.randomBytes(32);
 }
 
 const state: OwnerAuthState = {
-  sessionSecret: createSessionSecret(),
+  sessionSecret: createFallbackRandomSecret(),
   claimedCredential: null,
   revokedJtis: new Map(),
   loginAttempts: new Map(),
 };
 
+/**
+ * Resolves the HMAC signing key for Owner Portal Bearer tokens.
+ * - Uses OWNER_SESSION_SECRET if configured (>= 16 chars).
+ * - Otherwise, when OWNER_PORTAL_USERNAME + OWNER_PORTAL_PASSWORD are configured in server env,
+ *   derives a deterministic 256-bit key so independent serverless functions (e.g. /api/owner-auth
+ *   and /api/send-email on Vercel) verify tokens identically across cold starts.
+ * - Falls back to the per-process random secret for local first-run claimed sessions.
+ */
+function getSessionSecret(): Buffer {
+  const envSecret = (process.env.OWNER_SESSION_SECRET || '').trim();
+  if (envSecret.length >= 16) {
+    return crypto.createHash('sha256').update(envSecret).digest();
+  }
+  const envCreds = getEnvCredentials();
+  if (envCreds) {
+    return crypto
+      .createHash('sha256')
+      .update(`sts-owner-session-v1:${envCreds.username.toLowerCase()}:${envCreds.password}`)
+      .digest();
+  }
+  return state.sessionSecret;
+}
+
 /** Exposed strictly for unit testing isolated auth states. */
 export function __resetOwnerAuthStateForTests(): void {
-  state.sessionSecret = createSessionSecret();
+  state.sessionSecret = createFallbackRandomSecret();
   state.claimedCredential = null;
   state.revokedJtis.clear();
   state.loginAttempts.clear();
@@ -150,7 +169,7 @@ function signSessionToken(username: string, now: number): { token: string; expir
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto
-    .createHmac('sha256', state.sessionSecret)
+    .createHmac('sha256', getSessionSecret())
     .update(payloadB64)
     .digest('base64url');
   return {
@@ -179,7 +198,7 @@ export function verifySessionToken(
   if (!payloadB64 || !sigB64) return { valid: false };
 
   const expectedSig = crypto
-    .createHmac('sha256', state.sessionSecret)
+    .createHmac('sha256', getSessionSecret())
     .update(payloadB64)
     .digest('base64url');
 

@@ -670,7 +670,7 @@ export function OwnerBrandingTab({
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                 </div>
                 <div className="flex-1 bg-white rounded-md px-2.5 py-0.5 text-[10px] font-mono text-slate-500 truncate">
-                  skiptheshopllc.com
+                  www.skiptheshop.site
                 </div>
               </div>
 

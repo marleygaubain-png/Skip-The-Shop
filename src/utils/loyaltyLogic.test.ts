@@ -162,16 +162,20 @@ test('filterLoyaltyMembers searches across name, email, phone digits, and referr
 });
 
 test('buildReferralSmsCopy and buildReferralEmailCopy include referral code, URL, and $5 off', () => {
-  const sms = buildReferralSmsCopy('jd4829', 'https://skiptheshopllc.vercel.app');
+  const sms = buildReferralSmsCopy('jd4829', 'https://www.skiptheshop.site');
   assert.match(sms, /JD4829/);
-  assert.match(sms, /https:\/\/skiptheshopllc\.vercel\.app/);
+  assert.match(sms, /https:\/\/www\.skiptheshop\.site/);
   assert.match(sms, /\$5 off/);
 
-  const email = buildReferralEmailCopy('jd4829', 'https://skiptheshopllc.vercel.app');
+  const email = buildReferralEmailCopy('jd4829', 'https://www.skiptheshop.site');
   assert.match(email, /^Subject:/);
   assert.match(email, /JD4829/);
-  assert.match(email, /https:\/\/skiptheshopllc\.vercel\.app/);
+  assert.match(email, /https:\/\/www\.skiptheshop\.site/);
   assert.match(email, /\$5 off/);
+
+  // Fallback when siteUrl is blank defaults to https://www.skiptheshop.site
+  assert.match(buildReferralSmsCopy('jd4829', ''), /https:\/\/www\.skiptheshop\.site/);
+  assert.match(buildReferralEmailCopy('jd4829', ''), /https:\/\/www\.skiptheshop\.site/);
 });
 
 test('validateReferralUsageEligibility requires sign-in and blocks self-referral by code or UID', () => {

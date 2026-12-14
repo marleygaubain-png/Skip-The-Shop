@@ -139,7 +139,9 @@ export function LoyaltyTab({
   }, [firstName, lastName, phone]);
 
   const siteUrl =
-    typeof window !== 'undefined' ? window.location.origin : 'https://skiptheshopllc.com';
+    typeof window !== 'undefined' && !/localhost|127\.0\.0\.1/i.test(window.location.origin)
+      ? window.location.origin
+      : 'https://www.skiptheshop.site';
 
   const handleCopyText = async (
     text: string,

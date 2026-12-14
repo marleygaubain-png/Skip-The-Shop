@@ -5,6 +5,7 @@ import { formatCurrency, formatNumberWithCommas } from './bookingLogic';
 import {
   BUSINESS_NAME,
   BUSINESS_PHONE_DISPLAY,
+  BUSINESS_WEBSITE_DISPLAY,
   DEFAULT_MECHANIC_NAME,
   SERVICE_BASE_LABEL,
 } from './constants';
@@ -72,7 +73,11 @@ export function generateReceiptPdf(
   doc.setFontSize(9);
   doc.setTextColor(203, 213, 225);
   doc.text(`Mobile Oil Changes & Preventive Maintenance · ${SERVICE_BASE_LABEL}`, marginX, 51);
-  doc.text(`Technician: ${mechanicName} · Call Only: ${BUSINESS_PHONE_DISPLAY}`, marginX, 65);
+  doc.text(
+    `Technician: ${mechanicName} · Call Only: ${BUSINESS_PHONE_DISPLAY} · ${BUSINESS_WEBSITE_DISPLAY}`,
+    marginX,
+    65
+  );
 
   doc.setTextColor(...WHITE);
   doc.setFont('helvetica', 'bold');

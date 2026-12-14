@@ -16,6 +16,7 @@ import {
 import {
   BUSINESS_NAME,
   BUSINESS_PHONE_DISPLAY,
+  BUSINESS_WEBSITE_DISPLAY,
   DEFAULT_MECHANIC_NAME,
   SERVICE_BASE_LABEL,
   ZERO_LABOR_ADDONS,
@@ -725,7 +726,7 @@ export function buildPrintableReceiptHtml(
       <div>
         <h1 class="brand-name">SKIP THE SHOP <span>L.L.C.</span></h1>
         <p class="brand-sub">Mobile Oil Changes &amp; Preventive Maintenance · ${escapeHtml(SERVICE_BASE_LABEL)}</p>
-        <p class="brand-sub">Technician: ${escapeHtml(mechanicName)} · Call Only: ${escapeHtml(BUSINESS_PHONE_DISPLAY)}</p>
+        <p class="brand-sub">Technician: ${escapeHtml(mechanicName)} · Call Only: ${escapeHtml(BUSINESS_PHONE_DISPLAY)} · ${escapeHtml(BUSINESS_WEBSITE_DISPLAY)}</p>
       </div>
       <div class="doc-meta">
         <div class="doc-title">Service Receipt &amp; Invoice</div>

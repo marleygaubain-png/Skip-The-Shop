@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildBrandedQuoteEmail,
+  buildStatusUpdateEmail,
   escapeHtml,
   resolveEmailLogoUrl,
 } from './quoteEmailTemplate';
@@ -17,17 +18,25 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
 
   it('resolves absolute HTTPS logo URLs for customer inboxes while respecting custom logos', () => {
     assert.equal(
-      resolveEmailLogoUrl('', 'https://skiptheshopllc.vercel.app/'),
-      `https://skiptheshopllc.vercel.app${BRAND_LOGO_URL}`
+      resolveEmailLogoUrl('', 'https://www.skiptheshop.site/'),
+      `https://www.skiptheshop.site${BRAND_LOGO_URL}`
     );
     assert.equal(
-      resolveEmailLogoUrl('data:image/png;base64,AAA', 'https://skiptheshopllc.vercel.app'),
+      resolveEmailLogoUrl('', ''),
+      `https://www.skiptheshop.site${BRAND_LOGO_URL}`
+    );
+    assert.equal(
+      resolveEmailLogoUrl('', 'http://localhost:3000'),
+      `https://www.skiptheshop.site${BRAND_LOGO_URL}`
+    );
+    assert.equal(
+      resolveEmailLogoUrl('data:image/png;base64,AAA', 'https://www.skiptheshop.site'),
       'data:image/png;base64,AAA'
     );
   });
 
   it('includes the brand logo in the header AND next to Ryan Greaux, Owner in the signature', () => {
-    const logoUrl = 'https://skiptheshopllc.vercel.app/assets/logo.png';
+    const logoUrl = 'https://www.skiptheshop.site/assets/logo.png';
     const built = buildBrandedQuoteEmail({
       email: 'jordan@example.com',
       customerName: 'Jordan <Test>',
@@ -46,7 +55,7 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
       partsQuote: 42.5,
       mechanicNote: 'Includes 5W-30 Full Synthetic + OEM filter.',
       logoUrl,
-      siteUrl: 'https://skiptheshopllc.vercel.app',
+      siteUrl: 'https://www.skiptheshop.site',
     });
 
     assert.equal(built.total, 92.5);
@@ -73,6 +82,74 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
     // Valid unsent EML multipart output
     assert.ok(built.eml.includes('X-Unsent: 1'));
     assert.ok(built.eml.includes('Content-Type: text/html; charset="UTF-8"'));
+  });
+
+  it('uses only paste-safe light surfaces (never dark blue backgrounds behind text) so copied emails stay readable in Gmail/Outlook', () => {
+    const built = buildBrandedQuoteEmail({
+      email: 'jordan@example.com',
+      customerName: 'Jordan Smith',
+      code: 'STS-7799',
+      vehicleTitle: '2021 Toyota RAV4',
+      date: '2026-06-20',
+      timeFrame: '11:00 AM',
+      packageType: 'Full Service Package',
+      laborPrice: 50,
+      partsQuote: 38,
+      siteUrl: 'https://www.skiptheshop.site',
+    });
+
+    for (const forbiddenDarkBg of [
+      'background-color:#1B2A4A',
+      'background-color:#0F1C36',
+      'background-color:#131F38',
+      'bgcolor="#1B2A4A"',
+      'bgcolor="#0F1C36"',
+      'bgcolor="#131F38"',
+    ]) {
+      assert.equal(
+        built.html.includes(forbiddenDarkBg),
+        false,
+        `Found dark background ${forbiddenDarkBg} that causes black-on-dark-blue paste contrast bug`
+      );
+      assert.equal(
+        built.clipboardHtml.includes(forbiddenDarkBg),
+        false,
+        `Found dark background ${forbiddenDarkBg} in clipboardHtml`
+      );
+    }
+
+    assert.ok(!built.clipboardHtml.includes('<!DOCTYPE html>'));
+    assert.ok(built.clipboardHtml.includes('SKIP THE SHOP'));
+    assert.ok(built.clipboardHtml.includes('Itemized Pricing Breakdown'));
+  });
+
+  it('builds paste-safe branded status update emails for Confirmed, En Route, Completed, and Cancelled', () => {
+    const statuses = ['Confirmed', 'En Route', 'Completed', 'Cancelled'] as const;
+    for (const status of statuses) {
+      const built = buildStatusUpdateEmail({
+        email: 'casey@example.com',
+        customerName: 'Casey <Lee>',
+        code: 'STS-5050',
+        status,
+        vehicleTitle: '2019 Ford F-150',
+        address: '5020 W Main St, Herriman, UT',
+        date: '2026-08-12',
+        timeFrame: '2:00 PM',
+        packageType: 'Full Service Package',
+        oilType: 'Full Synthetic',
+        totalQuote: 98.5,
+        siteUrl: 'https://www.skiptheshop.site',
+      });
+
+      assert.equal(built.to, 'casey@example.com');
+      assert.ok(built.subject.includes('STS-5050'));
+      assert.ok(built.html.includes(`Status: ${status}`));
+      assert.ok(built.html.includes('2019 Ford F-150'));
+      assert.ok(built.html.includes('$98.50'));
+      assert.ok(!built.html.includes('Casey <Lee>'));
+      assert.ok(!built.html.includes('background-color:#1B2A4A'));
+      assert.ok(built.plainText.includes('Ryan Greaux, Owner'));
+    }
   });
 
   it('renders itemized oil quarts/weight, custom Other brand, air filter, and separate left/right wiper blades', () => {
@@ -237,4 +314,5 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
     );
   });
 });
+
 

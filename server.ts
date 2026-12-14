@@ -3,8 +3,13 @@ import express, { type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executeVinPartsLookup } from './api/vin-parts-lookup.ts';
-import { executeOwnerAuthPost, executeOwnerAuthStatus } from './api/owner-auth.ts';
+import {
+  executeOwnerAuthPost,
+  executeOwnerAuthStatus,
+  verifySessionToken,
+} from './api/owner-auth.ts';
 import { executeAddressSuggest } from './api/address-suggest.ts';
+import { executeSendEmailPost, executeSendEmailStatus } from './api/send-email.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,7 +20,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '256kb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
@@ -60,6 +65,27 @@ async function startServer() {
     const result = await executeVinPartsLookup({
       body: req.body,
       clientIp,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.get('/api/send-email', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = executeSendEmailStatus({
+      authorizationHeader: req.headers.authorization,
+      verifyToken: verifySessionToken,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/send-email', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const result = await executeSendEmailPost({
+      body: req.body,
+      authorizationHeader: req.headers.authorization,
+      clientIp,
+      verifyToken: verifySessionToken,
     });
     res.status(result.status).json(result.body);
   });

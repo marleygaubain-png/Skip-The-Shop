@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   Mail,
+  Send,
   X,
 } from 'lucide-react';
 import type { Appointment, QuoteLineItems, SiteBranding } from '../../types/booking';
@@ -14,6 +15,10 @@ import {
   resolveEmailLogoUrl,
 } from '../../utils/quoteEmailTemplate';
 import { DEFAULT_MECHANIC_NAME } from '../../utils/constants';
+import {
+  sendCustomerEmailViaApi,
+  type EmailServiceStatus,
+} from '../../utils/emailDeliveryClient';
 import { resolveAppointmentTravelFields } from '../../utils/travelFeeLogic';
 
 export interface QuoteEmailModalPayload {
@@ -33,6 +38,8 @@ export interface QuoteEmailModalPayload {
 interface QuoteEmailModalProps {
   payload: QuoteEmailModalPayload | null;
   siteBranding: SiteBranding;
+  ownerAuthToken?: string;
+  emailServiceStatus?: EmailServiceStatus;
   onClose: () => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -85,11 +92,20 @@ async function copyRichHtmlEmail(html: string, plainText: string): Promise<boole
 export function QuoteEmailModal({
   payload,
   siteBranding,
+  ownerAuthToken,
+  emailServiceStatus,
   onClose,
   onShowToast,
 }: QuoteEmailModalProps) {
   const [copiedRich, setCopiedRich] = useState(false);
   const [copiedSubject, setCopiedSubject] = useState(false);
+  const [sendingDirect, setSendingDirect] = useState(false);
+  const [sentDirect, setSentDirect] = useState(false);
+
+  useEffect(() => {
+    setSentDirect(false);
+    setSendingDirect(false);
+  }, [payload?.appointment.id]);
 
   useEffect(() => {
     if (!payload) return;
@@ -147,11 +163,11 @@ export function QuoteEmailModal({
   if (!payload || !builtEmail) return null;
 
   const handleCopyRichEmail = async () => {
-    const ok = await copyRichHtmlEmail(builtEmail.html, builtEmail.plainText);
+    const ok = await copyRichHtmlEmail(builtEmail.clipboardHtml, builtEmail.plainText);
     if (ok) {
       setCopiedRich(true);
       onShowToast(
-        'Branded email copied with logos & signature! Paste (Ctrl+V / Cmd+V) into Gmail, Outlook, or Apple Mail.'
+        'Branded email copied with high-contrast styling, logos & signature! Paste (Ctrl+V / Cmd+V) into Gmail, Outlook, or Apple Mail.'
       );
       setTimeout(() => setCopiedRich(false), 2600);
     } else {
@@ -164,8 +180,40 @@ export function QuoteEmailModal({
     }
   };
 
+  const handleSendDirectEmail = async () => {
+    if (!builtEmail.to) {
+      onShowToast('This booking does not have a customer email address saved.', 'error');
+      return;
+    }
+    if (!ownerAuthToken) {
+      onShowToast('Owner session not active. Lock and sign back in to send.', 'error');
+      return;
+    }
+    setSendingDirect(true);
+    try {
+      const result = await sendCustomerEmailViaApi({
+        ownerAuthToken,
+        to: builtEmail.to,
+        subject: builtEmail.subject,
+        html: builtEmail.html,
+        plainText: builtEmail.plainText,
+      });
+      if (result.sent) {
+        setSentDirect(true);
+        onShowToast(`Branded quote emailed directly to ${builtEmail.to}!`);
+      } else {
+        onShowToast(
+          result.error || 'Could not send email automatically right now. Use Copy Branded Email instead.',
+          result.configured ? 'error' : 'info'
+        );
+      }
+    } finally {
+      setSendingDirect(false);
+    }
+  };
+
   const handleCopyAndOpenMail = async () => {
-    await copyRichHtmlEmail(builtEmail.html, builtEmail.plainText);
+    await copyRichHtmlEmail(builtEmail.clipboardHtml, builtEmail.plainText);
     onShowToast(
       'Branded email copied! Opening your email app—just press Paste (Ctrl+V / Cmd+V) in the body.',
       'info'
@@ -291,10 +339,36 @@ export function QuoteEmailModal({
         {/* Bottom Send / Copy Action Bar */}
         <div className="bg-white border-t border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
+            {builtEmail.to && ownerAuthToken && (
+              <button
+                type="button"
+                disabled={sendingDirect}
+                onClick={() => void handleSendDirectEmail()}
+                className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
+                title={
+                  emailServiceStatus?.configured
+                    ? `Send directly via ${emailServiceStatus.provider?.toUpperCase()}`
+                    : 'Requires RESEND_API_KEY or SMTP env vars on the server'
+                }
+              >
+                {sentDirect ? (
+                  <>
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                    <span>Email Sent!</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" aria-hidden="true" />
+                    <span>{sendingDirect ? 'Sending...' : 'Send Email Now'}</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void handleCopyRichEmail()}
-              className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
+              className="inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
             >
               {copiedRich ? (
                 <>
@@ -304,7 +378,7 @@ export function QuoteEmailModal({
               ) : (
                 <>
                   <ClipboardCopy className="w-4 h-4" aria-hidden="true" />
-                  <span>Copy Branded Email (Logo &amp; Signature)</span>
+                  <span>Copy Branded Email (Paste-Safe)</span>
                 </>
               )}
             </button>
@@ -312,9 +386,9 @@ export function QuoteEmailModal({
             <button
               type="button"
               onClick={() => void handleCopyAndOpenMail()}
-              className="inline-flex items-center justify-center gap-1.5 bg-navy hover:bg-navy-light text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-100 text-navy border border-slate-300 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
             >
-              <ExternalLink className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+              <ExternalLink className="w-4 h-4 text-crimson" aria-hidden="true" />
               <span>Copy &amp; Open Mail App</span>
             </button>
 

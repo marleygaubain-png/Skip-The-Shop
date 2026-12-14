@@ -110,6 +110,14 @@ import {
   resolveAppointmentTravelFields,
 } from './utils/travelFeeLogic';
 import { splitServiceAddress } from './utils/serviceRadius';
+import {
+  CUSTOMER_ACCOUNT_SUBTAB_STORAGE_KEY,
+  CUSTOMER_TAB_STORAGE_KEY,
+  isOwnerRoute,
+  parseCustomerTabFromHash,
+  resolveInitialCustomerTab,
+  serializeCustomerTabHash,
+} from './utils/navigationState';
 import { Header, type NavigateOptions } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomeTab, type HeroQuickBookingInput } from './components/HomeTab';
@@ -279,15 +287,30 @@ function saveLocalWebsiteReviews(reviews: WebsiteReview[]): void {
   }
 }
 
+function loadInitialCustomerNavState(): { tab: TabKey; accountSubTab: AccountSubTab } {
+  try {
+    return resolveInitialCustomerTab({
+      hash: window.location.hash,
+      storedTab: window.sessionStorage.getItem(CUSTOMER_TAB_STORAGE_KEY),
+      storedAccountSubTab: window.sessionStorage.getItem(CUSTOMER_ACCOUNT_SUBTAB_STORAGE_KEY),
+    });
+  } catch {
+    return resolveInitialCustomerTab({ hash: window.location.hash });
+  }
+}
+
 export default function App() {
   const [viewMode, setViewMode] = useState<'customer' | 'owner'>(() =>
-    window.location.pathname.startsWith('/owner') || window.location.hash === '#owner'
+    isOwnerRoute(window.location.pathname, window.location.hash, window.location.search)
       ? 'owner'
       : 'customer'
   );
 
-  const [activeTab, setActiveTab] = useState<TabKey>('home');
-  const [accountSubTab, setAccountSubTab] = useState<AccountSubTab>('appointments');
+  const initialCustomerNav = useMemo(loadInitialCustomerNavState, []);
+  const [activeTab, setActiveTab] = useState<TabKey>(initialCustomerNav.tab);
+  const [accountSubTab, setAccountSubTab] = useState<AccountSubTab>(
+    initialCustomerNav.accountSubTab
+  );
   const [selectedPackage, setSelectedPackage] = useState<PackageName>('Full Service Package');
   const [bookingDraft, setBookingDraft] = useState<BookingFormDraft>(loadSessionBookingDraft);
   const [pendingApplyReward, setPendingApplyReward] = useState(false);
@@ -416,17 +439,48 @@ export default function App() {
     saveSessionBookingDraft(bookingDraft);
   }, [bookingDraft]);
 
-  // Sync browser back/forward navigation between / and /owner
+  // Persist customer active tab & account sub-tab across page refreshes (URL hash + sessionStorage)
   useEffect(() => {
-    const onPopState = () => {
-      setViewMode(
-        window.location.pathname.startsWith('/owner') || window.location.hash === '#owner'
-          ? 'owner'
-          : 'customer'
+    if (viewMode !== 'customer') return;
+    try {
+      window.sessionStorage.setItem(CUSTOMER_TAB_STORAGE_KEY, activeTab);
+      window.sessionStorage.setItem(CUSTOMER_ACCOUNT_SUBTAB_STORAGE_KEY, accountSubTab);
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    const desiredHash = serializeCustomerTabHash(activeTab, accountSubTab);
+    if (window.location.hash !== desiredHash) {
+      const nextUrl = `${window.location.pathname}${window.location.search}${desiredHash}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [viewMode, activeTab, accountSubTab]);
+
+  // Sync browser back/forward navigation and hash changes between / and /owner
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const nextIsOwner = isOwnerRoute(
+        window.location.pathname,
+        window.location.hash,
+        window.location.search
       );
+      setViewMode(nextIsOwner ? 'owner' : 'customer');
+      if (!nextIsOwner) {
+        const parsed = parseCustomerTabFromHash(window.location.hash);
+        if (parsed) {
+          setActiveTab(parsed.tab);
+          if (parsed.accountSubTab) {
+            setAccountSubTab(parsed.accountSubTab);
+          }
+        }
+      }
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
   }, []);
 
   // Firebase Auth listener + handle redirect return on standalone hosts (e.g. mobile/Vercel)

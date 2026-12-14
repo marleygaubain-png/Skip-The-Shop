@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Award,
@@ -9,6 +9,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mail,
   Plus,
   Receipt,
   RotateCcw,
@@ -24,8 +25,23 @@ import type {
   SiteBranding,
   ToastMessage,
 } from '../../types/booking';
-import { OWNER_EMAIL } from '../../utils/constants';
+import { DEFAULT_MECHANIC_NAME, OWNER_EMAIL } from '../../utils/constants';
+import {
+  fetchEmailServiceStatus,
+  sendCustomerEmailViaApi,
+  type EmailServiceStatus,
+} from '../../utils/emailDeliveryClient';
+import {
+  OWNER_TAB_STORAGE_KEY,
+  resolveInitialOwnerTab,
+} from '../../utils/navigationState';
 import { computeOwnerKpis } from '../../utils/ownerLogic';
+import {
+  buildBrandedQuoteEmail,
+  buildStatusUpdateEmail,
+  resolveEmailLogoUrl,
+} from '../../utils/quoteEmailTemplate';
+import { resolveAppointmentTravelFields } from '../../utils/travelFeeLogic';
 import { BrandLogo } from '../BrandLogo';
 import { OwnerDispatchTab } from './OwnerDispatchTab';
 import { OwnerScheduleTab } from './OwnerScheduleTab';
@@ -90,6 +106,35 @@ interface OwnerPortalProps {
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
+const OWNER_AUTO_EMAIL_STORAGE_KEY = 'sts_owner_auto_email_v1';
+
+function loadInitialOwnerAutoEmail(): boolean {
+  try {
+    const raw = window.localStorage.getItem(OWNER_AUTO_EMAIL_STORAGE_KEY);
+    if (raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function loadInitialOwnerTab(): OwnerTabKey {
+  try {
+    return resolveInitialOwnerTab(window.sessionStorage.getItem(OWNER_TAB_STORAGE_KEY));
+  } catch {
+    return 'dispatch';
+  }
+}
+
+function resolveDeliverableEmailLogoUrl(customLogoDataUrl?: string, origin?: string): string {
+  const trimmed = (customLogoDataUrl || '').trim();
+  // Avoid oversized base64 data URIs in automated outbound emails (mail providers often clip/block them)
+  if (trimmed.startsWith('data:image/') && trimmed.length > 60_000) {
+    return resolveEmailLogoUrl('', origin);
+  }
+  return resolveEmailLogoUrl(trimmed, origin);
+}
+
 export function OwnerPortal({
   user,
   isVerifiedOwner,
@@ -122,7 +167,14 @@ export function OwnerPortal({
 }: OwnerPortalProps) {
   // Server-verified Owner Portal session held strictly in memory (never localStorage/sessionStorage)
   const [ownerSession, setOwnerSession] = useState<OwnerAuthSession | null>(null);
-  const [activeTab, setActiveTab] = useState<OwnerTabKey>('dispatch');
+  const [activeTab, setActiveTab] = useState<OwnerTabKey>(loadInitialOwnerTab);
+  const [autoEmailEnabled, setAutoEmailEnabled] = useState<boolean>(loadInitialOwnerAutoEmail);
+  const [emailServiceStatus, setEmailServiceStatus] = useState<EmailServiceStatus>({
+    checked: false,
+    configured: false,
+    provider: null,
+  });
+  const [showEmailSetupHelp, setShowEmailSetupHelp] = useState(false);
   const [highlightAppointmentId, setHighlightAppointmentId] = useState<string | null>(null);
   const [newBookingOpen, setNewBookingOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Appointment | null>(null);
@@ -132,10 +184,207 @@ export function OwnerPortal({
 
   const kpis = useMemo(() => computeOwnerKpis(appointments), [appointments]);
 
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(OWNER_TAB_STORAGE_KEY, activeTab);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(OWNER_AUTO_EMAIL_STORAGE_KEY, String(autoEmailEnabled));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [autoEmailEnabled]);
+
+  useEffect(() => {
+    if (!ownerSession?.token) {
+      setEmailServiceStatus({ checked: false, configured: false, provider: null });
+      return;
+    }
+    let cancelled = false;
+    void fetchEmailServiceStatus(ownerSession.token).then((status) => {
+      if (!cancelled) {
+        setEmailServiceStatus(status);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerSession?.token]);
+
   const handleSelectOwnerTab = useCallback((tab: OwnerTabKey) => {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const handleSendQuoteWithAutoEmail = useCallback<OwnerPortalProps['onSendQuote']>(
+    async (params) => {
+      await onSendQuote(params);
+
+      const recipientEmail = (params.appointment.email || '').trim();
+      if (
+        !autoEmailEnabled ||
+        !ownerSession?.token ||
+        !recipientEmail ||
+        params.appointment.notifyEmail === false
+      ) {
+        return;
+      }
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const vehicleTitle =
+        `${params.appointment.year} ${params.appointment.make} ${params.appointment.model}`.trim() ||
+        'Your Vehicle';
+      const resolvedTravel = resolveAppointmentTravelFields(params.appointment);
+
+      const built = buildBrandedQuoteEmail({
+        email: recipientEmail,
+        customerName: params.appointment.customerName,
+        code: params.appointment.code,
+        vehicleTitle,
+        engine: params.appointment.engine,
+        address: params.appointment.address,
+        date: params.appointment.date,
+        timeFrame: params.appointment.timeFrame,
+        packageType: params.appointment.packageType,
+        oilType: params.appointment.oilType,
+        partsOption: params.appointment.partsOption,
+        airFilterSupply: params.appointment.airFilterSupply,
+        wiperSupply: params.appointment.wiperSupply,
+        partBrandPreferences: params.appointment.partBrandPreferences,
+        addons: params.appointment.addons,
+        laborPrice: params.laborPrice,
+        partsQuote: params.partsQuote,
+        distanceMiles:
+          params.distanceMiles !== undefined ? params.distanceMiles : resolvedTravel.distanceMiles,
+        billableTravelMiles: params.billableTravelMiles ?? resolvedTravel.billableTravelMiles,
+        travelRatePerMile: params.travelRatePerMile ?? resolvedTravel.travelRatePerMile,
+        finalTravelFee: params.finalTravelFee ?? resolvedTravel.finalTravelFee,
+        travelFeeWaived: params.travelFeeWaived ?? resolvedTravel.travelFeeWaived,
+        isOutsideStandardRadius:
+          params.isOutsideStandardRadius ?? resolvedTravel.isOutsideStandardRadius,
+        quoteLineItems: params.quoteLineItems ?? params.appointment.quoteLineItems ?? null,
+        mechanicNote: params.mechanicNote,
+        ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,
+        logoUrl: resolveDeliverableEmailLogoUrl(siteBranding.logoDataUrl, origin),
+        siteUrl: origin,
+      });
+
+      const res = await sendCustomerEmailViaApi({
+        ownerAuthToken: ownerSession.token,
+        to: built.to,
+        subject: built.subject,
+        html: built.html,
+        plainText: built.plainText,
+      });
+
+      if (res.sent) {
+        setEmailServiceStatus({
+          checked: true,
+          configured: true,
+          provider: res.provider,
+        });
+        onShowToast(`Quote emailed automatically to ${recipientEmail}!`);
+      } else if (!res.configured) {
+        setEmailServiceStatus({ checked: true, configured: false, provider: null });
+      } else if (res.error) {
+        onShowToast(`Quote saved, but auto-email failed: ${res.error}`, 'error');
+      }
+    },
+    [
+      onSendQuote,
+      autoEmailEnabled,
+      ownerSession?.token,
+      siteBranding.mechanicName,
+      siteBranding.logoDataUrl,
+      onShowToast,
+    ]
+  );
+
+  const handleUpdateStatusWithAutoEmail = useCallback<OwnerPortalProps['onUpdateStatus']>(
+    async (appointment, newStatus) => {
+      await onUpdateStatus(appointment, newStatus);
+
+      if (
+        newStatus !== 'Confirmed' &&
+        newStatus !== 'En Route' &&
+        newStatus !== 'Completed' &&
+        newStatus !== 'Cancelled'
+      ) {
+        return;
+      }
+
+      const recipientEmail = (appointment.email || '').trim();
+      if (
+        !autoEmailEnabled ||
+        !ownerSession?.token ||
+        !recipientEmail ||
+        appointment.notifyEmail === false
+      ) {
+        return;
+      }
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const vehicleTitle =
+        `${appointment.year} ${appointment.make} ${appointment.model}`.trim() || 'Your Vehicle';
+      const resolvedTravel = resolveAppointmentTravelFields(appointment);
+
+      const built = buildStatusUpdateEmail({
+        email: recipientEmail,
+        customerName: appointment.customerName,
+        code: appointment.code,
+        status: newStatus,
+        vehicleTitle,
+        engine: appointment.engine,
+        address: appointment.address,
+        date: appointment.date,
+        timeFrame: appointment.timeFrame,
+        packageType: appointment.packageType,
+        oilType: appointment.oilType,
+        totalQuote: appointment.totalQuote,
+        laborPrice: appointment.laborPrice,
+        partsQuote: appointment.partsQuote,
+        finalTravelFee: resolvedTravel.finalTravelFee,
+        mechanicNote: appointment.mechanicNote,
+        ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,
+        logoUrl: resolveDeliverableEmailLogoUrl(siteBranding.logoDataUrl, origin),
+        siteUrl: origin,
+      });
+
+      const res = await sendCustomerEmailViaApi({
+        ownerAuthToken: ownerSession.token,
+        to: built.to,
+        subject: built.subject,
+        html: built.html,
+        plainText: built.plainText,
+      });
+
+      if (res.sent) {
+        setEmailServiceStatus({
+          checked: true,
+          configured: true,
+          provider: res.provider,
+        });
+        onShowToast(`${newStatus} update emailed automatically to ${recipientEmail}!`);
+      } else if (!res.configured) {
+        setEmailServiceStatus({ checked: true, configured: false, provider: null });
+      } else if (res.error) {
+        onShowToast(`Status updated, but auto-email failed: ${res.error}`, 'error');
+      }
+    },
+    [
+      onUpdateStatus,
+      autoEmailEnabled,
+      ownerSession?.token,
+      siteBranding.mechanicName,
+      siteBranding.logoDataUrl,
+      onShowToast,
+    ]
+  );
 
   const handleJumpToAppointment = useCallback((appointmentId: string) => {
     setActiveTab('dispatch');
@@ -440,6 +689,92 @@ export function OwnerPortal({
         </div>
       </div>
 
+      {/* Automatic Customer Email Bar */}
+      <div className="bg-slate-50 border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-slate-700">
+            <Mail
+              className={`w-3.5 h-3.5 shrink-0 ${
+                emailServiceStatus.configured ? 'text-emerald-600' : 'text-amber-600'
+              }`}
+              aria-hidden="true"
+            />
+            {emailServiceStatus.configured ? (
+              <span className="font-semibold text-slate-800">
+                Automatic Customer Emails:{' '}
+                <strong className="text-emerald-700">
+                  Active ({emailServiceStatus.provider === 'resend' ? 'Resend' : 'SMTP'})
+                </strong>{' '}
+                — sends automatically on Finalize Quote &amp; Status changes.
+              </span>
+            ) : (
+              <span className="font-semibold text-slate-700">
+                Automatic Customer Emails:{' '}
+                <strong className="text-amber-800">Server Email Setup Needed</strong> —{' '}
+                <button
+                  type="button"
+                  onClick={() => setShowEmailSetupHelp((v) => !v)}
+                  className="underline font-bold text-navy hover:text-crimson"
+                >
+                  {showEmailSetupHelp ? 'Hide setup steps' : 'View 1-minute setup steps'}
+                </button>
+              </span>
+            )}
+          </div>
+
+          <label className="inline-flex items-center gap-2 self-start sm:self-auto cursor-pointer select-none font-bold text-navy">
+            <input
+              type="checkbox"
+              checked={autoEmailEnabled}
+              onChange={(e) => {
+                setAutoEmailEnabled(e.target.checked);
+                onShowToast(
+                  e.target.checked
+                    ? 'Automatic customer status & quote emails turned ON.'
+                    : 'Automatic customer emails paused (you can still copy or send manually).',
+                  'info'
+                );
+              }}
+              className="w-4 h-4 rounded border-slate-300 text-crimson focus:ring-crimson"
+            />
+            <span>Auto-Email on Quote &amp; Status Change</span>
+          </label>
+        </div>
+
+        {showEmailSetupHelp && !emailServiceStatus.configured && (
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-3">
+            <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1.5">
+              <p className="font-extrabold text-navy">
+                Enable Automatic Emails in Your Hosting / Vercel Environment Variables:
+              </p>
+              <p>
+                <strong>Option A (Easiest — Resend Free Tier):</strong> Add{' '}
+                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
+                  RESEND_API_KEY
+                </code>{' '}
+                and{' '}
+                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
+                  EMAIL_FROM
+                </code>{' '}
+                (e.g. Skip The Shop L.L.C. &lt;quotes@skiptheshop.site&gt;).
+              </p>
+              <p>
+                <strong>Option B (Your Own Gmail via App Password):</strong> Add{' '}
+                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
+                  SMTP_USER
+                </code>{' '}
+                (your Gmail address) and{' '}
+                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
+                  SMTP_PASS
+                </code>{' '}
+                (16-character Google App Password). Once saved and redeployed, every Finalize Quote
+                and status change emails the customer automatically.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Main Workspace */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6">
         {activeTab === 'dispatch' && (
@@ -447,9 +782,11 @@ export function OwnerPortal({
             appointments={appointments}
             loyaltyMembers={loyaltyMembers}
             siteBranding={siteBranding}
+            ownerAuthToken={ownerSession.token}
+            emailServiceStatus={emailServiceStatus}
             highlightAppointmentId={highlightAppointmentId}
-            onSendQuote={onSendQuote}
-            onUpdateStatus={onUpdateStatus}
+            onSendQuote={handleSendQuoteWithAutoEmail}
+            onUpdateStatus={handleUpdateStatusWithAutoEmail}
             onAwardLoyaltyStamp={onAwardLoyaltyStamp}
             onAwardReferrerStamp={onAwardReferrerStamp}
             onRedeemAppointmentReward={onRedeemAppointmentReward}

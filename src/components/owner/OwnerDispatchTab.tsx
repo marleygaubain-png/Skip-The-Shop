@@ -59,6 +59,7 @@ import {
 import { ItemizedInvoiceBuilder } from './ItemizedInvoiceBuilder';
 import { QuoteEmailModal, type QuoteEmailModalPayload } from './QuoteEmailModal';
 import { VinPartsDecoderPanel } from './VinPartsDecoderPanel';
+import type { EmailServiceStatus } from '../../utils/emailDeliveryClient';
 
 function normalizeWiperSizeToOption(raw: string): string {
   const match = String(raw || '').match(/\d{2}/);
@@ -71,6 +72,8 @@ interface OwnerDispatchTabProps {
   appointments: Appointment[];
   loyaltyMembers: LoyaltyMember[];
   siteBranding: SiteBranding;
+  ownerAuthToken?: string;
+  emailServiceStatus?: EmailServiceStatus;
   highlightAppointmentId: string | null;
   onSendQuote: (params: {
     appointment: Appointment;
@@ -1016,6 +1019,8 @@ export function OwnerDispatchTab({
   appointments,
   loyaltyMembers,
   siteBranding,
+  ownerAuthToken,
+  emailServiceStatus,
   highlightAppointmentId,
   onSendQuote,
   onUpdateStatus,
@@ -1187,6 +1192,8 @@ export function OwnerDispatchTab({
       <QuoteEmailModal
         payload={emailPreviewPayload}
         siteBranding={siteBranding}
+        ownerAuthToken={ownerAuthToken}
+        emailServiceStatus={emailServiceStatus}
         onClose={() => setEmailPreviewPayload(null)}
         onShowToast={onShowToast}
       />
