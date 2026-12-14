@@ -1212,12 +1212,19 @@ export function validateBookingSubmission(params: {
 export function formatBookingSubmitError(err: unknown, _phoneDisplay?: string): string {
   const rawMessage = err instanceof Error ? err.message : String(err ?? '');
   let innerError = rawMessage;
+  let hasSignedInUid = false;
 
   if (rawMessage.startsWith('{')) {
     try {
-      const parsed = JSON.parse(rawMessage) as { error?: string };
+      const parsed = JSON.parse(rawMessage) as {
+        error?: string;
+        authInfo?: { userId?: string | null };
+      };
       if (typeof parsed.error === 'string' && parsed.error.trim()) {
         innerError = parsed.error;
+      }
+      if (typeof parsed.authInfo?.userId === 'string' && parsed.authInfo.userId.trim().length > 0) {
+        hasSignedInUid = true;
       }
     } catch {
       // Keep rawMessage
@@ -1241,6 +1248,9 @@ export function formatBookingSubmitError(err: unknown, _phoneDisplay?: string): 
     return 'Connection interrupted while saving your request. Please check your internet connection and try again.';
   }
   if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
+    if (hasSignedInUid) {
+      return 'We could not save your booking to our live schedule right now. Please double-check your booking details and try again, or send us a quick message via the Contact Form.';
+    }
     return 'We could not save your booking to our live schedule right now. Please make sure you are signed in and try again, or send us a quick message via the Contact Form.';
   }
 
@@ -1483,4 +1493,88 @@ export function findActiveQuoteBannerTarget(
 
   return null;
 }
+
+export interface OwnerQuoteCloudInput {
+  laborPrice: number;
+  partsQuote: number;
+  totalQuote: number;
+  quoteLineItems: QuoteLineItems | null;
+  mechanicNote: string;
+  distanceMiles?: number | null;
+  freeRadiusMiles?: number;
+  travelRatePerMile?: number;
+  billableTravelMiles?: number;
+  calculatedTravelFee?: number;
+  finalTravelFee?: number;
+  travelFeeWaived?: boolean;
+  isOutsideStandardRadius?: boolean;
+}
+
+export interface OwnerQuoteCloudPayload {
+  laborPrice: number;
+  partsQuote: number;
+  totalQuote: number;
+  quoteLineItems: QuoteLineItems | null;
+  mechanicNote: string;
+  distanceFromBaseMiles: number | null;
+  distanceMiles: number | null;
+  freeRadiusMiles: number;
+  travelRatePerMile: number;
+  billableTravelMiles: number;
+  calculatedTravelFee: number;
+  finalTravelFee: number;
+  travelFeeWaived: boolean;
+  isOutsideStandardRadius: boolean;
+  status: 'Quoted';
+}
+
+export function buildOwnerQuoteCloudPayload(
+  params: OwnerQuoteCloudInput
+): OwnerQuoteCloudPayload {
+  const travel = resolveAppointmentTravelFields({
+    distanceMiles: params.distanceMiles ?? null,
+    freeRadiusMiles: params.freeRadiusMiles,
+    travelRatePerMile: params.travelRatePerMile,
+    finalTravelFee: params.finalTravelFee,
+    travelFeeWaived: Boolean(params.travelFeeWaived),
+  });
+
+  const safeDistance =
+    travel.distanceMiles === null
+      ? null
+      : Math.max(0, Math.min(500, Math.round(travel.distanceMiles * 10) / 10));
+  const safeFreeRadius = Math.max(0, Math.min(100, Math.round(travel.freeRadiusMiles * 10) / 10));
+  const safeTravelRate = Math.max(0, Math.min(100, Math.round(travel.travelRatePerMile * 100) / 100));
+  const safeBillableMiles = Math.max(
+    0,
+    Math.min(500, Math.round(travel.billableTravelMiles * 10) / 10)
+  );
+  const safeCalculatedTravelFee = clampMoney(travel.calculatedTravelFee, 2000);
+  const safeFinalTravelFee = clampMoney(travel.finalTravelFee, 2000);
+  const safeLabor = clampMoney(params.laborPrice, 500);
+  const safeParts = clampMoney(params.partsQuote, 2000);
+  const computedTotal = safeLabor + safeParts + safeFinalTravelFee;
+  const safeTotal = Number.isFinite(params.totalQuote)
+    ? clampMoney(params.totalQuote, 4500)
+    : clampMoney(computedTotal, 4500);
+
+  return {
+    laborPrice: safeLabor,
+    partsQuote: safeParts,
+    totalQuote: safeTotal,
+    quoteLineItems: sanitizeQuoteLineItems(params.quoteLineItems),
+    mechanicNote: String(params.mechanicNote ?? '').trim().slice(0, 600),
+    distanceFromBaseMiles: safeDistance,
+    distanceMiles: safeDistance,
+    freeRadiusMiles: safeFreeRadius,
+    travelRatePerMile: safeTravelRate,
+    billableTravelMiles: safeBillableMiles,
+    calculatedTravelFee: safeCalculatedTravelFee,
+    finalTravelFee: safeFinalTravelFee,
+    travelFeeWaived: Boolean(travel.travelFeeWaived),
+    isOutsideStandardRadius: Boolean(travel.isOutsideStandardRadius),
+    status: 'Quoted',
+  };
+}
+
 

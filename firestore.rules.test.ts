@@ -72,7 +72,7 @@ test('Driveway Rewards Anti-Abuse & PII Isolation: loyaltyMembers & referralCode
   assert.match(rules, /request\.auth\.uid == memberId &&[\s\S]*?affectedKeys\(\)\.hasOnly\(\[\s*'firstName', 'lastName', 'name', 'phone', 'updatedAt'\s*\]\)/);
 
   // Referral codes require authentication for single-doc get and never allow public listing
-  assert.match(rules, /match \/referralCodes\/\{codeId\}[\s\S]*?allow get: if isValidReferralCodeId\(codeId\) && isSignedIn\(\);[\s\S]*?allow list: if isAdmin\(\);/);
+  assert.match(rules, /match \/referralCodes\/\{codeId\}[\s\S]*?allow get: if isValidReferralCodeId\(codeId\) && isSignedIn\(\)[\s\S]*?allow list: if isAdmin\(\);/);
 
   // Self-referral & spoofed referrerUid blocked server-side on initial appointment creation
   assert.match(rules, /data\.referrerUid != request\.auth\.uid/);
@@ -126,6 +126,41 @@ test('Customer Optional Service Removal Guards: only optional add-ons removable 
   assert.match(rules, /incoming\(\)\.quoteLineItems\.oilFilter == existing\(\)\.quoteLineItems\.oilFilter/);
   assert.match(rules, /existing\(\)\.addons\.hasAll\(incoming\(\)\.addons\)/);
   assert.match(rules, /isValidCustomerQuoteConfirmWithRemovals\(\)/);
+});
+
+test('Appointment update validator strictly validates changed fields without blocking pre-existing legacy docs', () => {
+  assert.match(rules, /function isValidAppointmentUpdate\(data\)/);
+  assert.match(rules, /allow update: if isValidId\(appointmentId\) &&[\s\S]*?isValidAppointmentUpdate\(incoming\(\)\)/);
+  assert.match(rules, /request\.auth\.token\.email\.lower\(\) == 'marleygaubain@gmail\.com'/);
+  assert.match(rules, /match \/deactivatedAccounts\/\{accountId\}/);
+
+  const adminKeysBlock = rules.match(/\(isAdmin\(\) &&[\s\S]*?affectedKeys\(\)\.hasOnly\(\[([\s\S]*?)\]\)/);
+  assert.ok(adminKeysBlock, 'Expected admin affectedKeys allowlist on appointments update');
+  const allowlist = adminKeysBlock[1];
+  for (const field of [
+    'laborPrice',
+    'partsQuote',
+    'totalQuote',
+    'quoteLineItems',
+    'mechanicNote',
+    'distanceFromBaseMiles',
+    'distanceMiles',
+    'freeRadiusMiles',
+    'travelRatePerMile',
+    'billableTravelMiles',
+    'calculatedTravelFee',
+    'finalTravelFee',
+    'travelFeeWaived',
+    'isOutsideStandardRadius',
+    'status',
+    'quoteUpdatedAt',
+    'updatedAt',
+  ]) {
+    assert.ok(
+      allowlist.includes(`'${field}'`),
+      `Expected ownerSendQuoteCloud key '${field}' in admin affectedKeys allowlist`
+    );
+  }
 });
 
 

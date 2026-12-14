@@ -34,7 +34,9 @@ service cloud.firestore {
     }
 
     function isBootstrappedOwner() {
-      return isVerifiedUser() && request.auth.token.email == 'marleygaubain@gmail.com';
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'marleygaubain@gmail.com';
     }
 
     function isAdmin() {
@@ -65,7 +67,7 @@ service cloud.firestore {
     function isValidAddonsList(listVal) {
       return listVal is list &&
         listVal.size() <= 5 &&
-        (listVal.size() == 0 || listVal.toSet().hasOnly([
+        (listVal.size() == 0 || listVal.hasOnly([
           'Engine Air Filter Replacement ($0 FREE Labor)',
           'Wiper Blade Replacement ($0 FREE Labor)'
         ]));
@@ -77,8 +79,8 @@ service cloud.firestore {
 
     function isValidQuoteOilLine(item) {
       return item is map &&
-        item.keys().hasAll(['included', 'quarts', 'viscosity', 'brand', 'customBrand', 'cost']) &&
         item.keys().hasOnly(['included', 'quarts', 'viscosity', 'brand', 'customBrand', 'cost']) &&
+        item.size() == 6 &&
         item.included is bool &&
         item.quarts is string && item.quarts.size() <= 16 &&
         item.viscosity is string && item.viscosity.size() <= 24 &&
@@ -89,8 +91,8 @@ service cloud.firestore {
 
     function isValidQuotePartLine(item) {
       return item is map &&
-        item.keys().hasAll(['included', 'brand', 'customBrand', 'partNumber', 'cost']) &&
         item.keys().hasOnly(['included', 'brand', 'customBrand', 'partNumber', 'cost']) &&
+        item.size() == 5 &&
         item.included is bool &&
         item.brand is string && item.brand.size() <= 60 &&
         item.customBrand is string && item.customBrand.size() <= 60 &&
@@ -100,8 +102,8 @@ service cloud.firestore {
 
     function isValidQuoteWiperLine(item) {
       return item is map &&
-        item.keys().hasAll(['included', 'size', 'brand', 'customBrand', 'partNumber', 'cost']) &&
         item.keys().hasOnly(['included', 'size', 'brand', 'customBrand', 'partNumber', 'cost']) &&
+        item.size() == 6 &&
         item.included is bool &&
         item.size is string && item.size.size() <= 16 &&
         item.brand is string && item.brand.size() <= 60 &&
@@ -113,8 +115,8 @@ service cloud.firestore {
     function isValidQuoteLineItems(q) {
       return q == null || (
         q is map &&
-        q.keys().hasAll(['oil', 'oilFilter', 'airFilter', 'wiperLeft', 'wiperRight']) &&
         q.keys().hasOnly(['oil', 'oilFilter', 'airFilter', 'wiperLeft', 'wiperRight']) &&
+        q.size() == 5 &&
         isValidQuoteOilLine(q.oil) &&
         isValidQuotePartLine(q.oilFilter) &&
         isValidQuotePartLine(q.airFilter) &&
@@ -123,30 +125,18 @@ service cloud.firestore {
       );
     }
 
-    function isStr(v, max) {
-      return v is string && v.size() <= max;
-    }
-
-    function isReqStr(v, max) {
-      return v is string && v.size() >= 1 && v.size() <= max;
-    }
-
-    function isNum(v, max) {
-      return v is number && v >= 0 && v <= max;
-    }
-
-    function isOptNum(v, max) {
-      return v == null || (v is number && v >= 0 && v <= max);
-    }
-
+    // Strict, expression-lean full-document validator used on appointment CREATE
+    // (stays well under Firestore's 1,000-expression evaluation cap)
     function isValidAppointment(data) {
-      return data.keys().toSet().difference([
+      return data.keys().hasAll([
+          'code', 'customerUid', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
           'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
           'distanceFromBaseMiles', 'distanceMiles', 'freeRadiusMiles', 'travelRatePerMile',
           'billableTravelMiles', 'calculatedTravelFee', 'finalTravelFee', 'travelFeeWaived',
           'isOutsideStandardRadius', 'date', 'timeFrame', 'vin', 'year', 'make',
-          'model', 'engine', 'driveType', 'fuelType', 'mileage', 'packageType'
-        ].toSet()).hasOnly([
+          'model', 'engine', 'driveType', 'fuelType', 'mileage', 'packageType',
           'laborPrice', 'oilType', 'partsOption', 'airFilterSupply', 'wiperSupply',
           'partBrandPreferences', 'addons', 'notes', 'notifySms', 'notifyEmail',
           'partsQuote', 'totalQuote', 'quoteLineItems', 'mechanicNote',
@@ -156,15 +146,16 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.code is string && data.code.matches('^STS-[0-9]{4,6}$') &&
-        isValidId(data.customerUid) &&
+        data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
         data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30 &&
         data.email is string && data.email.size() <= 160 &&
         data.address is string && data.address.size() >= 5 && data.address.size() <= 240 &&
         (data.distanceFromBaseMiles == null || (data.distanceFromBaseMiles is number && data.distanceFromBaseMiles >= 0 && data.distanceFromBaseMiles <= 500)) &&
-        isNum(data.get('calculatedTravelFee', 0), 2000) &&
-        isNum(data.get('finalTravelFee', 0), 2000) &&
-        data.get('travelFeeWaived', false) is bool &&
+        data.calculatedTravelFee is number && data.calculatedTravelFee >= 0 && data.calculatedTravelFee <= 2000 &&
+        data.finalTravelFee is number && data.finalTravelFee >= 0 && data.finalTravelFee <= 2000 &&
+        data.travelFeeWaived is bool &&
+        data.isOutsideStandardRadius is bool &&
         data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
         isValidTimeFrame(data.timeFrame) &&
         data.vin is string && data.vin.size() <= 17 &&
@@ -177,44 +168,78 @@ service cloud.firestore {
         data.laborPrice is number && data.laborPrice >= 0 && data.laborPrice <= 500 &&
         data.oilType is string && data.oilType.size() <= 80 &&
         data.partsOption is string && data.partsOption.size() <= 120 &&
+        isValidSupplySource(data.airFilterSupply) &&
+        isValidSupplySource(data.wiperSupply) &&
+        data.partBrandPreferences is string && data.partBrandPreferences.size() <= 320 &&
         isValidAddonsList(data.addons) &&
         data.notes is string && data.notes.size() <= 500 &&
         (data.partsQuote == null || (data.partsQuote is number && data.partsQuote >= 0 && data.partsQuote <= 2000)) &&
         (data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 4500)) &&
-        isValidQuoteLineItems(data.get('quoteLineItems', null)) &&
+        isValidQuoteLineItems(data.quoteLineItems) &&
+        data.mechanicNote is string && data.mechanicNote.size() <= 600 &&
+        data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400 &&
         isValidStatus(data.status) &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+        (data.quoteUpdatedAt == null || data.quoteUpdatedAt is timestamp);
+    }
+
+    // Strict, expression-lean mutable-field validator used on appointment UPDATE
+    function isValidAppointmentUpdate(data) {
+      let changed = data.diff(existing()).affectedKeys();
+      return isValidStatus(data.status) &&
+        data.updatedAt == request.time &&
+        (!('laborPrice' in changed) || (data.laborPrice is number && data.laborPrice >= 0 && data.laborPrice <= 500)) &&
+        (!('partsQuote' in changed) || data.partsQuote == null || (data.partsQuote is number && data.partsQuote >= 0 && data.partsQuote <= 2000)) &&
+        (!('totalQuote' in changed) || data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 4500)) &&
+        (!('quoteLineItems' in changed) || isValidQuoteLineItems(data.quoteLineItems)) &&
+        (!('distanceFromBaseMiles' in changed) || data.distanceFromBaseMiles == null || (data.distanceFromBaseMiles is number && data.distanceFromBaseMiles >= 0 && data.distanceFromBaseMiles <= 500)) &&
+        (!('distanceMiles' in changed) || data.distanceMiles == null || (data.distanceMiles is number && data.distanceMiles >= 0 && data.distanceMiles <= 500)) &&
+        (!('freeRadiusMiles' in changed) || (data.freeRadiusMiles is number && data.freeRadiusMiles >= 0 && data.freeRadiusMiles <= 100)) &&
+        (!('travelRatePerMile' in changed) || (data.travelRatePerMile is number && data.travelRatePerMile >= 0 && data.travelRatePerMile <= 100)) &&
+        (!('billableTravelMiles' in changed) || (data.billableTravelMiles is number && data.billableTravelMiles >= 0 && data.billableTravelMiles <= 500)) &&
+        (!('calculatedTravelFee' in changed) || (data.calculatedTravelFee is number && data.calculatedTravelFee >= 0 && data.calculatedTravelFee <= 2000)) &&
+        (!('finalTravelFee' in changed) || (data.finalTravelFee is number && data.finalTravelFee >= 0 && data.finalTravelFee <= 2000)) &&
+        (!('travelFeeWaived' in changed) || data.travelFeeWaived is bool) &&
+        (!('isOutsideStandardRadius' in changed) || data.isOutsideStandardRadius is bool) &&
+        (!('mechanicNote' in changed) || (data.mechanicNote is string && data.mechanicNote.size() <= 600)) &&
+        (!('customerDeclineNote' in changed) || (data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400)) &&
+        (!('quoteUpdatedAt' in changed) || data.quoteUpdatedAt == null || data.quoteUpdatedAt is timestamp) &&
+        (!('airFilterSupply' in changed) || isValidSupplySource(data.airFilterSupply)) &&
+        (!('wiperSupply' in changed) || isValidSupplySource(data.wiperSupply)) &&
+        (!('loyaltyStampAwarded' in changed) || data.loyaltyStampAwarded is bool) &&
+        (!('referrerStampAwarded' in changed) || data.referrerStampAwarded is bool) &&
+        (!('loyaltyRewardRedeemed' in changed) || data.loyaltyRewardRedeemed is bool) &&
+        (!('date' in changed) || (data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+        (!('timeFrame' in changed) || isValidTimeFrame(data.timeFrame)) &&
+        (!('addons' in changed) || isValidAddonsList(data.addons));
     }
 
     function isValidCustomerInitialAppointment(data) {
-      let refCode = data.get('referralCodeUsed', '');
-      let refUid = data.get('referrerUid', '');
       return data.customerUid == request.auth.uid &&
         data.status == 'Estimate Requested' &&
         data.engine.size() >= 1 &&
         ((data.packageType == 'Full Service Package' && data.laborPrice == 50) ||
          (data.packageType == 'Basic Service' && data.laborPrice == 35)) &&
-        data.get('travelFeeWaived', false) == false &&
-        data.get('finalTravelFee', 0) == data.get('calculatedTravelFee', 0) &&
+        (!('travelFeeWaived' in data) || data.travelFeeWaived == false) &&
+        data.finalTravelFee == data.calculatedTravelFee &&
         data.partsQuote == null &&
         data.totalQuote == null &&
-        data.get('quoteLineItems', null) == null &&
+        (!('quoteLineItems' in data) || data.quoteLineItems == null) &&
         data.mechanicNote == '' &&
         data.customerDeclineNote == '' &&
         data.quoteUpdatedAt == null &&
-        data.get('loyaltyStampAwarded', false) == false &&
-        data.get('referrerStampAwarded', false) == false &&
-        data.get('loyaltyRewardRedeemed', false) == false &&
+        data.loyaltyStampAwarded == false &&
+        data.referrerStampAwarded == false &&
+        data.loyaltyRewardRedeemed == false &&
         (
-          refCode == '' || (
-            refCode.matches('^[A-Z0-9]{5,16}$') &&
-            refUid != '' &&
-            refUid != request.auth.uid &&
-            exists(/databases/$(database)/documents/referralCodes/$(refCode)) &&
-            get(/databases/$(database)/documents/referralCodes/$(refCode)).data.active == true &&
-            get(/databases/$(database)/documents/referralCodes/$(refCode)).data.ownerUid == refUid &&
-            exists(/databases/$(database)/documents/loyaltyMembers/$(refUid))
+          data.referralCodeUsed == '' || (
+            data.referralCodeUsed.matches('^[A-Z0-9]{5,16}$') &&
+            data.referrerUid != '' &&
+            data.referrerUid != request.auth.uid &&
+            exists(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)) &&
+            get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.active == true &&
+            get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.ownerUid == data.referrerUid &&
+            get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.ownerUid != request.auth.uid &&
+            exists(/databases/$(database)/documents/loyaltyMembers/$(data.referrerUid))
           )
         );
     }
@@ -364,9 +389,9 @@ service cloud.firestore {
     }
 
     function isAppointmentImmutablePreserved() {
-      return incoming().customerUid == existing().customerUid &&
-        incoming().code == existing().code &&
-        incoming().createdAt == existing().createdAt &&
+      return (!('customerUid' in existing()) || incoming().customerUid == existing().customerUid) &&
+        (!('code' in existing()) || incoming().code == existing().code) &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
         incoming().updatedAt == request.time;
     }
 
@@ -468,7 +493,7 @@ service cloud.firestore {
 
       allow update: if isValidId(appointmentId) &&
         isSignedIn() &&
-        isValidAppointment(incoming()) &&
+        isValidAppointmentUpdate(incoming()) &&
         isAppointmentImmutablePreserved() && (
           // Tier 1: Owner / Admin can quote, edit labor & travel fee fields, update itemized quoteLineItems, update status, reschedule, or fulfill loyalty flags
           (isAdmin() &&

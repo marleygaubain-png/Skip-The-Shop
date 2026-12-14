@@ -10,6 +10,7 @@ import {
   LogIn,
   LogOut,
   Plus,
+  Receipt,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import { computeOwnerKpis } from '../../utils/ownerLogic';
 import { BrandLogo } from '../BrandLogo';
 import { OwnerDispatchTab } from './OwnerDispatchTab';
 import { OwnerScheduleTab } from './OwnerScheduleTab';
+import { OwnerAccountingTab } from './OwnerAccountingTab';
 import { OwnerLoyaltyTab } from './OwnerLoyaltyTab';
 import { OwnerBrandingTab } from './OwnerBrandingTab';
 import { OwnerLoginGate, type OwnerAuthSession } from './OwnerLoginGate';
@@ -311,6 +313,25 @@ export function OwnerPortal({
 
             <button
               type="button"
+              onClick={() => handleSelectOwnerTab('accounting')}
+              aria-current={activeTab === 'accounting' ? 'page' : undefined}
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                activeTab === 'accounting'
+                  ? 'bg-white text-charcoal shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-charcoal-surface'
+              }`}
+            >
+              <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+              <span>Accounting</span>
+              {appointments.length > 0 && (
+                <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-slate-700 text-white text-[10px] font-black inline-flex items-center justify-center tabular-nums">
+                  {appointments.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleSelectOwnerTab('loyalty')}
               aria-current={activeTab === 'loyalty' ? 'page' : undefined}
               className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
@@ -447,6 +468,17 @@ export function OwnerPortal({
             onBulkBlockOpen={onBulkBlockOpen}
             onBulkUnblockManual={onBulkUnblockManual}
             onJumpToAppointment={handleJumpToAppointment}
+          />
+        )}
+
+        {activeTab === 'accounting' && (
+          <OwnerAccountingTab
+            appointments={appointments}
+            loyaltyMembers={loyaltyMembers}
+            siteBranding={siteBranding}
+            onJumpToAppointment={handleJumpToAppointment}
+            onOpenNewBooking={() => setNewBookingOpen(true)}
+            onShowToast={onShowToast}
           />
         )}
 

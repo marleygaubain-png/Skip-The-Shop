@@ -50,6 +50,7 @@ import type {
   WebsiteReview,
 } from './types/booking';
 import {
+  buildOwnerQuoteCloudPayload,
   buildSlotId,
   normalizeStatus,
   sanitizeAppointmentInput,
@@ -1004,7 +1005,7 @@ export function subscribeOwnerAppointments(
   onError?: (err: Error) => void
 ): Unsubscribe {
   const path = 'appointments';
-  const q = query(collection(db, path), limit(150));
+  const q = query(collection(db, path), limit(500));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -1248,42 +1249,10 @@ export async function ownerSendQuoteCloud(params: {
   isOutsideStandardRadius?: boolean;
 }): Promise<void> {
   const path = `appointments/${params.appointmentId}`;
-  const travel = resolveAppointmentTravelFields({
-    distanceMiles: params.distanceMiles ?? null,
-    freeRadiusMiles: params.freeRadiusMiles,
-    travelRatePerMile: params.travelRatePerMile,
-    finalTravelFee: params.finalTravelFee,
-    travelFeeWaived: Boolean(params.travelFeeWaived),
-  });
-  const safeLabor = Number.isFinite(params.laborPrice)
-    ? Math.max(0, Math.min(500, Math.round(params.laborPrice * 100) / 100))
-    : 0;
-  const safeParts = Number.isFinite(params.partsQuote)
-    ? Math.max(0, Math.min(2000, Math.round(params.partsQuote * 100) / 100))
-    : 0;
-  const safeTotal = Number.isFinite(params.totalQuote)
-    ? Math.max(0, Math.min(4500, Math.round(params.totalQuote * 100) / 100))
-    : Math.max(
-        0,
-        Math.min(4500, Math.round((safeLabor + safeParts + travel.finalTravelFee) * 100) / 100)
-      );
+  const payload = buildOwnerQuoteCloudPayload(params);
   try {
     await updateDoc(doc(db, 'appointments', params.appointmentId), {
-      laborPrice: safeLabor,
-      partsQuote: safeParts,
-      totalQuote: safeTotal,
-      quoteLineItems: sanitizeQuoteLineItems(params.quoteLineItems),
-      mechanicNote: params.mechanicNote.trim().slice(0, 600),
-      distanceFromBaseMiles: travel.distanceMiles,
-      distanceMiles: travel.distanceMiles,
-      freeRadiusMiles: travel.freeRadiusMiles,
-      travelRatePerMile: travel.travelRatePerMile,
-      billableTravelMiles: travel.billableTravelMiles,
-      calculatedTravelFee: travel.calculatedTravelFee,
-      finalTravelFee: travel.finalTravelFee,
-      travelFeeWaived: travel.travelFeeWaived,
-      isOutsideStandardRadius: travel.isOutsideStandardRadius,
-      status: 'Quoted',
+      ...payload,
       quoteUpdatedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });

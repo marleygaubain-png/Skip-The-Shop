@@ -22,7 +22,7 @@ export type AppointmentStatus =
   | 'Quote Declined'
   | 'Cancelled';
 
-export type OwnerTabKey = 'dispatch' | 'schedule' | 'loyalty' | 'branding';
+export type OwnerTabKey = 'dispatch' | 'schedule' | 'accounting' | 'loyalty' | 'branding';
 
 export type OwnerStatusFilter =
   | 'All'

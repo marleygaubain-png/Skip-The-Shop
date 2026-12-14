@@ -7,6 +7,7 @@ import {
 import {
   applyCustomerOptionalServiceRemovals,
   buildFormattedInvoiceRows,
+  buildOwnerQuoteCloudPayload,
   calculateEstimateSummary,
   computeItemizedPartsTotal,
   computeSmartSuggestions,
@@ -781,12 +782,25 @@ test('sanitizeAppointmentInput normalizes addons, unpaired referrals, malformed 
 });
 
 test('formatBookingSubmitError returns actionable messages for permission, quota, auth, and offline errors', () => {
-  const permJson = JSON.stringify({
+  const signedOutPermJson = JSON.stringify({
     error: 'Missing or insufficient permissions.',
     operationType: 'create',
     path: 'appointments/abc',
   });
-  assert.match(formatBookingSubmitError(new Error(permJson), '(385) 333-8263'), /signed in|Contact Form/i);
+  assert.match(
+    formatBookingSubmitError(new Error(signedOutPermJson), '(385) 333-8263'),
+    /signed in/i
+  );
+
+  const signedInPermJson = JSON.stringify({
+    error: 'Missing or insufficient permissions.',
+    authInfo: { userId: 'uid-signed-in-123' },
+    operationType: 'create',
+    path: 'appointments/abc',
+  });
+  const signedInMsg = formatBookingSubmitError(new Error(signedInPermJson), '(385) 333-8263');
+  assert.doesNotMatch(signedInMsg, /make sure you are signed in/i);
+  assert.match(signedInMsg, /double-check your booking details|Contact Form/i);
 
   const quotaErr = new Error("Quota exceeded for quota metric 'Free daily write units'");
   assert.match(formatBookingSubmitError(quotaErr, '(385) 333-8263'), /daily cloud limit/i);
@@ -885,5 +899,90 @@ test('findActiveQuoteBannerTarget surfaces active Quoted appointments on refresh
   );
 });
 
+test('buildOwnerQuoteCloudPayload emits exact Firestore-allowed keys and clamps values within rule bounds', () => {
+  const payload = buildOwnerQuoteCloudPayload({
+    laborPrice: 750,
+    partsQuote: 2600,
+    totalQuote: 9000,
+    quoteLineItems: {
+      oil: {
+        included: true,
+        quarts: '6.0',
+        viscosity: '5W-30',
+        brand: 'Mobil 1',
+        customBrand: '',
+        cost: 650,
+      },
+      oilFilter: {
+        included: true,
+        brand: 'WIX',
+        customBrand: '',
+        partNumber: '51348',
+        cost: 400,
+      },
+      airFilter: {
+        included: false,
+        brand: 'WIX',
+        customBrand: '',
+        partNumber: '',
+        cost: 0,
+      },
+      wiperLeft: {
+        included: true,
+        size: '24"',
+        brand: 'Rain-X',
+        customBrand: '',
+        partNumber: 'RX24',
+        cost: 250,
+      },
+      wiperRight: {
+        included: false,
+        size: '',
+        brand: 'Rain-X',
+        customBrand: '',
+        partNumber: '',
+        cost: 0,
+      },
+    },
+    mechanicNote: 'A'.repeat(750),
+    distanceMiles: 650,
+    freeRadiusMiles: 150,
+    travelRatePerMile: 200,
+    finalTravelFee: 2500,
+    travelFeeWaived: false,
+  });
 
-
+  assert.equal(payload.status, 'Quoted');
+  assert.equal(payload.laborPrice, 500);
+  assert.equal(payload.partsQuote, 2000);
+  assert.equal(payload.totalQuote, 4500);
+  assert.equal(payload.mechanicNote.length, 600);
+  assert.equal(payload.distanceMiles, 500);
+  assert.equal(payload.distanceFromBaseMiles, 500);
+  assert.equal(payload.freeRadiusMiles, 100);
+  assert.equal(payload.travelRatePerMile, 100);
+  assert.equal(payload.finalTravelFee, 2000);
+  assert.equal(payload.quoteLineItems?.oil.cost, 500);
+  assert.equal(payload.quoteLineItems?.oilFilter.cost, 300);
+  assert.equal(payload.quoteLineItems?.wiperLeft.cost, 200);
+  assert.deepEqual(
+    Object.keys(payload).sort(),
+    [
+      'billableTravelMiles',
+      'calculatedTravelFee',
+      'distanceFromBaseMiles',
+      'distanceMiles',
+      'finalTravelFee',
+      'freeRadiusMiles',
+      'isOutsideStandardRadius',
+      'laborPrice',
+      'mechanicNote',
+      'partsQuote',
+      'quoteLineItems',
+      'status',
+      'totalQuote',
+      'travelFeeWaived',
+      'travelRatePerMile',
+    ].sort()
+  );
+});
