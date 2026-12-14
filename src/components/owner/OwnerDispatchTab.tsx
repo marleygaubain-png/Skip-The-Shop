@@ -396,7 +396,7 @@ function DispatchBookingCard({
                 }`}
               >
                 {distanceOutside
-                  ? `Outside 25-mi (${travelBreakdown.distanceMiles.toFixed(1)} mi · ${
+                  ? `Outside 20-mi drive (${travelBreakdown.distanceMiles.toFixed(1)} mi · ${
                       travelBreakdown.travelFeeWaived
                         ? 'Waived'
                         : `+$${formatCurrency(travelBreakdown.finalTravelFee)}`

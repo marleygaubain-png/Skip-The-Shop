@@ -116,7 +116,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
                         Home Base
                       </dt>
                       <dd className="font-semibold text-navy mt-0.5">
-                        Herriman, Utah · 25-Mile Service Radius
+                        Herriman, Utah · 20-Mile Driving Distance
                       </dd>
                     </div>
                   </div>

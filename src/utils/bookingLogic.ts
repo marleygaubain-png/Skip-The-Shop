@@ -687,6 +687,169 @@ export function buildFormattedInvoiceRows(params: {
   return rows;
 }
 
+export type RemovableQuoteServiceKey =
+  | 'airFilter'
+  | 'wiperLeft'
+  | 'wiperRight'
+  | 'wipersAll';
+
+export function getRemovableServiceKeyForRowId(
+  rowId: string
+): RemovableQuoteServiceKey | null {
+  if (rowId === 'air-filter' || rowId === 'air-filter-customer') return 'airFilter';
+  if (rowId === 'wiper-left') return 'wiperLeft';
+  if (rowId === 'wiper-right') return 'wiperRight';
+  if (rowId === 'wipers-customer') return 'wipersAll';
+  return null;
+}
+
+export interface CustomerQuoteRemovalResult {
+  hasChanges: boolean;
+  removedKeys: RemovableQuoteServiceKey[];
+  removedLabels: string[];
+  removedSavings: number;
+  addons: string[];
+  airFilterSupply: PartSupplySource | '';
+  wiperSupply: PartSupplySource | '';
+  quoteLineItems: QuoteLineItems | null;
+  partsQuote: number;
+  totalQuote: number;
+}
+
+/**
+ * Applies customer-selected removals of optional add-on services (Engine Air Filter
+ * and/or Wiper Blades — Left, Right, or customer-supplied) to a Quoted appointment
+ * without altering core oil-change labor, oil/oil-filter pricing, or travel fees.
+ */
+export function applyCustomerOptionalServiceRemovals(
+  appt: Appointment,
+  removedKeysInput: Iterable<RemovableQuoteServiceKey>
+): CustomerQuoteRemovalResult {
+  const requested = new Set<RemovableQuoteServiceKey>(removedKeysInput);
+  const travel = resolveAppointmentTravelFields(appt);
+  const sanitizedOriginal = sanitizeQuoteLineItems(appt.quoteLineItems);
+
+  const originalParts =
+    appt.partsQuote !== null && appt.partsQuote !== undefined
+      ? clampMoney(appt.partsQuote, 2000)
+      : sanitizedOriginal
+        ? computeItemizedPartsTotal(sanitizedOriginal)
+        : 0;
+  const originalTotal =
+    appt.totalQuote !== null && appt.totalQuote !== undefined
+      ? clampMoney(appt.totalQuote, 4500)
+      : Number((clampMoney(appt.laborPrice, 500) + originalParts + travel.finalTravelFee).toFixed(2));
+
+  const airAddonVal = ZERO_LABOR_ADDONS[0].value;
+  const wiperAddonVal = ZERO_LABOR_ADDONS[1].value;
+
+  const nextItems: QuoteLineItems | null = sanitizedOriginal
+    ? {
+        oil: { ...sanitizedOriginal.oil },
+        oilFilter: { ...sanitizedOriginal.oilFilter },
+        airFilter: { ...sanitizedOriginal.airFilter },
+        wiperLeft: { ...sanitizedOriginal.wiperLeft },
+        wiperRight: { ...sanitizedOriginal.wiperRight },
+      }
+    : null;
+
+  let nextAddons = [...(appt.addons || [])];
+  let nextAirSupply: PartSupplySource | '' = appt.airFilterSupply || '';
+  let nextWiperSupply: PartSupplySource | '' = appt.wiperSupply || '';
+  const appliedRemovedKeys: RemovableQuoteServiceKey[] = [];
+  const removedLabels: string[] = [];
+
+  // 1. Engine Air Filter removal
+  if (requested.has('airFilter')) {
+    const hadAirLine = Boolean(nextItems?.airFilter.included);
+    const hadAirAddon = nextAddons.includes(airAddonVal);
+    if (hadAirLine || hadAirAddon) {
+      if (nextItems) {
+        nextItems.airFilter.included = false;
+      }
+      nextAddons = nextAddons.filter((item) => item !== airAddonVal);
+      nextAirSupply = '';
+      appliedRemovedKeys.push('airFilter');
+      removedLabels.push('Engine Air Filter');
+    }
+  }
+
+  // 2. Wiper Blade Left (Driver Side) removal
+  if (requested.has('wiperLeft') && nextItems?.wiperLeft.included) {
+    nextItems.wiperLeft.included = false;
+    appliedRemovedKeys.push('wiperLeft');
+    removedLabels.push('Wiper Blade — Left (Driver Side)');
+  }
+
+  // 3. Wiper Blade Right (Passenger Side) removal
+  if (requested.has('wiperRight') && nextItems?.wiperRight.included) {
+    nextItems.wiperRight.included = false;
+    appliedRemovedKeys.push('wiperRight');
+    removedLabels.push('Wiper Blade — Right (Passenger Side)');
+  }
+
+  // 4. Customer-supplied / All Wipers removal
+  if (requested.has('wipersAll')) {
+    const hadAnyWiperLine = Boolean(nextItems?.wiperLeft.included || nextItems?.wiperRight.included);
+    const hadWiperAddon = nextAddons.includes(wiperAddonVal);
+    if (hadAnyWiperLine || hadWiperAddon) {
+      if (nextItems) {
+        nextItems.wiperLeft.included = false;
+        nextItems.wiperRight.included = false;
+      }
+      nextAddons = nextAddons.filter((item) => item !== wiperAddonVal);
+      nextWiperSupply = '';
+      appliedRemovedKeys.push('wipersAll');
+      removedLabels.push('Wiper Blade Replacement');
+    }
+  } else if (
+    nextItems &&
+    (appliedRemovedKeys.includes('wiperLeft') || appliedRemovedKeys.includes('wiperRight')) &&
+    !nextItems.wiperLeft.included &&
+    !nextItems.wiperRight.included
+  ) {
+    // Both mechanic-quoted blades were individually removed -> remove the Wiper add-on too
+    nextAddons = nextAddons.filter((item) => item !== wiperAddonVal);
+    nextWiperSupply = '';
+  }
+
+  if (appliedRemovedKeys.length === 0) {
+    return {
+      hasChanges: false,
+      removedKeys: [],
+      removedLabels: [],
+      removedSavings: 0,
+      addons: appt.addons || [],
+      airFilterSupply: appt.airFilterSupply || '',
+      wiperSupply: appt.wiperSupply || '',
+      quoteLineItems: sanitizedOriginal,
+      partsQuote: originalParts,
+      totalQuote: originalTotal,
+    };
+  }
+
+  const nextPartsQuote = nextItems ? computeItemizedPartsTotal(nextItems) : originalParts;
+  const nextTotalQuote = nextItems
+    ? Number(
+        (clampMoney(appt.laborPrice, 500) + nextPartsQuote + travel.finalTravelFee).toFixed(2)
+      )
+    : originalTotal;
+  const removedSavings = Number(Math.max(0, originalTotal - nextTotalQuote).toFixed(2));
+
+  return {
+    hasChanges: true,
+    removedKeys: appliedRemovedKeys,
+    removedLabels,
+    removedSavings,
+    addons: nextAddons,
+    airFilterSupply: nextAirSupply,
+    wiperSupply: nextWiperSupply,
+    quoteLineItems: nextItems,
+    partsQuote: nextPartsQuote,
+    totalQuote: nextTotalQuote,
+  };
+}
+
 export function computeSmartSuggestions(params: {
   mileage: number;
   year: string;
@@ -825,14 +988,54 @@ export function filterAppointmentsByLookup(
   });
 }
 
+const ALLOWED_ADDON_VALUES = new Set<string>(ZERO_LABOR_ADDONS.map((a) => a.value));
+const VALID_TIME_FRAMES = new Set<string>(HOURLY_TIME_FRAMES);
+
 export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<Appointment, 'id'> {
   const travel = resolveAppointmentTravelFields(input);
+  const safePackage: PackageName =
+    input.packageType === 'Basic Service' ? 'Basic Service' : 'Full Service Package';
+  const rawCode = String(input.code ?? '').trim().toUpperCase();
+  const safeCode = /^STS-[0-9]{4,6}$/.test(rawCode) ? rawCode : generateConfirmationCode();
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(String(input.date ?? '').trim())
+    ? String(input.date).trim()
+    : getDefaultTomorrowDate();
+  const safeTimeFrame = VALID_TIME_FRAMES.has(String(input.timeFrame ?? '').trim())
+    ? String(input.timeFrame).trim()
+    : HOURLY_TIME_FRAMES[1];
+  const rawAddons = Array.isArray(input.addons) ? input.addons : [];
+  const safeAddons = Array.from(
+    new Set(rawAddons.filter((a): a is string => typeof a === 'string' && ALLOWED_ADDON_VALUES.has(a)))
+  ).slice(0, BLUEPRINT_LIMITS.maxAddons);
+
+  const safeReferralCode = String(input.referralCodeUsed ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 16);
+  const safeReferrerUid = String(input.referrerUid ?? '').trim().slice(0, 128);
+  const hasValidReferralPair =
+    /^[A-Z0-9]{5,16}$/.test(safeReferralCode) &&
+    safeReferrerUid.length > 0 &&
+    (!input.customerUid || safeReferrerUid !== input.customerUid);
+
+  const safeOilType =
+    String(input.oilType ?? '').trim().slice(0, BLUEPRINT_LIMITS.oilTypeMax) || OIL_TYPES[0].value;
+  const safePartsOption =
+    String(input.partsOption ?? '').trim().slice(0, BLUEPRINT_LIMITS.partsOptionMax) ||
+    PARTS_OPTIONS[0].value;
+  const rawLabor =
+    typeof input.laborPrice === 'number' && Number.isFinite(input.laborPrice)
+      ? Math.max(0, Math.min(500, Number(input.laborPrice.toFixed(2))))
+      : SERVICE_PACKAGES[safePackage].laborPrice;
+
   return {
     ...input,
-    customerName: input.customerName.trim().slice(0, BLUEPRINT_LIMITS.customerNameMax),
-    phone: input.phone.trim().slice(0, BLUEPRINT_LIMITS.phoneMax),
-    email: input.email.trim().slice(0, BLUEPRINT_LIMITS.emailMax),
-    address: input.address.trim().slice(0, BLUEPRINT_LIMITS.addressMax),
+    code: safeCode,
+    customerName: String(input.customerName ?? '').trim().slice(0, BLUEPRINT_LIMITS.customerNameMax),
+    phone: String(input.phone ?? '').trim().slice(0, BLUEPRINT_LIMITS.phoneMax),
+    email: String(input.email ?? '').trim().slice(0, BLUEPRINT_LIMITS.emailMax),
+    address: String(input.address ?? '').trim().slice(0, BLUEPRINT_LIMITS.addressMax),
     distanceFromBaseMiles: travel.distanceMiles,
     distanceMiles: travel.distanceMiles,
     freeRadiusMiles: travel.freeRadiusMiles,
@@ -842,16 +1045,20 @@ export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<A
     finalTravelFee: travel.finalTravelFee,
     travelFeeWaived: travel.travelFeeWaived,
     isOutsideStandardRadius: travel.isOutsideStandardRadius,
-    vin: sanitizeVin(input.vin),
-    year: String(input.year || '').trim().slice(0, 4),
-    make: input.make.trim().slice(0, BLUEPRINT_LIMITS.makeMax),
-    model: input.model.trim().slice(0, BLUEPRINT_LIMITS.modelMax),
-    engine: input.engine.trim().slice(0, BLUEPRINT_LIMITS.engineMax),
-    driveType: input.driveType.trim().slice(0, BLUEPRINT_LIMITS.driveTypeMax),
-    fuelType: input.fuelType.trim().slice(0, BLUEPRINT_LIMITS.fuelTypeMax),
+    date: safeDate,
+    timeFrame: safeTimeFrame,
+    vin: sanitizeVin(String(input.vin ?? '')),
+    year: String(input.year ?? '').replace(/\D/g, '').slice(0, 4),
+    make: String(input.make ?? '').trim().slice(0, BLUEPRINT_LIMITS.makeMax),
+    model: String(input.model ?? '').trim().slice(0, BLUEPRINT_LIMITS.modelMax),
+    engine: String(input.engine ?? '').trim().slice(0, BLUEPRINT_LIMITS.engineMax),
+    driveType: String(input.driveType ?? '').trim().slice(0, BLUEPRINT_LIMITS.driveTypeMax),
+    fuelType: String(input.fuelType ?? '').trim().slice(0, BLUEPRINT_LIMITS.fuelTypeMax),
     mileage: parseMileageValue(input.mileage),
-    oilType: input.oilType.trim().slice(0, BLUEPRINT_LIMITS.oilTypeMax),
-    partsOption: input.partsOption.trim().slice(0, BLUEPRINT_LIMITS.partsOptionMax),
+    packageType: safePackage,
+    laborPrice: rawLabor,
+    oilType: safeOilType,
+    partsOption: safePartsOption,
     airFilterSupply:
       input.airFilterSupply === 'customer' || input.airFilterSupply === 'mechanic'
         ? input.airFilterSupply
@@ -860,27 +1067,157 @@ export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<A
       input.wiperSupply === 'customer' || input.wiperSupply === 'mechanic'
         ? input.wiperSupply
         : undefined,
-    partBrandPreferences: String(input.partBrandPreferences || '')
+    partBrandPreferences: String(input.partBrandPreferences ?? '')
       .trim()
       .slice(0, BLUEPRINT_LIMITS.partBrandPreferencesMax),
-    addons: input.addons.slice(0, BLUEPRINT_LIMITS.maxAddons),
-    notes: input.notes.trim().slice(0, BLUEPRINT_LIMITS.notesMax),
+    addons: safeAddons,
+    notes: String(input.notes ?? '').trim().slice(0, BLUEPRINT_LIMITS.notesMax),
+    notifySms: Boolean(input.notifySms),
+    notifyEmail: Boolean(input.notifyEmail),
     quoteLineItems: sanitizeQuoteLineItems(input.quoteLineItems),
-    mechanicNote: input.mechanicNote.trim().slice(0, BLUEPRINT_LIMITS.mechanicNoteMax),
-    customerDeclineNote: input.customerDeclineNote
+    mechanicNote: String(input.mechanicNote ?? '').trim().slice(0, BLUEPRINT_LIMITS.mechanicNoteMax),
+    customerDeclineNote: String(input.customerDeclineNote ?? '')
       .trim()
       .slice(0, BLUEPRINT_LIMITS.customerDeclineNoteMax),
     applyLoyaltyReward: Boolean(input.applyLoyaltyReward),
-    referralCodeUsed: String(input.referralCodeUsed || '')
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 16),
-    referrerUid: String(input.referrerUid || '').trim().slice(0, 128),
+    referralCodeUsed: hasValidReferralPair ? safeReferralCode : '',
+    referrerUid: hasValidReferralPair ? safeReferrerUid : '',
     loyaltyStampAwarded: Boolean(input.loyaltyStampAwarded),
     referrerStampAwarded: Boolean(input.referrerStampAwarded),
     loyaltyRewardRedeemed: Boolean(input.loyaltyRewardRedeemed),
   };
+}
+
+export interface BookingValidationResult {
+  valid: boolean;
+  error?: string;
+  fieldId?: string;
+}
+
+/**
+ * Validates customer booking fields against the exact Firestore security rules and blueprint limits
+ * before submitting to Firestore so users receive clear field-level guidance instead of opaque errors.
+ */
+export function validateBookingSubmission(params: {
+  year: string;
+  make: string;
+  model: string;
+  engine: string;
+  date: string;
+  timeFrame: string;
+  customerName: string;
+  phone: string;
+  address: string;
+}): BookingValidationResult {
+  const yearDigits = String(params.year ?? '').replace(/\D/g, '');
+  if (!/^[0-9]{4}$/.test(yearDigits)) {
+    return {
+      valid: false,
+      error: 'Please enter a valid 4-digit vehicle model year (e.g. 2020).',
+      fieldId: 'vehicleYear',
+    };
+  }
+  if (!String(params.make ?? '').trim()) {
+    return {
+      valid: false,
+      error: 'Please enter your vehicle make (e.g. Ford, Honda, Toyota).',
+      fieldId: 'vehicleMake',
+    };
+  }
+  if (!String(params.model ?? '').trim()) {
+    return {
+      valid: false,
+      error: 'Please enter your vehicle model (e.g. F-150, CR-V, Camry).',
+      fieldId: 'vehicleModel',
+    };
+  }
+  if (!String(params.engine ?? '').trim()) {
+    return {
+      valid: false,
+      error: 'Please enter your vehicle engine size/type (e.g. 2.7L V6 or 1.5L I4).',
+      fieldId: 'vehicleEngine',
+    };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(params.date ?? '').trim())) {
+    return {
+      valid: false,
+      error: 'Please select a valid preferred service date.',
+      fieldId: 'preferredDate',
+    };
+  }
+  if (!VALID_TIME_FRAMES.has(String(params.timeFrame ?? '').trim())) {
+    return {
+      valid: false,
+      error: 'Please choose an available hourly arrival time slot (8:00 AM – 5:00 PM).',
+      fieldId: 'preferredDate',
+    };
+  }
+  if (!String(params.customerName ?? '').trim()) {
+    return {
+      valid: false,
+      error: 'Please enter your full name.',
+      fieldId: 'customerName',
+    };
+  }
+  const trimmedPhone = String(params.phone ?? '').trim();
+  const phoneDigits = normalizePhone(trimmedPhone);
+  if (trimmedPhone.length < 7 || phoneDigits.length < 7) {
+    return {
+      valid: false,
+      error: 'Please enter a valid mobile phone number (at least 7 digits).',
+      fieldId: 'phone',
+    };
+  }
+  if (String(params.address ?? '').trim().length < 5) {
+    return {
+      valid: false,
+      error: 'Please enter your full service street address, city, and ZIP code (at least 5 characters).',
+      fieldId: 'address',
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Formats Firestore / network / validation errors caught during booking submission
+ * into clear, actionable customer messages.
+ */
+export function formatBookingSubmitError(err: unknown, phoneDisplay: string): string {
+  const rawMessage = err instanceof Error ? err.message : String(err ?? '');
+  let innerError = rawMessage;
+
+  if (rawMessage.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawMessage) as { error?: string };
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        innerError = parsed.error;
+      }
+    } catch {
+      // Keep rawMessage
+    }
+  }
+
+  const lower = innerError.toLowerCase();
+
+  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+    return `Our online booking system hit its daily cloud limit. Please call or text ${phoneDisplay} to book immediately.`;
+  }
+  if (lower.includes('unauthenticated') || lower.includes('auth/')) {
+    return 'Your sign-in session expired. Please sign in again under My Account and resubmit your request.';
+  }
+  if (
+    lower.includes('unavailable') ||
+    lower.includes('offline') ||
+    lower.includes('network') ||
+    lower.includes('failed to fetch')
+  ) {
+    return 'Connection interrupted while saving your request. Please check your internet connection and try again.';
+  }
+  if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
+    return `Could not save your booking — please double-check your phone (7+ digits), full street address, 4-digit year, and sign-in status, then try again or call ${phoneDisplay}.`;
+  }
+
+  return `Could not submit your appointment right now. Please try again or call ${phoneDisplay}.`;
 }
 
 export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {

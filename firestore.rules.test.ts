@@ -117,5 +117,16 @@ test('Travel Fee Validation & Anti-Tamper Rules: all 8 travel fields validated a
   assert.match(rules, /'billableTravelMiles', 'calculatedTravelFee', 'finalTravelFee'/);
 });
 
+test('Customer Optional Service Removal Guards: only optional add-ons removable with verified math', () => {
+  assert.match(rules, /function isUnchangedOptionalLineOrRemoved\(oldLine, newLine\)/);
+  assert.match(rules, /function isUnchangedWiperLineOrRemoved\(oldLine, newLine\)/);
+  assert.match(rules, /function sumQuoteLineItems\(q\)/);
+  assert.match(rules, /function isValidCustomerQuoteConfirmWithRemovals\(\)/);
+  assert.match(rules, /incoming\(\)\.quoteLineItems\.oil == existing\(\)\.quoteLineItems\.oil/);
+  assert.match(rules, /incoming\(\)\.quoteLineItems\.oilFilter == existing\(\)\.quoteLineItems\.oilFilter/);
+  assert.match(rules, /existing\(\)\.addons\.hasAll\(incoming\(\)\.addons\)/);
+  assert.match(rules, /isValidCustomerQuoteConfirmWithRemovals\(\)/);
+});
+
 
 

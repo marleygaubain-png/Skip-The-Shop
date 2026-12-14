@@ -361,7 +361,7 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
                       Skip The Shop L.L.C. &middot; Mobile Oil Changes
                     </div>
                     <div style="font-size:12px;color:#64748B;margin-top:4px;line-height:1.5;">
-                      Licensed &amp; Insured &middot; Herriman, UT (25-Mile Service Radius)<br/>
+                      Licensed &amp; Insured &middot; Herriman, UT (20-Mile Driving Distance)<br/>
                       Call / Text: <a href="${BUSINESS_PHONE_HREF}" style="color:#1B2A4A;font-weight:700;text-decoration:none;">${safePhone}</a>${
                         cleanSiteUrl
                           ? ` &middot; <a href="${safeSiteUrl}" style="color:#C8102E;font-weight:700;text-decoration:none;">${safeSiteDisplay}</a>`

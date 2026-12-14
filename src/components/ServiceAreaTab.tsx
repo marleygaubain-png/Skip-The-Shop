@@ -28,7 +28,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
     if (!trimmed) {
       setResult({
         resolved: false,
-        error: 'Enter an address, city, or 5-digit ZIP code above to test our 25-mile radius.',
+        error: 'Enter an address, city, or 5-digit ZIP code above to check our 20-mile driving distance.',
       });
       return;
     }
@@ -40,26 +40,26 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
 
   return (
     <section
-      aria-label="25-Mile Mobile Service Area"
+      aria-label="20-Mile Mobile Driving Area"
       className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8 bg-navy text-white min-h-[calc(100vh-14rem)]"
     >
       <div className="max-w-7xl mx-auto">
         <div className="text-center max-w-3xl mx-auto mb-10">
           <p className="inline-flex items-center gap-1.5 text-crimson-light text-xs font-bold tracking-wide">
             <MapPin className="w-4 h-4" aria-hidden="true" />
-            <span>25-Mile Mobile Service Radius</span>
+            <span>20-Mile One-Way Driving Distance (Not a Straight-Line Circle)</span>
           </p>
           <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-white mt-2 text-balance">
-            Where We Roll: Serviceable Cities &amp; Areas
+            Where We Roll: Towns Within a 20-Mile Drive
           </h2>
           <p className="text-chrome-light mt-3 text-sm sm:text-base leading-relaxed">
             We provide driveway &amp; workplace mobile oil changes across{' '}
             <strong className="text-white">
-              Salt Lake Valley, North Utah County, and Tooele Valley
+              South, Central &amp; West Salt Lake Valley and North Utah County
             </strong>
-            . Dispatch is <strong className="text-emerald-300">FREE within {FREE_TRAVEL_RADIUS_MILES} miles</strong>{' '}
+            . Dispatch is <strong className="text-emerald-300">FREE within {FREE_TRAVEL_RADIUS_MILES} driving miles</strong>{' '}
             of our local hub and <strong className="text-white">${TRAVEL_RATE_PER_MILE.toFixed(2)}/mile</strong>{' '}
-            beyond {FREE_TRAVEL_RADIUS_MILES} miles within our standard 25-mile service area.
+            beyond {FREE_TRAVEL_RADIUS_MILES} miles within our standard 20-mile road driving area.
           </p>
         </div>
 
@@ -70,7 +70,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
               htmlFor="quickRadiusInput"
               className="block font-slab font-bold text-navy text-sm sm:text-base mb-2.5"
             >
-              Check My ZIP / City (5-Mi Free Local Zone · 25-Mi Standard Area)
+              Check My ZIP / City (5-Mi Free Local Zone · 20-Mi Standard Drive)
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
@@ -114,9 +114,9 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
                       />
                       <div>
                         <p className="font-bold text-emerald-900">
-                          You&apos;re Inside Our Standard 25-Mile Service Area!
+                          You&apos;re Inside Our Standard 20-Mile Driving Area!
                           {travelDisplay.distanceMiles !== null
-                            ? ` (Distance from local dispatch area: ${travelDisplay.distanceMiles.toFixed(1)} mi)`
+                            ? ` (Driving distance from local dispatch area: ${travelDisplay.distanceMiles.toFixed(1)} mi)`
                             : ''}
                         </p>
                         <p className="text-xs text-emerald-800 mt-0.5">
@@ -145,8 +145,8 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
                       />
                       <div className="space-y-1">
                         <p className="font-slab font-extrabold text-amber-950 text-sm sm:text-base">
-                          Outside Standard 25-Mile Range (Distance from local dispatch area:{' '}
-                          {result.distanceMiles.toFixed(1)} mi)
+                          Outside Standard 20-Mile Driving Distance (Est. drive from local dispatch
+                          area: {result.distanceMiles.toFixed(1)} mi)
                         </p>
                         <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
                           {travelDisplay.outsideNotice} Estimated extended travel:{' '}
@@ -175,8 +175,8 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
                       </p>
                       <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
                         Your location ({result.matchedLabel}) is outside our current service
-                        territory. Commute into Salt Lake Valley, North Utah County, or Tooele? We
-                        can service your vehicle right at your workplace. Call/Text{' '}
+                        territory. Commute into South/Central/West Salt Lake Valley or North Utah
+                        County? We can service your vehicle right at your workplace. Call/Text{' '}
                         <a href={BUSINESS_PHONE_HREF} className="font-bold text-crimson underline">
                           {BUSINESS_PHONE_DISPLAY}
                         </a>
@@ -215,7 +215,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
               {'outsideNote' in region && region.outsideNote && (
                 <div className="mt-4 pt-3 border-t border-slate-700/80 text-xs text-chrome leading-relaxed">
                   <strong className="text-crimson-light block mb-0.5">
-                    Outside Current 25-Mi Limit:
+                    Outside Standard 20-Mi Drive:
                   </strong>
                   {region.outsideNote}
                 </div>

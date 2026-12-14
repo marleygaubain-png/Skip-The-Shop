@@ -5,6 +5,7 @@ import {
   evaluateLocalFallbackRadius,
 } from './serviceRadius';
 import {
+  applyCustomerOptionalServiceRemovals,
   buildFormattedInvoiceRows,
   calculateEstimateSummary,
   computeItemizedPartsTotal,
@@ -12,16 +13,20 @@ import {
   createDefaultQuoteLineItems,
   createEmptyBookingDraft,
   filterAppointmentsByLookup,
+  formatBookingSubmitError,
   formatEngineFromNHTSA,
   formatPartBrandPreferences,
   getAvailableSlotsForDate,
+  getRemovableServiceKeyForRowId,
   hasSubstantialBookingDraft,
   isMechanicProvidingParts,
   parseMileageValue,
   resolveInvoiceBrand,
+  sanitizeAppointmentInput,
   sanitizeBookingDraft,
   sanitizeVin,
   splitFullName,
+  validateBookingSubmission,
 } from './bookingLogic';
 import {
   DEFAULT_BRAND_PREFERENCE,
@@ -31,38 +36,92 @@ import {
 } from './constants';
 import type { Appointment } from '../types/booking';
 
-test('25-mile service radius accepts South Jordan, Sandy, Lehi, and Tooele', () => {
-  const southJordan = evaluateLocalFallbackRadius('123 Maple St, South Jordan, UT 84095');
-  assert.equal(southJordan.resolved, true);
-  assert.equal(southJordan.withinRadius, true);
-  assert.ok((southJordan.distanceMiles ?? 99) <= 25);
+test('20-mile driving distance accepts verified <=20-mile driving towns and handles shared ZIPs', () => {
+  const coveredQueries = [
+    '123 Maple St, Herriman, UT 84096',
+    '123 Maple St, Riverton, UT 84065',
+    '123 Maple St, Bluffdale, UT 84065',
+    '123 Maple St, South Jordan, UT 84095',
+    'Daybreak, UT',
+    'Copperton, UT',
+    'West Jordan, UT',
+    'Draper, UT',
+    'Midvale, UT',
+    'Sandy, UT',
+    'White City, UT',
+    'Murray, UT',
+    'Cottonwood Heights, UT',
+    'Kearns, UT',
+    'West Valley City, UT',
+    'Magna, UT',
+    'Taylorsville, UT',
+    '84043',
+    'Saratoga Springs, UT',
+    '100 Main St, Highland, UT 84003',
+    'American Fork, UT',
+    '100 Main St, Cedar Hills, UT 84062',
+    'Eagle Mountain, UT',
+  ];
 
-  const sandy = evaluateLocalFallbackRadius('Sandy, UT');
-  assert.equal(sandy.resolved, true);
-  assert.equal(sandy.withinRadius, true);
+  for (const query of coveredQueries) {
+    const res = evaluateLocalFallbackRadius(query);
+    assert.equal(res.resolved, true, `Expected ${query} to resolve`);
+    assert.equal(res.withinRadius, true, `Expected ${query} (${res.distanceMiles} mi) <= 20 mi drive`);
+    assert.ok(
+      (res.distanceMiles ?? 99) <= 20,
+      `Expected ${query} distance (${res.distanceMiles}) <= 20`
+    );
+  }
 
-  const lehi = evaluateLocalFallbackRadius('84043');
-  assert.equal(lehi.resolved, true);
-  assert.equal(lehi.withinRadius, true);
-
-  const tooele = evaluateLocalFallbackRadius('Tooele');
-  assert.equal(tooele.resolved, true);
-  assert.equal(tooele.withinRadius, true);
+  // Verify shared ZIP disambiguation (Bluffdale vs Riverton in 84065, Cedar Hills vs Pleasant Grove in 84062)
+  const bluffdale = evaluateLocalFallbackRadius('123 Main St, Bluffdale, UT 84065');
+  assert.equal(bluffdale.distanceMiles, 6.4);
+  const cedarHills = evaluateLocalFallbackRadius('123 Main St, Cedar Hills, UT 84062');
+  assert.equal(cedarHills.withinRadius, true);
+  assert.equal(cedarHills.distanceMiles, 18.8);
+  const pleasantGrove = evaluateLocalFallbackRadius('123 Main St, Pleasant Grove, UT 84062');
+  assert.equal(pleasantGrove.withinRadius, false);
+  assert.equal(pleasantGrove.distanceMiles, 23.0);
 });
 
-test('25-mile service radius rejects Provo, Park City, Ogden, and out-of-state ZIPs', () => {
-  const provo = evaluateLocalFallbackRadius('450 Center St, Provo, UT 84601');
-  assert.equal(provo.resolved, true);
-  assert.equal(provo.withinRadius, false);
-  assert.ok((provo.distanceMiles ?? 0) > 25);
+test('20-mile driving distance flags >20-mile road drives (including mountain-blocked Tooele Valley) as outside standard area', () => {
+  const outsideQueries = [
+    'Tooele, UT',
+    '100 Main St, Tooele, UT 84074',
+    'Stansbury Park, UT',
+    'Erda, UT',
+    'Grantsville, UT',
+    'Salt Lake City, UT',
+    '100 S Main St, Salt Lake City, UT 84101',
+    'Millcreek, UT',
+    'Holladay, UT',
+    'South Salt Lake, UT',
+    'North Salt Lake, UT',
+    'Woods Cross, UT',
+    'Alpine, UT',
+    'Pleasant Grove, UT',
+    'Lindon, UT',
+    'Vineyard, UT',
+    'Orem, UT',
+    '450 Center St, Provo, UT 84601',
+    'Park City, UT',
+    '84401',
+  ];
 
-  const parkCity = evaluateLocalFallbackRadius('Park City, UT');
-  assert.equal(parkCity.resolved, true);
-  assert.equal(parkCity.withinRadius, false);
+  for (const query of outsideQueries) {
+    const res = evaluateLocalFallbackRadius(query);
+    assert.equal(res.resolved, true, `Expected ${query} to resolve`);
+    assert.equal(res.withinRadius, false, `Expected ${query} (${res.distanceMiles} mi) > 20 mi drive`);
+    assert.equal(res.isOutsideStandardRadius, true);
+    assert.ok(
+      (res.distanceMiles ?? 0) > 20,
+      `Expected ${query} road driving distance (${res.distanceMiles}) > 20`
+    );
+  }
 
-  const ogden = evaluateLocalFallbackRadius('84401');
-  assert.equal(ogden.resolved, true);
-  assert.equal(ogden.withinRadius, false);
+  // Specifically verify Tooele is real highway drive (~38.5 mi around Oquirrh Mountains), not ~16 mi straight line
+  const tooele = evaluateLocalFallbackRadius('Tooele');
+  assert.ok((tooele.distanceMiles ?? 0) >= 35, `Tooele drive should be >= 35 mi, got ${tooele.distanceMiles}`);
 
   const outOfState = evaluateLocalFallbackRadius('90210');
   assert.equal(outOfState.resolved, true);
@@ -444,4 +503,271 @@ test('Itemized invoice helpers build defaults, sum included parts, support Other
   assert.ok(leftWiperRow && leftWiperRow.detail.includes('Size 26"') && leftWiperRow.amount === 24.5);
   assert.ok(rightWiperRow && rightWiperRow.detail.includes('Size 16"') && rightWiperRow.detail.includes('Anco Profile') && rightWiperRow.amount === 18.75);
 });
+
+test('Customer optional service removal drops air filter and/or individual wiper blades without cancelling core oil change', () => {
+  assert.equal(getRemovableServiceKeyForRowId('labor'), null);
+  assert.equal(getRemovableServiceKeyForRowId('oil'), null);
+  assert.equal(getRemovableServiceKeyForRowId('oil-filter'), null);
+  assert.equal(getRemovableServiceKeyForRowId('mobile-travel'), null);
+  assert.equal(getRemovableServiceKeyForRowId('air-filter'), 'airFilter');
+  assert.equal(getRemovableServiceKeyForRowId('air-filter-customer'), 'airFilter');
+  assert.equal(getRemovableServiceKeyForRowId('wiper-left'), 'wiperLeft');
+  assert.equal(getRemovableServiceKeyForRowId('wiper-right'), 'wiperRight');
+  assert.equal(getRemovableServiceKeyForRowId('wipers-customer'), 'wipersAll');
+
+  const quotedAppt: Appointment = {
+    id: 'q-rem-1',
+    code: 'STS-9240',
+    customerUid: 'u1',
+    customerName: 'Taylor Morgan',
+    phone: '(385) 555-0192',
+    email: 'taylor@example.com',
+    address: '500 State St, Murray, UT 84107',
+    distanceFromBaseMiles: 10,
+    distanceMiles: 10,
+    freeRadiusMiles: 5,
+    travelRatePerMile: 3,
+    billableTravelMiles: 5,
+    calculatedTravelFee: 15,
+    finalTravelFee: 15,
+    travelFeeWaived: false,
+    isOutsideStandardRadius: false,
+    date: '2026-12-20',
+    timeFrame: '10:00 AM',
+    vin: '',
+    year: '2021',
+    make: 'Honda',
+    model: 'CR-V',
+    engine: '1.5L I4 Turbo',
+    driveType: 'AWD',
+    fuelType: 'Gasoline',
+    mileage: 52000,
+    packageType: 'Full Service Package',
+    laborPrice: 50,
+    oilType: 'Full Synthetic',
+    partsOption: 'Quote oil & filter for my vehicle',
+    airFilterSupply: 'mechanic',
+    wiperSupply: 'mechanic',
+    addons: [ZERO_LABOR_ADDONS[0].value, ZERO_LABOR_ADDONS[1].value],
+    notes: '',
+    notifySms: true,
+    notifyEmail: true,
+    partsQuote: 109,
+    totalQuote: 174,
+    quoteLineItems: {
+      oil: {
+        included: true,
+        quarts: '3.7',
+        viscosity: '0W-20',
+        brand: 'Mobil 1',
+        customBrand: '',
+        cost: 35,
+      },
+      oilFilter: {
+        included: true,
+        brand: OEM_PART_OPTION,
+        customBrand: '',
+        partNumber: '15400-PLM-A02',
+        cost: 10,
+      },
+      airFilter: {
+        included: true,
+        brand: 'WIX',
+        customBrand: '',
+        partNumber: 'WA10417',
+        cost: 22,
+      },
+      wiperLeft: {
+        included: true,
+        size: '26"',
+        brand: 'Bosch (ICON / Evolution)',
+        customBrand: '',
+        partNumber: '26A',
+        cost: 24,
+      },
+      wiperRight: {
+        included: true,
+        size: '16"',
+        brand: 'Bosch (ICON / Evolution)',
+        customBrand: '',
+        partNumber: '16A',
+        cost: 18,
+      },
+    },
+    mechanicNote: '',
+    customerDeclineNote: '',
+    status: 'Quoted',
+    quoteUpdatedAt: 2000,
+    createdAt: 1000,
+    updatedAt: 2000,
+  };
+
+  // Remove only Engine Air Filter (-$22)
+  const dropAir = applyCustomerOptionalServiceRemovals(quotedAppt, ['airFilter']);
+  assert.equal(dropAir.hasChanges, true);
+  assert.equal(dropAir.partsQuote, 87);
+  assert.equal(dropAir.totalQuote, 152);
+  assert.equal(dropAir.removedSavings, 22);
+  assert.equal(dropAir.quoteLineItems?.airFilter.included, false);
+  assert.equal(dropAir.quoteLineItems?.oil.included, true);
+  assert.equal(dropAir.quoteLineItems?.oilFilter.included, true);
+  assert.equal(dropAir.airFilterSupply, '');
+  assert.deepEqual(dropAir.addons, [ZERO_LABOR_ADDONS[1].value]);
+
+  // Remove Air Filter + Left Wiper only (-$46): Wiper add-on stays for Right Wiper
+  const dropAirAndLeft = applyCustomerOptionalServiceRemovals(quotedAppt, [
+    'airFilter',
+    'wiperLeft',
+  ]);
+  assert.equal(dropAirAndLeft.partsQuote, 63);
+  assert.equal(dropAirAndLeft.totalQuote, 128);
+  assert.equal(dropAirAndLeft.removedSavings, 46);
+  assert.equal(dropAirAndLeft.quoteLineItems?.wiperLeft.included, false);
+  assert.equal(dropAirAndLeft.quoteLineItems?.wiperRight.included, true);
+  assert.deepEqual(dropAirAndLeft.addons, [ZERO_LABOR_ADDONS[1].value]);
+  assert.equal(dropAirAndLeft.wiperSupply, 'mechanic');
+
+  // Remove both Left and Right Wipers -> removes Wiper add-on completely
+  const dropBothWipers = applyCustomerOptionalServiceRemovals(quotedAppt, [
+    'wiperLeft',
+    'wiperRight',
+  ]);
+  assert.equal(dropBothWipers.partsQuote, 67);
+  assert.equal(dropBothWipers.totalQuote, 132);
+  assert.equal(dropBothWipers.removedSavings, 42);
+  assert.deepEqual(dropBothWipers.addons, [ZERO_LABOR_ADDONS[0].value]);
+  assert.equal(dropBothWipers.wiperSupply, '');
+
+  // Customer-supplied add-ons without itemized quoteLineItems can still be removed safely
+  const customerSuppliedAppt: Appointment = {
+    ...quotedAppt,
+    airFilterSupply: 'customer',
+    wiperSupply: 'customer',
+    quoteLineItems: null,
+    partsQuote: 45,
+    totalQuote: 110,
+  };
+  const dropCustomerWipers = applyCustomerOptionalServiceRemovals(customerSuppliedAppt, [
+    'wipersAll',
+  ]);
+  assert.equal(dropCustomerWipers.hasChanges, true);
+  assert.deepEqual(dropCustomerWipers.addons, [ZERO_LABOR_ADDONS[0].value]);
+  assert.equal(dropCustomerWipers.wiperSupply, '');
+  assert.equal(dropCustomerWipers.partsQuote, 45);
+  assert.equal(dropCustomerWipers.totalQuote, 110);
+});
+
+test('validateBookingSubmission catches short phone, short address, invalid year, and whitespace fields before Firestore write', () => {
+  const validInput = {
+    year: '2020',
+    make: 'Honda',
+    model: 'CR-V',
+    engine: '1.5L I4 Turbo',
+    date: '2026-12-20',
+    timeFrame: '9:00 AM',
+    customerName: 'Jordan Miller',
+    phone: '(385) 555-0199',
+    address: '123 Maple St, South Jordan, UT 84095',
+  };
+
+  assert.equal(validateBookingSubmission(validInput).valid, true);
+
+  // 4-char Utah city like "Lehi" would otherwise pass radius check and fail Firestore address >= 5 rule
+  const shortAddr = validateBookingSubmission({ ...validInput, address: 'Lehi' });
+  assert.equal(shortAddr.valid, false);
+  assert.equal(shortAddr.fieldId, 'address');
+
+  // Short phone < 7 digits would fail Firestore phone >= 7 rule
+  const shortPhone = validateBookingSubmission({ ...validInput, phone: '555123' });
+  assert.equal(shortPhone.valid, false);
+  assert.equal(shortPhone.fieldId, 'phone');
+
+  // Non-4-digit year fails Firestore year regex
+  const badYear = validateBookingSubmission({ ...validInput, year: '20' });
+  assert.equal(badYear.valid, false);
+  assert.equal(badYear.fieldId, 'vehicleYear');
+
+  // Whitespace-only customer name fails Firestore customerName >= 1 rule
+  const blankName = validateBookingSubmission({ ...validInput, customerName: '   ' });
+  assert.equal(blankName.valid, false);
+  assert.equal(blankName.fieldId, 'customerName');
+});
+
+test('sanitizeAppointmentInput normalizes addons, unpaired referrals, malformed code/year, and undefined strings safely', () => {
+  const dirtyDraft = {
+    code: 'BAD',
+    customerUid: 'user-abc',
+    customerName: '  Alex Rivera  ',
+    phone: ' (385) 555-0199 ',
+    email: undefined as unknown as string,
+    address: '  123 Maple St, South Jordan, UT 84095 ',
+    distanceFromBaseMiles: 6.4,
+    date: 'not-a-date',
+    timeFrame: '2:30 PM',
+    vin: '1ftew1ep5jfa12345',
+    year: '2020 ',
+    make: 'Ford',
+    model: 'F-150',
+    engine: '2.7L V6',
+    driveType: undefined as unknown as string,
+    fuelType: undefined as unknown as string,
+    mileage: 45000,
+    packageType: 'Basic Service' as const,
+    laborPrice: 35,
+    oilType: '',
+    partsOption: '',
+    addons: [
+      ZERO_LABOR_ADDONS[0].value,
+      'Invalid Legacy Addon',
+      ZERO_LABOR_ADDONS[0].value,
+    ],
+    notes: undefined as unknown as string,
+    notifySms: true,
+    notifyEmail: false,
+    partsQuote: null,
+    totalQuote: null,
+    mechanicNote: undefined as unknown as string,
+    customerDeclineNote: undefined as unknown as string,
+    status: 'Estimate Requested' as const,
+    quoteUpdatedAt: null,
+    referralCodeUsed: 'JD4829',
+    referrerUid: '', // missing referrerUid must clear referralCodeUsed so Firestore rule does not reject
+    createdAt: 1000,
+    updatedAt: 1000,
+  };
+
+  const clean = sanitizeAppointmentInput(dirtyDraft);
+  assert.match(clean.code, /^STS-[0-9]{4,6}$/);
+  assert.match(clean.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(clean.timeFrame, '9:00 AM');
+  assert.equal(clean.year, '2020');
+  assert.equal(clean.email, '');
+  assert.equal(clean.driveType, '');
+  assert.equal(clean.oilType.length > 0, true);
+  assert.equal(clean.partsOption.length > 0, true);
+  assert.deepEqual(clean.addons, [ZERO_LABOR_ADDONS[0].value]);
+  assert.equal(clean.referralCodeUsed, '');
+  assert.equal(clean.referrerUid, '');
+  assert.equal(clean.calculatedTravelFee, 4.2);
+  assert.equal(clean.finalTravelFee, 4.2);
+});
+
+test('formatBookingSubmitError returns actionable messages for permission, quota, auth, and offline errors', () => {
+  const permJson = JSON.stringify({
+    error: 'Missing or insufficient permissions.',
+    operationType: 'create',
+    path: 'appointments/abc',
+  });
+  assert.match(formatBookingSubmitError(new Error(permJson), '(385) 333-8263'), /phone|address|sign-in/i);
+
+  const quotaErr = new Error("Quota exceeded for quota metric 'Free daily write units'");
+  assert.match(formatBookingSubmitError(quotaErr, '(385) 333-8263'), /daily cloud limit/i);
+
+  const authErr = new Error('unauthenticated');
+  assert.match(formatBookingSubmitError(authErr, '(385) 333-8263'), /session expired/i);
+
+  const netErr = new Error('Failed to fetch: client is offline');
+  assert.match(formatBookingSubmitError(netErr, '(385) 333-8263'), /internet connection/i);
+});
+
 

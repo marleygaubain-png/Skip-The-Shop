@@ -7,7 +7,9 @@ import {
   Cloud,
   LogOut,
   Phone,
+  RotateCcw,
   Search,
+  X,
 } from 'lucide-react';
 import type { Appointment, TabKey } from '../types/booking';
 import {
@@ -17,14 +19,18 @@ import {
   ZERO_LABOR_ADDONS,
 } from '../utils/constants';
 import {
+  applyCustomerOptionalServiceRemovals,
   buildFormattedInvoiceRows,
   filterAppointmentsByLookup,
   formatCurrency,
   formatNumberWithCommas,
   formatRelativeTime,
+  getRemovableServiceKeyForRowId,
   isMechanicProvidingParts,
   normalizeStatus,
   resolveAddonSupply,
+  type CustomerQuoteRemovalResult,
+  type RemovableQuoteServiceKey,
 } from '../utils/bookingLogic';
 import {
   formatCustomerTravelLine,
@@ -40,7 +46,10 @@ interface AppointmentsTabProps {
   onSignOut: () => void;
   browserNotifPermission: NotificationPermission | 'unsupported';
   onRequestBrowserAlerts: () => void;
-  onConfirmQuote: (appt: Appointment) => Promise<void>;
+  onConfirmQuote: (
+    appt: Appointment,
+    adjustments?: CustomerQuoteRemovalResult
+  ) => Promise<void>;
   onOpenDecline: (appt: Appointment) => void;
   onOpenReschedule: (appt: Appointment) => void;
   onOpenCancel: (appt: Appointment) => void;
@@ -117,8 +126,41 @@ export function AppointmentsTab({
   const [lookupInput, setLookupInput] = useState('');
   const [activeLookupQuery, setActiveLookupQuery] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [removedServicesByAppt, setRemovedServicesByAppt] = useState<
+    Record<string, RemovableQuoteServiceKey[]>
+  >({});
 
   const filtered = filterAppointmentsByLookup(appointments, activeLookupQuery);
+
+  const getQuoteVersionKey = (appt: Appointment) =>
+    `${appt.id}:${appt.quoteUpdatedAt ?? 0}`;
+
+  const toggleRemovableService = (
+    quoteVersionKey: string,
+    serviceKey: RemovableQuoteServiceKey
+  ) => {
+    setRemovedServicesByAppt((prev) => {
+      const current = prev[quoteVersionKey] ?? [];
+      const nextList = current.includes(serviceKey)
+        ? current.filter((k) => k !== serviceKey)
+        : [...current, serviceKey];
+      if (nextList.length === 0) {
+        const next = { ...prev };
+        delete next[quoteVersionKey];
+        return next;
+      }
+      return { ...prev, [quoteVersionKey]: nextList };
+    });
+  };
+
+  const clearRemovedServices = (quoteVersionKey: string) => {
+    setRemovedServicesByAppt((prev) => {
+      if (!(quoteVersionKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[quoteVersionKey];
+      return next;
+    });
+  };
 
   const handleLookupSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -130,10 +172,14 @@ export function AppointmentsTab({
     setActiveLookupQuery('');
   };
 
-  const handleConfirmClick = async (appt: Appointment) => {
+  const handleConfirmClick = async (
+    appt: Appointment,
+    adjustments?: CustomerQuoteRemovalResult
+  ) => {
     setConfirmingId(appt.id);
     try {
-      await onConfirmQuote(appt);
+      await onConfirmQuote(appt, adjustments?.hasChanges ? adjustments : undefined);
+      clearRemovedServices(getQuoteVersionKey(appt));
     } finally {
       setConfirmingId(null);
     }
@@ -340,6 +386,21 @@ export function AppointmentsTab({
                 travelRatePerMile: travel.travelRatePerMile,
               });
 
+              const quoteVersionKey = getQuoteVersionKey(a);
+              const removedKeys = isQuoted ? (removedServicesByAppt[quoteVersionKey] ?? []) : [];
+              const adjustedQuote = isQuoted
+                ? applyCustomerOptionalServiceRemovals(a, removedKeys)
+                : null;
+              const effectivePartsNum = adjustedQuote?.hasChanges
+                ? adjustedQuote.partsQuote
+                : partsNum;
+              const effectiveTotalNum = adjustedQuote?.hasChanges
+                ? adjustedQuote.totalQuote
+                : totalNum;
+              const hasRemovableOptionalServices =
+                isQuoted &&
+                invoiceRows.some((row) => getRemovableServiceKeyForRowId(row.id) !== null);
+
               const metaParts = [
                 a.vin ? `VIN: ${a.vin}` : '',
                 a.mileage > 0 ? `${formatNumberWithCommas(a.mileage)} mi` : '',
@@ -398,7 +459,7 @@ export function AppointmentsTab({
                             <strong className="text-navy">{travel.distanceMiles.toFixed(1)} mi</strong>
                             {travel.isOutsideStandardRadius && status === 'Estimate Requested' && (
                               <span className="ml-2 inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
-                                Extended Range Review (&gt;25 mi)
+                                Extended Range Review (&gt;20 mi drive)
                               </span>
                             )}
                           </p>
@@ -457,13 +518,13 @@ export function AppointmentsTab({
                               isConfirmed ? 'text-emerald-700' : 'text-crimson'
                             }`}
                           >
-                            ${formatCurrency(totalNum)}
+                            ${formatCurrency(effectiveTotalNum)}
                           </span>{' '}
                           <span className="text-xs font-bold text-slate-600">
                             ({isConfirmed ? 'Confirmed' : 'Quoted'})
                           </span>
                           <span className="block text-[11px] text-slate-500 tabular-nums">
-                            Labor: {laborDisplay} + Parts: ${formatCurrency(partsNum)} + Travel:{' '}
+                            Labor: {laborDisplay} + Parts: ${formatCurrency(effectivePartsNum)} + Travel:{' '}
                             ${formatCurrency(travel.finalTravelFee)}
                             {travel.travelFeeWaived && travel.finalTravelFee === 0 ? ' (Waived)' : ''}
                           </span>
@@ -499,7 +560,7 @@ export function AppointmentsTab({
                   {/* Quote Ready Approval Card */}
                   {isQuoted && (
                     <div className="mt-4 rounded-2xl border-2 border-crimson bg-red-50/40 p-4 sm:p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <p className="text-xs font-extrabold text-crimson uppercase tracking-wide">
                           Action Required: Review Your Final Quote
                         </p>
@@ -510,70 +571,187 @@ export function AppointmentsTab({
                         )}
                       </div>
 
+                      {hasRemovableOptionalServices && (
+                        <p className="text-xs text-slate-600 mb-3">
+                          Need to skip an optional add-on? Click <strong>Remove</strong> next to any
+                          optional service below without cancelling your oil change.
+                        </p>
+                      )}
+
                       <div
                         className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5 text-sm"
                         data-testid={`customer-itemized-quote-${a.id}`}
                       >
-                        {invoiceRows.map((row) => (
-                          <div
-                            key={row.id}
-                            data-testid={row.isTravel ? `customer-quote-travel-${a.id}` : undefined}
-                            className={`flex items-start justify-between gap-3 ${
-                              row.isFreeLabor ? 'text-emerald-700 text-xs' : 'text-slate-700'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              {row.isTravel ? (
-                                <span className="font-semibold text-navy">
-                                  {formatCustomerTravelLine({
-                                    finalTravelFee: travel.finalTravelFee,
-                                    travelFeeWaived: travel.travelFeeWaived,
-                                    billableTravelMiles: travel.billableTravelMiles,
-                                    travelRatePerMile: travel.travelRatePerMile,
-                                  })}
-                                </span>
-                              ) : (
-                                <>
-                                  <span
-                                    className={
-                                      row.isFreeLabor
-                                        ? 'font-semibold text-emerald-800'
-                                        : 'font-semibold text-navy'
-                                    }
-                                  >
-                                    {row.label}
-                                  </span>
-                                  {row.detail && (
-                                    <span className="block text-xs text-slate-500">
-                                      {row.detail}
-                                    </span>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                            <span
-                              className={`font-bold tabular-nums shrink-0 ${
-                                row.isFreeLabor || (row.isTravel && row.amount === 0)
-                                  ? 'text-emerald-700 font-extrabold'
-                                  : row.isCustomerSupplied
-                                    ? 'text-slate-500'
-                                    : 'text-navy'
+                        {invoiceRows.map((row) => {
+                          if (
+                            row.id === 'addon-labor' &&
+                            adjustedQuote &&
+                            adjustedQuote.addons.length === 0
+                          ) {
+                            return null;
+                          }
+                          const removableKey = getRemovableServiceKeyForRowId(row.id);
+                          const isRemoved =
+                            removableKey !== null && removedKeys.includes(removableKey);
+                          const rowDetail =
+                            row.id === 'addon-labor' && adjustedQuote
+                              ? adjustedQuote.addons.join(', ')
+                              : row.detail;
+
+                          return (
+                            <div
+                              key={row.id}
+                              data-testid={
+                                row.isTravel
+                                  ? `customer-quote-travel-${a.id}`
+                                  : removableKey
+                                    ? `customer-quote-row-${a.id}-${removableKey}`
+                                    : undefined
+                              }
+                              className={`flex items-start justify-between gap-3 ${
+                                isRemoved
+                                  ? 'rounded-lg bg-slate-50 border border-dashed border-slate-300 px-2.5 py-2 -mx-1 text-slate-400'
+                                  : row.isFreeLabor
+                                    ? 'text-emerald-700 text-xs'
+                                    : 'text-slate-700'
                               }`}
                             >
-                              {row.isFreeLabor
-                                ? '$0.00 FREE'
-                                : row.isCustomerSupplied
-                                  ? '$0.00'
-                                  : `$${formatCurrency(row.amount)}`}
+                              <div className="min-w-0">
+                                {row.isTravel ? (
+                                  <span className="font-semibold text-navy">
+                                    {formatCustomerTravelLine({
+                                      finalTravelFee: travel.finalTravelFee,
+                                      travelFeeWaived: travel.travelFeeWaived,
+                                      billableTravelMiles: travel.billableTravelMiles,
+                                      travelRatePerMile: travel.travelRatePerMile,
+                                    })}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span
+                                        className={
+                                          isRemoved
+                                            ? 'font-semibold text-slate-400 line-through'
+                                            : row.isFreeLabor
+                                              ? 'font-semibold text-emerald-800'
+                                              : 'font-semibold text-navy'
+                                        }
+                                      >
+                                        {row.label}
+                                      </span>
+                                      {isRemoved && (
+                                        <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                                          Removed
+                                        </span>
+                                      )}
+                                    </div>
+                                    {rowDetail && (
+                                      <span
+                                        className={`block text-xs ${
+                                          isRemoved ? 'text-slate-400 line-through' : 'text-slate-500'
+                                        }`}
+                                      >
+                                        {rowDetail}
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span
+                                  className={`font-bold tabular-nums ${
+                                    isRemoved
+                                      ? 'text-slate-400 line-through'
+                                      : row.isFreeLabor || (row.isTravel && row.amount === 0)
+                                        ? 'text-emerald-700 font-extrabold'
+                                        : row.isCustomerSupplied
+                                          ? 'text-slate-500'
+                                          : 'text-navy'
+                                  }`}
+                                >
+                                  {row.isFreeLabor
+                                    ? '$0.00 FREE'
+                                    : row.isCustomerSupplied
+                                      ? '$0.00'
+                                      : `$${formatCurrency(row.amount)}`}
+                                </span>
+
+                                {removableKey && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      toggleRemovableService(quoteVersionKey, removableKey)
+                                    }
+                                    aria-label={
+                                      isRemoved
+                                        ? `Keep ${row.label}`
+                                        : `Remove ${row.label}`
+                                    }
+                                    data-testid={
+                                      isRemoved
+                                        ? `restore-service-${a.id}-${removableKey}`
+                                        : `remove-service-${a.id}-${removableKey}`
+                                    }
+                                    className={
+                                      isRemoved
+                                        ? 'inline-flex items-center gap-1 text-xs font-bold text-navy bg-white hover:bg-slate-100 border border-slate-300 px-2 py-1 rounded-lg transition-colors'
+                                        : 'inline-flex items-center gap-1 text-xs font-bold text-crimson bg-white hover:bg-red-50 border border-crimson/30 px-2 py-1 rounded-lg transition-colors'
+                                    }
+                                  >
+                                    {isRemoved ? (
+                                      <>
+                                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                                        <span>Undo</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <X className="w-3 h-3" aria-hidden="true" />
+                                        <span>Remove</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                        {adjustedQuote?.hasChanges && (
+                          <div
+                            data-testid={`removed-services-summary-${a.id}`}
+                            className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <span>
+                              <strong>
+                                {adjustedQuote.removedLabels.length} optional{' '}
+                                {adjustedQuote.removedLabels.length === 1 ? 'service' : 'services'}{' '}
+                                removed
+                              </strong>
+                              {adjustedQuote.removedSavings > 0
+                                ? ` (-$${formatCurrency(adjustedQuote.removedSavings)})`
+                                : ''}{' '}
+                              — your oil change stays scheduled.
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => clearRemovedServices(quoteVersionKey)}
+                              className="font-bold text-navy hover:text-crimson underline shrink-0"
+                            >
+                              Restore All
+                            </button>
                           </div>
-                        ))}
+                        )}
+
                         <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
                           <span className="font-slab font-extrabold text-navy text-base">
                             Total Quoted Price
                           </span>
-                          <span className="font-slab font-black text-crimson text-xl tabular-nums">
-                            ${formatCurrency(totalNum)}
+                          <span
+                            data-testid={`customer-quote-total-${a.id}`}
+                            className="font-slab font-black text-crimson text-xl tabular-nums"
+                          >
+                            ${formatCurrency(effectiveTotalNum)}
                           </span>
                         </div>
                         {a.mechanicNote && (
@@ -587,14 +765,19 @@ export function AppointmentsTab({
                         <button
                           type="button"
                           disabled={confirmingId === a.id}
-                          onClick={() => void handleConfirmClick(a)}
+                          onClick={() =>
+                            void handleConfirmClick(
+                              a,
+                              adjustedQuote?.hasChanges ? adjustedQuote : undefined
+                            )
+                          }
                           className="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
                         >
                           <Check className="w-4 h-4" aria-hidden="true" />
                           <span>
                             {confirmingId === a.id
                               ? 'Confirming...'
-                              : `Confirm Appointment ($${formatCurrency(totalNum)})`}
+                              : `Confirm Appointment ($${formatCurrency(effectiveTotalNum)})`}
                           </span>
                         </button>
                         <button

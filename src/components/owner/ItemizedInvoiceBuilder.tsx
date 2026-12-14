@@ -269,7 +269,7 @@ export function ItemizedInvoiceBuilder({
           {travelBreakdown.isOutsideStandardRadius ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-md bg-amber-100 text-amber-950 border border-amber-300">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
-              <span>Outside 25-mi Standard Range — Review Required</span>
+              <span>Outside 20-mi Driving Distance — Review Required</span>
             </span>
           ) : travelBreakdown.travelFeeWaived ? (
             <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300">

@@ -398,7 +398,7 @@ export function NewBookingModal({
                       ? liveTravel.finalTravelFee > 0
                         ? `~${radiusCheck.distanceMiles} mi — +$${formatCurrency(liveTravel.finalTravelFee)} extended travel (${liveTravel.billableTravelMiles.toFixed(1)} mi past 5-mi free zone)`
                         : `~${radiusCheck.distanceMiles} mi — $0.00 (Within 5-mi free local zone)`
-                      : `Outside 25-mi standard range (~${radiusCheck.distanceMiles ?? '?'} mi — est. +$${formatCurrency(liveTravel.finalTravelFee)} travel, owner review)`}
+                      : `Outside 20-mi driving distance (~${radiusCheck.distanceMiles ?? '?'} mi — est. +$${formatCurrency(liveTravel.finalTravelFee)} travel, owner review)`}
                   </p>
                 )}
               </div>

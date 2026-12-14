@@ -31,13 +31,13 @@ export function OutsideRadiusModal({
       <div className="bg-white rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border-2 border-crimson">
         <p className="inline-flex items-center gap-1.5 text-crimson text-xs font-extrabold uppercase tracking-wider mb-2">
           <AlertCircle className="w-4 h-4" aria-hidden="true" />
-          <span>Outside 25-Mile Service Area</span>
+          <span>Outside 20-Mile Driving Distance</span>
         </p>
         <h3
           id="outside-radius-title"
           className="font-slab text-xl sm:text-2xl font-extrabold text-navy"
         >
-          We&apos;re So Sorry — You&apos;re Outside Our Current Mileage Restriction
+          We&apos;re So Sorry — You&apos;re Outside Our Standard Driving Area
         </h3>
         <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
           We truly appreciate you considering <strong>Skip The Shop L.L.C.</strong> Unfortunately,
@@ -45,21 +45,20 @@ export function OutsideRadiusModal({
           {result.matchedLabel ? ` (${result.matchedLabel})` : ''}{' '}
           {result.distanceMiles !== null && result.distanceMiles !== undefined ? (
             <>
-              is approximately <strong>{result.distanceMiles} miles</strong> away
+              is approximately a <strong>{result.distanceMiles}-mile drive</strong> away
             </>
           ) : (
             'falls outside our current service territory'
           )}
-          , which is outside our current <strong>25-mile mobile mileage restriction</strong>.
+          , which is outside our standard <strong>20-mile one-way driving distance</strong>.
         </p>
         <div className="mt-4 bg-offwhite rounded-xl p-3.5 border border-slate-200 text-xs text-slate-700 space-y-1.5">
-          <p className="font-bold text-navy">Major Serviceable Areas Include:</p>
+          <p className="font-bold text-navy">Towns Within Our 20-Mile Driving Distance Include:</p>
           <p>
-            West Valley City, Lehi, South Jordan, West Jordan, Riverton, Herriman, Draper, Sandy,
-            Bluffdale, Midvale, Murray, Taylorsville, Kearns, Magna, Salt Lake City, Millcreek,
-            Holladay, Cottonwood Heights, North Salt Lake, Woods Cross, Saratoga Springs, Eagle
-            Mountain, Highland, Alpine, American Fork, Pleasant Grove, Lindon, Vineyard, Orem,
-            Tooele, Stansbury Park &amp; Grantsville.
+            Herriman, Riverton, South Jordan, Daybreak, Bluffdale, Copperton, West Jordan, Draper,
+            Midvale, Sandy, White City, Murray, Cottonwood Heights, Kearns, West Valley City,
+            Magna, Taylorsville, Lehi / Silicon Slopes, Saratoga Springs, Highland, American Fork,
+            Cedar Hills &amp; Eagle Mountain.
           </p>
         </div>
         <p className="text-xs text-slate-500 mt-3">

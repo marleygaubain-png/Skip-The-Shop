@@ -76,7 +76,7 @@
         },
         "isOutsideStandardRadius": {
           "type": "boolean",
-          "description": "Flag indicating distanceMiles exceeds the standard 25-mile radius and requires owner extended-range review."
+          "description": "Flag indicating distanceMiles exceeds the standard 20-mile driving distance and requires owner extended-range review."
         },
         "date": {
           "type": "string",

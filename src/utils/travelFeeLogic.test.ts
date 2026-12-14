@@ -17,7 +17,7 @@ import {
 test('travel fee constants match specification exactly', () => {
   assert.equal(FREE_TRAVEL_RADIUS_MILES, 5.0);
   assert.equal(TRAVEL_RATE_PER_MILE, 3.0);
-  assert.equal(MAX_STANDARD_RADIUS_MILES, 25.0);
+  assert.equal(MAX_STANDARD_RADIUS_MILES, 20.0);
   assert.equal(ROAD_DISTANCE_MULTIPLIER, 1.25);
 });
 
@@ -49,7 +49,7 @@ test('within 5.0-mile free local zone charges $0.00 with zero billable miles', (
   }
 });
 
-test('5.1 to 25.0 miles charges $3.00 per billable mile past 5.0 miles', () => {
+test('5.1 to 20.0 driving miles charges $3.00 per billable mile past 5.0 miles', () => {
   const edge = calculateTravelFeeBreakdown(5.1);
   assert.equal(edge.billableTravelMiles, 0.1);
   assert.equal(edge.calculatedTravelFee, 0.3);
@@ -67,17 +67,17 @@ test('5.1 to 25.0 miles charges $3.00 per billable mile past 5.0 miles', () => {
   assert.equal(midDisplay.amountText, '$10.50');
   assert.equal(midDisplay.subtext, '3.5 mi past 5-mile free local zone @ $3.00/mi');
 
-  const maxStd = calculateTravelFeeBreakdown(25.0);
-  assert.equal(maxStd.billableTravelMiles, 20.0);
-  assert.equal(maxStd.calculatedTravelFee, 60.0);
+  const maxStd = calculateTravelFeeBreakdown(20.0);
+  assert.equal(maxStd.billableTravelMiles, 15.0);
+  assert.equal(maxStd.calculatedTravelFee, 45.0);
   assert.equal(maxStd.isOutsideStandardRadius, false);
 });
 
-test('over 25.0 miles calculates extended travel fee and flags isOutsideStandardRadius = true', () => {
-  const outside = calculateTravelFeeBreakdown(25.1);
-  assert.equal(outside.billableTravelMiles, 20.1);
-  assert.equal(outside.calculatedTravelFee, 60.3);
-  assert.equal(outside.finalTravelFee, 60.3);
+test('over 20.0 driving miles calculates extended travel fee and flags isOutsideStandardRadius = true', () => {
+  const outside = calculateTravelFeeBreakdown(20.1);
+  assert.equal(outside.billableTravelMiles, 15.1);
+  assert.equal(outside.calculatedTravelFee, 45.3);
+  assert.equal(outside.finalTravelFee, 45.3);
   assert.equal(outside.isOutsideStandardRadius, true);
 
   const farDisplay = getInitialEstimateTravelDisplay(32.0);
@@ -86,7 +86,7 @@ test('over 25.0 miles calculates extended travel fee and flags isOutsideStandard
   assert.equal(farDisplay.subtext, '27.0 mi past 5-mile free local zone @ $3.00/mi');
   assert.equal(
     farDisplay.outsideNotice,
-    "Outside our standard 25-mile range — submit your request and we'll confirm extended availability with your final quote."
+    "Outside our standard 20-mile driving distance — submit your request and we'll confirm extended availability with your final quote."
   );
 });
 

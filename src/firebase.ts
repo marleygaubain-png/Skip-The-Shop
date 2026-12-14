@@ -51,6 +51,7 @@ import {
   normalizeStatus,
   sanitizeAppointmentInput,
   sanitizeQuoteLineItems,
+  type CustomerQuoteRemovalResult,
 } from './utils/bookingLogic';
 import { sanitizeGarageVehicleInput } from './utils/garageLogic';
 import { extractAuthErrorCode } from './utils/authError';
@@ -861,82 +862,95 @@ export async function createCloudAppointment(
   uid: string,
   draft: Omit<Appointment, 'id'>
 ): Promise<Appointment> {
+  const safePackage: Appointment['packageType'] =
+    draft.packageType === 'Basic Service' ? 'Basic Service' : 'Full Service Package';
+  const safeLaborPrice = safePackage === 'Basic Service' ? 35 : 50;
+
   const sanitized = sanitizeAppointmentInput({
     ...draft,
     customerUid: uid,
+    packageType: safePackage,
+    laborPrice: safeLaborPrice,
     status: 'Estimate Requested',
-    partsQuote: null,
-    totalQuote: null,
-    mechanicNote: '',
-    customerDeclineNote: '',
-    quoteUpdatedAt: null,
-  });
-
-  const docRef = doc(collection(db, 'appointments'));
-  const path = `appointments/${docRef.id}`;
-  const batch = writeBatch(db);
-  batch.set(docRef, {
-    code: sanitized.code,
-    customerUid: uid,
-    customerName: sanitized.customerName,
-    phone: sanitized.phone,
-    email: sanitized.email,
-    address: sanitized.address,
-    distanceFromBaseMiles: sanitized.distanceFromBaseMiles,
-    distanceMiles: sanitized.distanceMiles ?? sanitized.distanceFromBaseMiles,
-    freeRadiusMiles: sanitized.freeRadiusMiles ?? 5,
-    travelRatePerMile: sanitized.travelRatePerMile ?? 3,
-    billableTravelMiles: sanitized.billableTravelMiles ?? 0,
-    calculatedTravelFee: sanitized.calculatedTravelFee ?? 0,
-    finalTravelFee: sanitized.calculatedTravelFee ?? 0,
-    travelFeeWaived: false,
-    isOutsideStandardRadius: Boolean(sanitized.isOutsideStandardRadius),
-    date: sanitized.date,
-    timeFrame: sanitized.timeFrame,
-    vin: sanitized.vin,
-    year: sanitized.year,
-    make: sanitized.make,
-    model: sanitized.model,
-    engine: sanitized.engine,
-    driveType: sanitized.driveType,
-    fuelType: sanitized.fuelType,
-    mileage: sanitized.mileage,
-    packageType: sanitized.packageType,
-    laborPrice: sanitized.laborPrice,
-    oilType: sanitized.oilType,
-    partsOption: sanitized.partsOption,
-    airFilterSupply: sanitized.airFilterSupply || '',
-    wiperSupply: sanitized.wiperSupply || '',
-    partBrandPreferences: sanitized.partBrandPreferences || '',
-    addons: sanitized.addons,
-    notes: sanitized.notes,
-    notifySms: sanitized.notifySms,
-    notifyEmail: sanitized.notifyEmail,
     partsQuote: null,
     totalQuote: null,
     quoteLineItems: null,
     mechanicNote: '',
     customerDeclineNote: '',
-    status: 'Estimate Requested',
     quoteUpdatedAt: null,
-    applyLoyaltyReward: Boolean(sanitized.applyLoyaltyReward),
-    referralCodeUsed:
-      sanitized.referrerUid && sanitized.referrerUid === uid
-        ? ''
-        : sanitized.referralCodeUsed || '',
-    referrerUid:
-      sanitized.referrerUid && sanitized.referrerUid === uid
-        ? ''
-        : sanitized.referrerUid || '',
-    loyaltyStampAwarded: false,
-    referrerStampAwarded: false,
-    loyaltyRewardRedeemed: false,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   });
 
+  const hasValidReferralPair =
+    Boolean(sanitized.referralCodeUsed) &&
+    /^[A-Z0-9]{5,16}$/.test(sanitized.referralCodeUsed || '') &&
+    Boolean(sanitized.referrerUid) &&
+    sanitized.referrerUid !== uid;
+
+  const docRef = doc(collection(db, 'appointments'));
+  const path = `appointments/${docRef.id}`;
+  const travelFee = Number.isFinite(sanitized.calculatedTravelFee)
+    ? sanitized.calculatedTravelFee ?? 0
+    : 0;
+  const distMiles =
+    typeof sanitized.distanceFromBaseMiles === 'number' &&
+    Number.isFinite(sanitized.distanceFromBaseMiles)
+      ? sanitized.distanceFromBaseMiles
+      : null;
+
   try {
-    await batch.commit();
+    await setDoc(docRef, {
+      code: sanitized.code,
+      customerUid: uid,
+      customerName: sanitized.customerName,
+      phone: sanitized.phone,
+      email: sanitized.email,
+      address: sanitized.address,
+      distanceFromBaseMiles: distMiles,
+      distanceMiles: distMiles,
+      freeRadiusMiles: sanitized.freeRadiusMiles ?? 5,
+      travelRatePerMile: sanitized.travelRatePerMile ?? 3,
+      billableTravelMiles: sanitized.billableTravelMiles ?? 0,
+      calculatedTravelFee: travelFee,
+      finalTravelFee: travelFee,
+      travelFeeWaived: false,
+      isOutsideStandardRadius: Boolean(sanitized.isOutsideStandardRadius),
+      date: sanitized.date,
+      timeFrame: sanitized.timeFrame,
+      vin: sanitized.vin,
+      year: sanitized.year,
+      make: sanitized.make,
+      model: sanitized.model,
+      engine: sanitized.engine,
+      driveType: sanitized.driveType,
+      fuelType: sanitized.fuelType,
+      mileage: sanitized.mileage,
+      packageType: safePackage,
+      laborPrice: safeLaborPrice,
+      oilType: sanitized.oilType,
+      partsOption: sanitized.partsOption,
+      airFilterSupply: sanitized.airFilterSupply || '',
+      wiperSupply: sanitized.wiperSupply || '',
+      partBrandPreferences: sanitized.partBrandPreferences || '',
+      addons: sanitized.addons,
+      notes: sanitized.notes,
+      notifySms: Boolean(sanitized.notifySms),
+      notifyEmail: Boolean(sanitized.notifyEmail),
+      partsQuote: null,
+      totalQuote: null,
+      quoteLineItems: null,
+      mechanicNote: '',
+      customerDeclineNote: '',
+      status: 'Estimate Requested',
+      quoteUpdatedAt: null,
+      applyLoyaltyReward: Boolean(sanitized.applyLoyaltyReward),
+      referralCodeUsed: hasValidReferralPair ? sanitized.referralCodeUsed || '' : '',
+      referrerUid: hasValidReferralPair ? sanitized.referrerUid || '' : '',
+      loyaltyStampAwarded: false,
+      referrerStampAwarded: false,
+      loyaltyRewardRedeemed: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -944,6 +958,10 @@ export async function createCloudAppointment(
   return {
     ...sanitized,
     id: docRef.id,
+    packageType: safePackage,
+    laborPrice: safeLaborPrice,
+    referralCodeUsed: hasValidReferralPair ? sanitized.referralCodeUsed || '' : '',
+    referrerUid: hasValidReferralPair ? sanitized.referrerUid || '' : '',
     source: 'cloud',
   };
 }
@@ -1207,14 +1225,30 @@ export async function ownerWipeDatabaseCloud(): Promise<void> {
   }
 }
 
-export async function confirmCloudAppointment(appt: Appointment): Promise<void> {
+export async function confirmCloudAppointment(
+  appt: Appointment,
+  adjustments?: CustomerQuoteRemovalResult
+): Promise<void> {
   const apptPath = `appointments/${appt.id}`;
   const slotId = buildSlotId(appt.date, appt.timeFrame);
   const batch = writeBatch(db);
-  batch.update(doc(db, 'appointments', appt.id), {
-    status: 'Confirmed',
-    updatedAt: serverTimestamp(),
-  });
+  if (adjustments?.hasChanges) {
+    batch.update(doc(db, 'appointments', appt.id), {
+      status: 'Confirmed',
+      addons: adjustments.addons,
+      airFilterSupply: adjustments.airFilterSupply,
+      wiperSupply: adjustments.wiperSupply,
+      quoteLineItems: sanitizeQuoteLineItems(adjustments.quoteLineItems),
+      partsQuote: adjustments.partsQuote,
+      totalQuote: adjustments.totalQuote,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    batch.update(doc(db, 'appointments', appt.id), {
+      status: 'Confirmed',
+      updatedAt: serverTimestamp(),
+    });
+  }
   batch.set(doc(db, 'bookedSlots', slotId), {
     date: appt.date,
     timeFrame: appt.timeFrame,

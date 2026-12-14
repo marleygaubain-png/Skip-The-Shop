@@ -174,8 +174,8 @@ export function HowItWorksTab({ siteBranding, onSwitchTab }: HowItWorksTabProps)
               Ready to skip the shop lobby?
             </h3>
             <p className="text-xs sm:text-sm text-chrome-light mt-1">
-              Free mobile dispatch within 5 miles of our local hub ($3.00/mi beyond 5 miles) across
-              Salt Lake Valley, North Utah County &amp; Tooele Valley.
+              Free mobile dispatch within 5 driving miles of our local hub ($3.00/mi beyond 5
+              miles) across a 20-mile drive in Salt Lake Valley &amp; North Utah County.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

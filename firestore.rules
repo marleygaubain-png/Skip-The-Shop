@@ -352,6 +352,78 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
     }
 
+    function existingTravelFee() {
+      return ('finalTravelFee' in existing() && existing().finalTravelFee is number)
+        ? existing().finalTravelFee
+        : 0;
+    }
+
+    function isUnchangedOptionalLineOrRemoved(oldLine, newLine) {
+      return newLine == oldLine || (
+        oldLine.included == true &&
+        newLine.included == false &&
+        newLine.brand == oldLine.brand &&
+        newLine.customBrand == oldLine.customBrand &&
+        newLine.partNumber == oldLine.partNumber &&
+        newLine.cost == oldLine.cost
+      );
+    }
+
+    function isUnchangedWiperLineOrRemoved(oldLine, newLine) {
+      return newLine == oldLine || (
+        oldLine.included == true &&
+        newLine.included == false &&
+        newLine.size == oldLine.size &&
+        newLine.brand == oldLine.brand &&
+        newLine.customBrand == oldLine.customBrand &&
+        newLine.partNumber == oldLine.partNumber &&
+        newLine.cost == oldLine.cost
+      );
+    }
+
+    function sumQuoteLineItems(q) {
+      return (q.oil.included ? q.oil.cost : 0) +
+        (q.oilFilter.included ? q.oilFilter.cost : 0) +
+        (q.airFilter.included ? q.airFilter.cost : 0) +
+        (q.wiperLeft.included ? q.wiperLeft.cost : 0) +
+        (q.wiperRight.included ? q.wiperRight.cost : 0);
+    }
+
+    function isValidCustomerQuoteConfirmWithRemovals() {
+      return existing().status == 'Quoted' &&
+        incoming().status == 'Confirmed' &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'addons', 'airFilterSupply', 'wiperSupply',
+          'quoteLineItems', 'partsQuote', 'totalQuote', 'updatedAt'
+        ]) &&
+        incoming().addons.size() <= existing().addons.size() &&
+        existing().addons.hasAll(incoming().addons) &&
+        (!('airFilterSupply' in incoming()) || incoming().airFilterSupply == '' || ('airFilterSupply' in existing() && incoming().airFilterSupply == existing().airFilterSupply)) &&
+        (!('wiperSupply' in incoming()) || incoming().wiperSupply == '' || ('wiperSupply' in existing() && incoming().wiperSupply == existing().wiperSupply)) &&
+        (
+          (
+            (!('quoteLineItems' in existing()) || existing().quoteLineItems == null) &&
+            (!('quoteLineItems' in incoming()) || incoming().quoteLineItems == null) &&
+            incoming().partsQuote == existing().partsQuote &&
+            incoming().totalQuote == existing().totalQuote
+          ) || (
+            'quoteLineItems' in existing() && existing().quoteLineItems is map &&
+            'quoteLineItems' in incoming() && incoming().quoteLineItems is map &&
+            incoming().quoteLineItems.oil == existing().quoteLineItems.oil &&
+            incoming().quoteLineItems.oilFilter == existing().quoteLineItems.oilFilter &&
+            isUnchangedOptionalLineOrRemoved(existing().quoteLineItems.airFilter, incoming().quoteLineItems.airFilter) &&
+            isUnchangedWiperLineOrRemoved(existing().quoteLineItems.wiperLeft, incoming().quoteLineItems.wiperLeft) &&
+            isUnchangedWiperLineOrRemoved(existing().quoteLineItems.wiperRight, incoming().quoteLineItems.wiperRight) &&
+            incoming().partsQuote is number &&
+            incoming().partsQuote >= sumQuoteLineItems(incoming().quoteLineItems) - 0.02 &&
+            incoming().partsQuote <= sumQuoteLineItems(incoming().quoteLineItems) + 0.02 &&
+            incoming().totalQuote is number &&
+            incoming().totalQuote >= existing().laborPrice + incoming().partsQuote + existingTravelFee() - 0.02 &&
+            incoming().totalQuote <= existing().laborPrice + incoming().partsQuote + existingTravelFee() + 0.02
+          )
+        );
+    }
+
     // ==================== COLLECTIONS ====================
 
     // 1. Appointments (Contains Customer PII — Owner or Owning Customer Only)
@@ -393,10 +465,11 @@ service cloud.firestore {
           ) ||
           // Tier 2: Owning Customer Action-Based Transitions (Non-terminal only)
           (existing().customerUid == request.auth.uid && isNonTerminalAppointment() && (
-            // Action: Confirm Quote (Quoted -> Confirmed)
+            // Action: Confirm Quote (Quoted -> Confirmed, optionally removing optional add-on services)
             (existing().status == 'Quoted' &&
               incoming().status == 'Confirmed' &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            isValidCustomerQuoteConfirmWithRemovals() ||
             // Action: Decline Quote (Quoted -> Quote Declined)
             (existing().status == 'Quoted' &&
               incoming().status == 'Quote Declined' &&

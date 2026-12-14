@@ -2,7 +2,8 @@ import type { Appointment } from '../types/booking';
 
 export const FREE_TRAVEL_RADIUS_MILES = 5.0;
 export const TRAVEL_RATE_PER_MILE = 3.0;
-export const MAX_STANDARD_RADIUS_MILES = 25.0;
+export const MAX_STANDARD_RADIUS_MILES = 20.0;
+export const MAX_STANDARD_DRIVE_MILES = MAX_STANDARD_RADIUS_MILES;
 export const ROAD_DISTANCE_MULTIPLIER = 1.25;
 
 export const INITIAL_ESTIMATE_TRANSPARENCY_NOTE =
@@ -143,7 +144,7 @@ export function getInitialEstimateTravelDisplay(
       amountText,
       subtext,
       outsideNotice:
-        "Outside our standard 25-mile range — submit your request and we'll confirm extended availability with your final quote.",
+        "Outside our standard 20-mile driving distance — submit your request and we'll confirm extended availability with your final quote.",
     };
   }
 

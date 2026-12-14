@@ -13,7 +13,10 @@ import type {
   LoyaltyMember,
   TabKey,
 } from '../types/booking';
-import { normalizeStatus } from '../utils/bookingLogic';
+import {
+  normalizeStatus,
+  type CustomerQuoteRemovalResult,
+} from '../utils/bookingLogic';
 import { AppointmentsTab } from './AppointmentsTab';
 import { LoyaltyTab } from './LoyaltyTab';
 import { MyGarageSection } from './MyGarageSection';
@@ -70,7 +73,10 @@ interface MyAccountTabProps {
   onBookFromGarage: (vehicle: GarageVehicle) => void;
   browserNotifPermission: NotificationPermission | 'unsupported';
   onRequestBrowserAlerts: () => void;
-  onConfirmQuote: (appt: Appointment) => Promise<void>;
+  onConfirmQuote: (
+    appt: Appointment,
+    adjustments?: CustomerQuoteRemovalResult
+  ) => Promise<void>;
   onOpenDecline: (appt: Appointment) => void;
   onOpenReschedule: (appt: Appointment) => void;
   onOpenCancel: (appt: Appointment) => void;

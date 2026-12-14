@@ -66,6 +66,7 @@ import {
   sanitizeBookingDraft,
   sanitizeQuoteLineItems,
   splitFullName,
+  type CustomerQuoteRemovalResult,
 } from './utils/bookingLogic';
 import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
 import { formatEmailAuthError, formatGoogleAuthError } from './utils/authError';
@@ -1069,7 +1070,13 @@ export default function App() {
         return cloudResult;
       }
 
-      // Check local loyalty members fallback (only when signed in)
+      // When signed into cloud Firestore, only cloud-verified referral codes are valid
+      // (Firestore rules require referralCodes/{code} to exist in cloud)
+      if (authUser?.uid) {
+        return cloudResult;
+      }
+
+      // Check local loyalty members fallback (offline/local-only mode)
       const localMatch = localLoyaltyMembers.find(
         (m) => normalizeReferralCodeInput(m.referralCode) === normalized
       );
@@ -1176,7 +1183,7 @@ export default function App() {
   );
 
   const handleConfirmQuote = useCallback(
-    async (appt: Appointment) => {
+    async (appt: Appointment, adjustments?: CustomerQuoteRemovalResult) => {
       const booked = getBookedSlotsForDate(
         appt.date,
         mergedAppointments,
@@ -1193,18 +1200,39 @@ export default function App() {
       }
 
       if (appt.source === 'cloud') {
-        await confirmCloudAppointment(appt);
+        await confirmCloudAppointment(appt, adjustments);
       } else {
         setLocalAppointments((prev) =>
-          prev.map((a) =>
-            a.id === appt.id ? { ...a, status: 'Confirmed', updatedAt: Date.now() } : a
-          )
+          prev.map((a) => {
+            if (a.id !== appt.id) return a;
+            if (adjustments?.hasChanges) {
+              return {
+                ...a,
+                status: 'Confirmed',
+                addons: adjustments.addons,
+                airFilterSupply: adjustments.airFilterSupply || undefined,
+                wiperSupply: adjustments.wiperSupply || undefined,
+                quoteLineItems: adjustments.quoteLineItems,
+                partsQuote: adjustments.partsQuote,
+                totalQuote: adjustments.totalQuote,
+                updatedAt: Date.now(),
+              };
+            }
+            return { ...a, status: 'Confirmed', updatedAt: Date.now() };
+          })
         );
       }
       if (liveBanner?.appointmentId === appt.id) {
         setLiveBanner(null);
       }
-      showToast('Appointment Confirmed! Skip The Shop L.L.C. has been notified.');
+      if (adjustments?.hasChanges) {
+        const count = adjustments.removedLabels.length;
+        showToast(
+          `Appointment Confirmed at $${formatCurrency(adjustments.totalQuote)} (${count} optional ${count === 1 ? 'service' : 'services'} removed)! Skip The Shop L.L.C. has been notified.`
+        );
+      } else {
+        showToast('Appointment Confirmed! Skip The Shop L.L.C. has been notified.');
+      }
     },
     [mergedAppointments, combinedBookedSlots, liveBanner, showToast]
   );

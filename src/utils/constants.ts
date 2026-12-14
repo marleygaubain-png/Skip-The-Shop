@@ -269,59 +269,51 @@ export const SAMPLE_MILEAGE_CHIPS = [25000, 55000, 85000, 125000] as const;
 export const SERVICE_AREA_REGIONS = [
   {
     title: 'South & SW Valley',
-    rangeLabel: 'Core Area',
+    rangeLabel: '0–10 Mi Drive',
     cities: [
       'Herriman',
       'Riverton',
       'South Jordan / Daybreak',
       'Bluffdale',
-      'West Jordan',
-      'Draper',
-      'Sandy',
-      'Midvale',
       'Copperton',
+      'West Jordan',
     ],
   },
   {
-    title: 'Salt Lake & Metro',
-    rangeLabel: '8–24 Mi',
+    title: 'East & Central Valley',
+    rangeLabel: '11–19 Mi Drive',
     cities: [
-      'Salt Lake City',
-      'West Valley City',
-      'Taylorsville',
-      'Kearns',
-      'Magna',
+      'Draper',
+      'Midvale',
+      'Sandy',
+      'White City',
       'Murray',
-      'Millcreek',
-      'Holladay',
       'Cottonwood Heights',
-      'North Salt Lake',
-      'Woods Cross',
+    ],
+  },
+  {
+    title: 'West Valley & Metro',
+    rangeLabel: '12–17 Mi Drive',
+    cities: [
+      'Kearns',
+      'West Valley City',
+      'Magna',
+      'Taylorsville',
     ],
   },
   {
     title: 'North Utah County',
-    rangeLabel: '12–24 Mi',
+    rangeLabel: '15–20 Mi Drive',
     cities: [
       'Lehi / Silicon Slopes',
       'Saratoga Springs',
-      'Eagle Mountain',
       'Highland',
-      'Alpine',
-      'Cedar Hills',
       'American Fork',
-      'Pleasant Grove',
-      'Lindon',
-      'Vineyard',
-      'Orem',
+      'Cedar Hills',
+      'Eagle Mountain',
     ],
-  },
-  {
-    title: 'Tooele Valley',
-    rangeLabel: '14–17 Mi',
-    cities: ['Tooele', 'Stansbury Park', 'Grantsville', 'Erda'],
     outsideNote:
-      'Outside our standard 25-mile range (such as Provo, Spanish Fork, Park City, Heber City, Farmington, Layton & Ogden)? Submit your request and we will confirm extended availability with your final quote.',
+      'Outside our standard 20-mile driving distance (such as Salt Lake City, Millcreek, Holladay, South Salt Lake, North Salt Lake, Woods Cross, Tooele, Stansbury Park, Alpine, Pleasant Grove, Lindon, Orem, Provo & Park City)? Submit your request and we will confirm extended availability with your final quote.',
   },
 ] as const;
 
@@ -352,9 +344,9 @@ export const FAQ_ITEMS = [
       'Yes! Skip The Shop L.L.C. is licensed and insured. We use protective ground mats, commercial catch containers, and clean up thoroughly after every job to keep your driveway clean, haul away all used oil for proper recycling, and accept cash, cards, Venmo, or Zelle once the service is complete.',
   },
   {
-    question: 'How does mobile dispatch travel pricing work across your 25-mile service area?',
+    question: 'How does mobile dispatch travel pricing work across your 20-mile driving area?',
     answer:
-      'Mobile dispatch is completely FREE ($0.00) within 5.0 miles of our local dispatch hub. Beyond 5.0 miles, extended travel is $3.00 per one-way mile across our standard 25-mile service area (Salt Lake County, North Utah County, and Tooele Valley). Addresses past 25 miles can still be submitted for custom range review and confirmation with your final quote.',
+      'Mobile dispatch is completely FREE ($0.00) within 5.0 driving miles of our local dispatch hub. Beyond 5.0 miles, extended travel is $3.00 per one-way driving mile across our standard 20-mile driving distance (measured by actual road miles—not a straight-line circle—covering South, Central, and West Salt Lake Valley plus North Utah County). Addresses past a 20-mile drive can still be submitted for custom extended-range review and confirmation with your final quote.',
   },
 ] as const;
 
@@ -378,5 +370,5 @@ export const BLUEPRINT_LIMITS = {
   customerDeclineNoteMax: 400,
   maxAddons: 5,
   maxMileage: 2000000,
-  maxRadiusMiles: 25,
+  maxRadiusMiles: 20,
 } as const;
