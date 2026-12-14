@@ -17,6 +17,7 @@ import {
   parseMileageValue,
   sanitizeVin,
 } from './bookingLogic';
+import { composeServiceAddress, splitServiceAddress } from './serviceRadius';
 
 export const PRIVACY_ACCOUNT_NOTICE =
   'Privacy & Account Notice: Your account login and contact details are collected solely by Skip The Shop L.L.C. to deliver appointment confirmations, itemized quotes, arrival updates, saved vehicle service history, and Driveway Rewards tracking. We do not sell, rent, trade, or share your personal information with third parties for marketing or commercial purposes.';
@@ -80,6 +81,15 @@ export function buildGarageVehicleFromDraft(params: {
     return null;
   }
 
+  const composedAddress =
+    draft.address.trim() ||
+    composeServiceAddress({
+      streetAddress: draft.streetAddress,
+      zipCode: draft.zipCode,
+      city: draft.inferredCity,
+      state: draft.inferredState,
+    });
+
   return sanitizeGarageVehicleInput({
     nickname: nickname ?? '',
     vin: draft.vin,
@@ -100,7 +110,7 @@ export function buildGarageVehicleFromDraft(params: {
     oilFilterBrandPref: draft.oilFilterBrandPref,
     airFilterBrandPref: draft.airFilterBrandPref,
     wiperBrandPref: draft.wiperBrandPref,
-    savedAddress: draft.address,
+    savedAddress: composedAddress,
   });
 }
 
@@ -145,6 +155,8 @@ export function buildBookingDraftFromGarageVehicle(params: {
 }): { draft: BookingFormDraft; packageType: PackageName } {
   const { vehicle, member, fallbackContact } = params;
   const base = createEmptyBookingDraft();
+  const fullAddr = vehicle.savedAddress || fallbackContact?.address || '';
+  const split = splitServiceAddress(fullAddr);
 
   const cleanVin = sanitizeVin(vehicle.vin);
   const draft: BookingFormDraft = {
@@ -179,7 +191,12 @@ export function buildBookingDraftFromGarageVehicle(params: {
     customerName: member?.name || fallbackContact?.customerName || '',
     phone: member?.phone || fallbackContact?.phone || '',
     email: member?.email || fallbackContact?.email || '',
-    address: vehicle.savedAddress || fallbackContact?.address || '',
+    streetAddress: split.streetAddress,
+    zipCode: split.zipCode,
+    inferredCity: split.city,
+    inferredState: split.state,
+    selectedAddressCoords: null,
+    address: fullAddr,
     saveVehicleToGarage: false,
     pendingReferralCode: '',
   };

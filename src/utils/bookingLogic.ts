@@ -29,6 +29,7 @@ import {
   getTravelInvoiceRowParts,
   resolveAppointmentTravelFields,
 } from './travelFeeLogic';
+import { composeServiceAddress, splitServiceAddress } from './serviceRadius';
 
 export function normalizePhone(phone: string): string {
   return String(phone || '').replace(/\D/g, '');
@@ -1107,7 +1108,9 @@ export function validateBookingSubmission(params: {
   timeFrame: string;
   customerName: string;
   phone: string;
-  address: string;
+  address?: string;
+  streetAddress?: string;
+  zipCode?: string;
 }): BookingValidationResult {
   const yearDigits = String(params.year ?? '').replace(/\D/g, '');
   if (!/^[0-9]{4}$/.test(yearDigits)) {
@@ -1168,13 +1171,37 @@ export function validateBookingSubmission(params: {
       fieldId: 'phone',
     };
   }
-  if (String(params.address ?? '').trim().length < 5) {
+
+  const usingSplitAddress =
+    params.streetAddress !== undefined || params.zipCode !== undefined;
+
+  if (usingSplitAddress) {
+    const cleanStreet = String(params.streetAddress ?? '').trim();
+    const cleanZip = String(params.zipCode ?? '')
+      .replace(/\D/g, '')
+      .slice(0, 5);
+    if (cleanStreet.length < 3) {
+      return {
+        valid: false,
+        error: 'Please enter your service street address (e.g. 13400 S 5600 W).',
+        fieldId: 'streetAddress',
+      };
+    }
+    if (!/^\d{5}$/.test(cleanZip)) {
+      return {
+        valid: false,
+        error: 'Please enter a valid 5-digit ZIP code (city and state are not required).',
+        fieldId: 'zipCode',
+      };
+    }
+  } else if (String(params.address ?? '').trim().length < 5) {
     return {
       valid: false,
-      error: 'Please enter your full service street address, city, and ZIP code (at least 5 characters).',
-      fieldId: 'address',
+      error: 'Please enter your street address and 5-digit ZIP code.',
+      fieldId: 'streetAddress',
     };
   }
+
   return { valid: true };
 }
 
@@ -1214,13 +1241,14 @@ export function formatBookingSubmitError(err: unknown, _phoneDisplay?: string): 
     return 'Connection interrupted while saving your request. Please check your internet connection and try again.';
   }
   if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
-    return 'Could not save your booking — please double-check your phone (7+ digits), full street address, 4-digit year, and sign-in status, then try again or reach out via our Contact Form.';
+    return 'We could not save your booking to our live schedule right now. Please make sure you are signed in and try again, or send us a quick message via the Contact Form.';
   }
 
   return 'Could not submit your appointment right now. Please try again or reach out via our Contact Form.';
 }
 
 export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {
+  const split = splitServiceAddress(prefillAddress);
   return {
     vin: '',
     decodedSpecs: null,
@@ -1244,6 +1272,11 @@ export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {
     customerName: '',
     phone: '',
     email: '',
+    streetAddress: split.streetAddress,
+    zipCode: split.zipCode,
+    inferredCity: split.city,
+    inferredState: split.state,
+    selectedAddressCoords: null,
     address: prefillAddress,
     notes: '',
     notifySms: true,
@@ -1262,6 +1295,8 @@ export function hasSubstantialBookingDraft(draft: BookingFormDraft): boolean {
       draft.vin.trim() ||
       draft.customerName.trim() ||
       draft.phone.trim() ||
+      draft.streetAddress.trim() ||
+      draft.zipCode.trim() ||
       draft.address.trim()
   );
 }
@@ -1338,8 +1373,44 @@ export function sanitizeBookingDraft(
     customerName: typeof src.customerName === 'string' ? src.customerName : base.customerName,
     phone: typeof src.phone === 'string' ? src.phone : base.phone,
     email: typeof src.email === 'string' ? src.email : base.email,
-    address:
-      typeof src.address === 'string' && src.address ? src.address : base.address,
+    ...(() => {
+      const legacyAddr = typeof src.address === 'string' ? src.address : base.address;
+      const fromLegacy = splitServiceAddress(legacyAddr);
+      const streetAddress =
+        typeof src.streetAddress === 'string' ? src.streetAddress : fromLegacy.streetAddress;
+      const zipCode =
+        typeof src.zipCode === 'string'
+          ? src.zipCode.replace(/\D/g, '').slice(0, 5)
+          : fromLegacy.zipCode;
+      const inferredCity =
+        typeof src.inferredCity === 'string' ? src.inferredCity : fromLegacy.city;
+      const inferredState =
+        typeof src.inferredState === 'string' ? src.inferredState : fromLegacy.state;
+      const rawCoords = src.selectedAddressCoords;
+      const selectedAddressCoords =
+        rawCoords &&
+        typeof rawCoords === 'object' &&
+        typeof rawCoords.lat === 'number' &&
+        typeof rawCoords.lon === 'number' &&
+        Number.isFinite(rawCoords.lat) &&
+        Number.isFinite(rawCoords.lon)
+          ? { lat: rawCoords.lat, lon: rawCoords.lon }
+          : null;
+      const composed = composeServiceAddress({
+        streetAddress,
+        zipCode,
+        city: inferredCity,
+        state: inferredState,
+      });
+      return {
+        streetAddress,
+        zipCode,
+        inferredCity,
+        inferredState,
+        selectedAddressCoords,
+        address: composed || legacyAddr,
+      };
+    })(),
     notes: typeof src.notes === 'string' ? src.notes : base.notes,
     notifySms: typeof src.notifySms === 'boolean' ? src.notifySms : base.notifySms,
     notifyEmail: typeof src.notifyEmail === 'boolean' ? src.notifyEmail : base.notifyEmail,

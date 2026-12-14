@@ -672,10 +672,35 @@ test('validateBookingSubmission catches short phone, short address, invalid year
 
   assert.equal(validateBookingSubmission(validInput).valid, true);
 
-  // 4-char Utah city like "Lehi" would otherwise pass radius check and fail Firestore address >= 5 rule
+  // Short address fails before Firestore write
   const shortAddr = validateBookingSubmission({ ...validInput, address: 'Lehi' });
   assert.equal(shortAddr.valid, false);
-  assert.equal(shortAddr.fieldId, 'address');
+  assert.equal(shortAddr.fieldId, 'streetAddress');
+
+  // Split streetAddress + zipCode succeeds WITHOUT city or state
+  const splitValid = validateBookingSubmission({
+    ...validInput,
+    streetAddress: '13400 S 5600 W',
+    zipCode: '84096',
+  });
+  assert.equal(splitValid.valid, true);
+
+  // Split validation rejects missing/short street address or invalid ZIP
+  const badStreet = validateBookingSubmission({
+    ...validInput,
+    streetAddress: '12',
+    zipCode: '84096',
+  });
+  assert.equal(badStreet.valid, false);
+  assert.equal(badStreet.fieldId, 'streetAddress');
+
+  const badZip = validateBookingSubmission({
+    ...validInput,
+    streetAddress: '13400 S 5600 W',
+    zipCode: '840',
+  });
+  assert.equal(badZip.valid, false);
+  assert.equal(badZip.fieldId, 'zipCode');
 
   // Short phone < 7 digits would fail Firestore phone >= 7 rule
   const shortPhone = validateBookingSubmission({ ...validInput, phone: '555123' });
@@ -758,7 +783,7 @@ test('formatBookingSubmitError returns actionable messages for permission, quota
     operationType: 'create',
     path: 'appointments/abc',
   });
-  assert.match(formatBookingSubmitError(new Error(permJson), '(385) 333-8263'), /phone|address|sign-in/i);
+  assert.match(formatBookingSubmitError(new Error(permJson), '(385) 333-8263'), /signed in|Contact Form/i);
 
   const quotaErr = new Error("Quota exceeded for quota metric 'Free daily write units'");
   assert.match(formatBookingSubmitError(quotaErr, '(385) 333-8263'), /daily cloud limit/i);

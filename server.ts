@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executeVinPartsLookup } from './api/vin-parts-lookup.ts';
 import { executeOwnerAuthPost, executeOwnerAuthStatus } from './api/owner-auth.ts';
+import { executeAddressSuggest } from './api/address-suggest.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,6 +19,21 @@ async function startServer() {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
+  });
+
+  app.get('/api/address-suggest', async (req: Request, res: Response) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    const zipHint = typeof req.query.zip === 'string' ? req.query.zip : '';
+    const result = await executeAddressSuggest({
+      query,
+      zipHint,
+      clientIp,
+    });
+    if (result.status === 200) {
+      res.setHeader('Cache-Control', 'public, max-age=300');
+    }
+    res.status(result.status).json(result.body);
   });
 
   app.get('/api/owner-auth', (req: Request, res: Response) => {

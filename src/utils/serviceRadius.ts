@@ -350,6 +350,126 @@ async function fetchOsrmDrivingMiles(
   return null;
 }
 
+export interface SplitServiceAddress {
+  streetAddress: string;
+  zipCode: string;
+  city: string;
+  state: string;
+}
+
+/**
+ * Splits a combined address string into separate streetAddress + 5-digit zipCode
+ * (and optional city/state), taking care NEVER to mistake 5-digit Utah street numbers
+ * like "13400 S 5600 W" for a ZIP code.
+ */
+export function splitServiceAddress(rawAddress: string): SplitServiceAddress {
+  const cleaned = String(rawAddress || '').trim();
+  if (!cleaned) {
+    return { streetAddress: '', zipCode: '', city: '', state: '' };
+  }
+
+  // Standalone 5-digit ZIP (or ZIP+4)
+  const standaloneZip = cleaned.match(/^(\d{5})(?:-\d{4})?$/);
+  if (standaloneZip) {
+    const zip = standaloneZip[1];
+    const info = UTAH_ZIP_COORDS[zip];
+    return {
+      streetAddress: '',
+      zipCode: zip,
+      city: info ? info.city.split('/')[0].trim() : '',
+      state: info ? 'UT' : '',
+    };
+  }
+
+  let working = cleaned;
+  let zipCode = '';
+
+  // Trailing ZIP code at end of string (after space, comma, or state)
+  const trailingZip = working.match(/(?:^|[,\s]+)(\d{5})(?:-\d{4})?\s*$/);
+  if (trailingZip && trailingZip.index !== undefined) {
+    const beforeZip = working.slice(0, trailingZip.index).trim().replace(/,\s*$/, '').trim();
+    // Guard against Utah grid addresses ending in a directionless 5-digit block if there is no street prefix
+    if (beforeZip.length > 0) {
+      zipCode = trailingZip[1];
+      working = beforeZip;
+    }
+  }
+
+  let city = '';
+  let state = '';
+
+  const parts = working
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 3) {
+    const streetAddress = parts.slice(0, -2).join(', ');
+    city = parts[parts.length - 2];
+    const rawState = parts[parts.length - 1];
+    state = /^(ut|utah|[a-z]{2})$/i.test(rawState)
+      ? rawState.toUpperCase() === 'UTAH'
+        ? 'UT'
+        : rawState.toUpperCase()
+      : rawState;
+    return { streetAddress, zipCode, city, state };
+  }
+
+  if (parts.length === 2) {
+    const [first, second] = parts;
+    const stateMatch = second.match(/^(.+?)\s+(UT|Utah|[A-Z]{2})$/i);
+    if (stateMatch) {
+      city = stateMatch[1].trim();
+      const rawSt = stateMatch[2].trim();
+      state = rawSt.toUpperCase() === 'UTAH' ? 'UT' : rawSt.toUpperCase();
+      return { streetAddress: first, zipCode, city, state };
+    }
+    if (/^(ut|utah|[a-z]{2})$/i.test(second)) {
+      // e.g. "South Jordan, UT" (city + state hint, no street number)
+      const looksLikeStreet = /^\d+\s+/.test(first);
+      state = second.toUpperCase() === 'UTAH' ? 'UT' : second.toUpperCase();
+      if (!looksLikeStreet) {
+        return { streetAddress: '', zipCode, city: first, state };
+      }
+      return { streetAddress: first, zipCode, city: '', state };
+    }
+    // e.g. "123 Main St, Herriman"
+    return { streetAddress: first, zipCode, city: second, state: '' };
+  }
+
+  return { streetAddress: working, zipCode, city, state };
+}
+
+/**
+ * Composes a clean service address string from separate streetAddress + zipCode
+ * without requiring the customer to type city or state.
+ */
+export function composeServiceAddress(params: {
+  streetAddress: string;
+  zipCode: string;
+  city?: string;
+  state?: string;
+}): string {
+  const street = String(params.streetAddress || '').trim();
+  const zip = String(params.zipCode || '')
+    .replace(/\D/g, '')
+    .slice(0, 5);
+
+  const zipEntry = zip.length === 5 ? UTAH_ZIP_COORDS[zip] : undefined;
+  const city = String(params.city || '').trim() || (zipEntry ? zipEntry.city.split('/')[0].trim() : '');
+  const state = String(params.state || '').trim() || (zipEntry ? 'UT' : '');
+
+  const tailParts: string[] = [];
+  const cityState = [city, state].filter(Boolean).join(', ');
+  if (cityState) tailParts.push(cityState);
+  if (zip) tailParts.push(zip);
+  const tail = tailParts.join(' ').trim();
+
+  if (street && tail) return `${street}, ${tail}`;
+  if (street) return street;
+  return tail;
+}
+
 export async function verifyServiceRadius(
   rawAddress: string,
   fetchFn: typeof fetch = fetch
@@ -358,7 +478,7 @@ export async function verifyServiceRadius(
   if (!cleaned) {
     return {
       resolved: false,
-      error: 'Please enter a street address, city, or 5-digit ZIP code.',
+      error: 'Please enter a street address and 5-digit ZIP code.',
     };
   }
 
@@ -422,7 +542,132 @@ export async function verifyServiceRadius(
 
   return {
     resolved: false,
-    error:
-      'Could not verify exact driving distance—please include your Utah City and 5-digit ZIP code (e.g. "123 Main St, Riverton, UT 84065").',
+    error: 'Could not verify driving distance—please double-check your 5-digit ZIP code.',
+  };
+}
+
+/**
+ * Automatically verifies driving distance & serviceable area using separate streetAddress +
+ * 5-digit zipCode (and optional coordinates from live address autocomplete). Never requires
+ * the user to enter city or state.
+ */
+export async function verifyServiceAddress(
+  params: {
+    streetAddress: string;
+    zipCode: string;
+    city?: string;
+    state?: string;
+    coords?: { lat: number; lon: number } | null;
+  },
+  fetchFn: typeof fetch = fetch
+): Promise<ServiceRadiusResult> {
+  const street = String(params.streetAddress || '').trim();
+  const zip = String(params.zipCode || '')
+    .replace(/\D/g, '')
+    .slice(0, 5);
+  const city = String(params.city || '').trim();
+  const state = String(params.state || '').trim();
+
+  // 1. If live autocomplete supplied exact coordinates, calculate true one-way road driving miles directly
+  if (
+    params.coords &&
+    Number.isFinite(params.coords.lat) &&
+    Number.isFinite(params.coords.lon)
+  ) {
+    const { lat, lon } = params.coords;
+    const coordCacheKey = `coords:${lat.toFixed(5)},${lon.toFixed(5)}:${zip}`;
+    const cached = radiusCache.get(coordCacheKey);
+    if (cached) return cached;
+
+    if (zip.length === 5 && !zip.startsWith('84') && state && state.toUpperCase() !== 'UT') {
+      const outsideRes: ServiceRadiusResult = {
+        resolved: true,
+        withinRadius: false,
+        isOutsideStandardRadius: true,
+        distanceMiles: null,
+        matchedLabel: `${[city, state].filter(Boolean).join(', ')} ${zip} (Outside Utah Service Area)`.trim(),
+      };
+      radiusCache.set(coordCacheKey, outsideRes);
+      return outsideRes;
+    }
+
+    const osrmMiles = await fetchOsrmDrivingMiles(lat, lon, fetchFn);
+    let roadMiles =
+      osrmMiles !== null
+        ? osrmMiles
+        : estimateRoadMilesFromStraightLine(
+            calculateHaversineMiles(HOME_BASE_LOCATION.lat, HOME_BASE_LOCATION.lon, lat, lon)
+          );
+
+    // West of the Oquirrh Mountains (Tooele Valley) requires highway routing around the mountains if OSRM is offline
+    if (osrmMiles === null && lon < -112.18 && zip && UTAH_ZIP_COORDS[zip]) {
+      roadMiles = Math.max(roadMiles, roundToOneDecimal(UTAH_ZIP_COORDS[zip].drivingMiles));
+    }
+
+    const withinRadius = roadMiles <= HOME_BASE_LOCATION.maxMiles;
+    const labelParts = [
+      city || (zip && UTAH_ZIP_COORDS[zip] ? UTAH_ZIP_COORDS[zip].city : ''),
+      state || (zip && UTAH_ZIP_COORDS[zip] ? 'UT' : ''),
+    ].filter(Boolean);
+    const matchedLabel =
+      [labelParts.join(', '), zip].filter(Boolean).join(' ').trim() || street;
+
+    const result: ServiceRadiusResult = {
+      resolved: true,
+      withinRadius,
+      isOutsideStandardRadius: !withinRadius,
+      distanceMiles: roadMiles,
+      matchedLabel,
+    };
+    radiusCache.set(coordCacheKey, result);
+    return result;
+  }
+
+  // 2. If a 5-digit ZIP code is entered, verify instantly without requiring city or state
+  if (zip.length === 5) {
+    const zipEntry = UTAH_ZIP_COORDS[zip];
+    if (zipEntry) {
+      const cityMatch = city ? matchExplicitUtahCity(city.toLowerCase()) : null;
+      const roadMiles = roundToOneDecimal(
+        zipEntry.sharedZip && cityMatch ? cityMatch.drivingMiles : zipEntry.drivingMiles
+      );
+      const withinRadius = roadMiles <= HOME_BASE_LOCATION.maxMiles;
+      const label =
+        zipEntry.sharedZip && cityMatch
+          ? `${cityMatch.label} ${zip}`
+          : `${zipEntry.city}, UT ${zip}`;
+      return {
+        resolved: true,
+        withinRadius,
+        isOutsideStandardRadius: !withinRadius,
+        distanceMiles: roadMiles,
+        matchedLabel: label,
+      };
+    }
+
+    if (!zip.startsWith('84')) {
+      return {
+        resolved: true,
+        withinRadius: false,
+        isOutsideStandardRadius: true,
+        distanceMiles: null,
+        matchedLabel: `ZIP ${zip} (Outside Utah Service Area)`,
+      };
+    }
+
+    // Less-common Utah 84xxx ZIP: geocode with street + ZIP
+    const query = street ? `${street}, UT ${zip}` : `UT ${zip}`;
+    return verifyServiceRadius(query, fetchFn);
+  }
+
+  // 3. Fallback if user only typed a street/city without ZIP yet
+  if (city) {
+    const cityRes = evaluateLocalFallbackRadius(city);
+    if (cityRes.resolved) return cityRes;
+  }
+
+  return {
+    resolved: false,
+    error: 'Enter your 5-digit ZIP code to automatically verify serviceable area & travel fee.',
   };
 }

@@ -334,6 +334,18 @@ export interface GarageVehicle {
   updatedAt: number;
 }
 
+export interface AddressSuggestion {
+  id: string;
+  streetAddress: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  label: string;
+  secondaryLabel: string;
+  lat: number;
+  lon: number;
+}
+
 export interface BookingFormDraft {
   vin: string;
   decodedSpecs: DecodedVinSpecs | null;
@@ -357,6 +369,11 @@ export interface BookingFormDraft {
   customerName: string;
   phone: string;
   email: string;
+  streetAddress: string;
+  zipCode: string;
+  inferredCity?: string;
+  inferredState?: string;
+  selectedAddressCoords?: { lat: number; lon: number } | null;
   address: string;
   notes: string;
   notifySms: boolean;

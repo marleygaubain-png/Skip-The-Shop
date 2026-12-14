@@ -103,6 +103,7 @@ import {
   formatCustomerTravelLine,
   resolveAppointmentTravelFields,
 } from './utils/travelFeeLogic';
+import { splitServiceAddress } from './utils/serviceRadius';
 import { Header, type NavigateOptions } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomeTab, type HeroQuickBookingInput } from './components/HomeTab';
@@ -764,12 +765,18 @@ export default function App() {
           ? [ZERO_LABOR_ADDONS[0].value, ZERO_LABOR_ADDONS[1].value]
           : [];
 
+      const parsedHint = input.locationHint ? splitServiceAddress(input.locationHint) : null;
       setSelectedPackage(nextPkg);
       setBookingDraft((prev) => ({
         ...prev,
         year: input.year || prev.year,
         make: input.make || prev.make,
         model: input.model || prev.model,
+        streetAddress: parsedHint?.streetAddress || prev.streetAddress,
+        zipCode: parsedHint?.zipCode || prev.zipCode,
+        inferredCity: parsedHint?.city || prev.inferredCity,
+        inferredState: parsedHint?.state || prev.inferredState,
+        selectedAddressCoords: null,
         address: input.locationHint || prev.address,
         selectedAddons: nextAddons.length > 0 ? nextAddons : prev.selectedAddons,
       }));

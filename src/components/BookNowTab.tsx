@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Gauge,
   Gift,
+  Loader2,
   Lock,
   MapPin,
   ScanLine,
@@ -19,6 +20,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type {
+  AddressSuggestion,
   Appointment,
   BookedSlot,
   BookingFormDraft,
@@ -66,7 +68,10 @@ import {
   isVehicleAlreadyInGarage,
   PRIVACY_ACCOUNT_NOTICE,
 } from '../utils/garageLogic';
-import { verifyServiceRadius } from '../utils/serviceRadius';
+import {
+  composeServiceAddress,
+  verifyServiceAddress,
+} from '../utils/serviceRadius';
 import {
   calculateTravelFeeBreakdown,
   FREE_TRAVEL_RADIUS_MILES,
@@ -169,6 +174,11 @@ export function BookNowTab({
     customerName,
     phone,
     email,
+    streetAddress,
+    zipCode,
+    inferredCity,
+    inferredState,
+    selectedAddressCoords,
     address,
     notes,
     notifySms,
@@ -196,7 +206,6 @@ export function BookNowTab({
   const setCustomerName = (v: string) => onUpdateBookingDraft({ customerName: v });
   const setPhone = (v: string) => onUpdateBookingDraft({ phone: v });
   const setEmail = (v: string) => onUpdateBookingDraft({ email: v });
-  const setAddress = (v: string) => onUpdateBookingDraft({ address: v });
   const setNotes = (v: string) => onUpdateBookingDraft({ notes: v });
   const setNotifySms = (v: boolean) => onUpdateBookingDraft({ notifySms: v });
   const setNotifyEmail = (v: boolean) => onUpdateBookingDraft({ notifyEmail: v });
@@ -209,10 +218,16 @@ export function BookNowTab({
   } | null>(null);
   const lastAutoDecodedVinRef = useRef(vin);
 
-  // Radius check & submission state
+  // Automatic serviceable-area check, live address autocomplete & submission state
   const [checkingAddress, setCheckingAddress] = useState(false);
   const [addressCheckResult, setAddressCheckResult] = useState<ServiceRadiusResult | null>(null);
   const addressCheckSeqRef = useRef(0);
+  const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+  const addressComboRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextSuggestFetchRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submittingLabel, setSubmittingLabel] = useState('');
   const [confirmedAppt, setConfirmedAppt] = useState<Appointment | null>(null);
@@ -396,20 +411,101 @@ export function BookNowTab({
     ]
   );
 
-  // Auto-calculate travel distance & fee live as customer enters/prefills their service address
+  // Close address autocomplete dropdown on outside click
   useEffect(() => {
-    const trimmed = address.trim();
-    if (trimmed.length < 5) {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        addressComboRef.current &&
+        !addressComboRef.current.contains(event.target as Node)
+      ) {
+        setShowSuggestions(false);
+        setActiveSuggestionIndex(-1);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  // Fetch live address quick-fill suggestions while user types street address
+  useEffect(() => {
+    if (suppressNextSuggestFetchRef.current) {
+      suppressNextSuggestFetchRef.current = false;
+      return;
+    }
+
+    const q = streetAddress.trim();
+    if (q.length < 3) {
+      setAddressSuggestions([]);
+      setLoadingSuggestions(false);
+      setActiveSuggestionIndex(-1);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setLoadingSuggestions(true);
+      try {
+        const params = new URLSearchParams({ q });
+        const cleanZip = zipCode.replace(/\D/g, '').slice(0, 5);
+        if (cleanZip.length === 5) params.set('zip', cleanZip);
+
+        const resp = await fetch(`/api/address-suggest?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!resp.ok) {
+          setAddressSuggestions([]);
+          return;
+        }
+        const data = (await resp.json()) as { suggestions?: AddressSuggestion[] };
+        const items = Array.isArray(data.suggestions) ? data.suggestions : [];
+        setAddressSuggestions(items);
+        setActiveSuggestionIndex(items.length > 0 ? 0 : -1);
+      } catch {
+        if (!controller.signal.aborted) {
+          setAddressSuggestions([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingSuggestions(false);
+        }
+      }
+    }, 220);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [streetAddress, zipCode]);
+
+  // Automatically verify serviceable area & travel fee as soon as ZIP (5 digits) or autocomplete coords are present
+  useEffect(() => {
+    const cleanZip = zipCode.replace(/\D/g, '').slice(0, 5);
+    const hasCoords = Boolean(
+      selectedAddressCoords &&
+        Number.isFinite(selectedAddressCoords.lat) &&
+        Number.isFinite(selectedAddressCoords.lon)
+    );
+    const hasCityHint = Boolean(inferredCity && inferredCity.trim().length >= 3);
+
+    if (cleanZip.length < 5 && !hasCoords && !hasCityHint) {
       setAddressCheckResult(null);
       setCheckingAddress(false);
       return;
     }
 
     const seq = ++addressCheckSeqRef.current;
+    const delayMs = hasCoords || cleanZip.length === 5 ? 120 : 280;
     const timer = window.setTimeout(async () => {
       setCheckingAddress(true);
       try {
-        const res = await verifyServiceRadius(trimmed);
+        const res = await verifyServiceAddress({
+          streetAddress,
+          zipCode: cleanZip,
+          city: inferredCity,
+          state: inferredState,
+          coords: selectedAddressCoords,
+        });
         if (addressCheckSeqRef.current === seq) {
           setAddressCheckResult(res);
         }
@@ -418,12 +514,71 @@ export function BookNowTab({
           setCheckingAddress(false);
         }
       }
-    }, 320);
+    }, delayMs);
 
     return () => {
       window.clearTimeout(timer);
     };
-  }, [address]);
+  }, [streetAddress, zipCode, inferredCity, inferredState, selectedAddressCoords]);
+
+  const handleStreetAddressChange = (nextStreet: string) => {
+    onUpdateBookingDraft((prev) => ({
+      ...prev,
+      streetAddress: nextStreet,
+      selectedAddressCoords: null,
+      address: composeServiceAddress({
+        streetAddress: nextStreet,
+        zipCode: prev.zipCode,
+        city: prev.inferredCity,
+        state: prev.inferredState,
+      }),
+    }));
+    if (nextStreet.trim().length >= 3) {
+      setShowSuggestions(true);
+    } else {
+      setShowSuggestions(false);
+      setAddressSuggestions([]);
+    }
+  };
+
+  const handleZipCodeChange = (rawZip: string) => {
+    const digits = rawZip.replace(/\D/g, '').slice(0, 5);
+    onUpdateBookingDraft((prev) => ({
+      ...prev,
+      zipCode: digits,
+      inferredCity: '',
+      inferredState: '',
+      selectedAddressCoords: null,
+      address: composeServiceAddress({
+        streetAddress: prev.streetAddress,
+        zipCode: digits,
+      }),
+    }));
+  };
+
+  const handleSelectAddressSuggestion = (item: AddressSuggestion) => {
+    suppressNextSuggestFetchRef.current = true;
+    const nextZip = item.zipCode || zipCode.replace(/\D/g, '').slice(0, 5);
+    const composed = composeServiceAddress({
+      streetAddress: item.streetAddress,
+      zipCode: nextZip,
+      city: item.city,
+      state: item.state,
+    });
+
+    onUpdateBookingDraft((prev) => ({
+      ...prev,
+      streetAddress: item.streetAddress,
+      zipCode: nextZip,
+      inferredCity: item.city,
+      inferredState: item.state,
+      selectedAddressCoords: { lat: item.lat, lon: item.lon },
+      address: composed,
+    }));
+    setShowSuggestions(false);
+    setAddressSuggestions([]);
+    setActiveSuggestionIndex(-1);
+  };
 
   const resolvedDistanceMiles =
     addressCheckResult?.resolved && typeof addressCheckResult.distanceMiles === 'number'
@@ -733,22 +888,6 @@ export function BookNowTab({
     });
   };
 
-  const runAddressRadiusCheck = async (): Promise<ServiceRadiusResult | null> => {
-    const trimmed = address.trim();
-    if (!trimmed) {
-      setAddressCheckResult(null);
-      return null;
-    }
-    const seq = ++addressCheckSeqRef.current;
-    setCheckingAddress(true);
-    const res = await verifyServiceRadius(trimmed);
-    if (addressCheckSeqRef.current === seq) {
-      setAddressCheckResult(res);
-      setCheckingAddress(false);
-    }
-    return res;
-  };
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
@@ -761,6 +900,14 @@ export function BookNowTab({
       return;
     }
 
+    const cleanZip = zipCode.replace(/\D/g, '').slice(0, 5);
+    const composedAddress = composeServiceAddress({
+      streetAddress,
+      zipCode: cleanZip,
+      city: inferredCity,
+      state: inferredState,
+    });
+
     const validation = validateBookingSubmission({
       year,
       make,
@@ -770,7 +917,9 @@ export function BookNowTab({
       timeFrame: selectedSlot,
       customerName,
       phone,
-      address,
+      streetAddress,
+      zipCode: cleanZip,
+      address: composedAddress || address,
     });
 
     if (!validation.valid) {
@@ -794,18 +943,29 @@ export function BookNowTab({
     }
 
     setSubmitting(true);
-    setSubmittingLabel('Calculating Service Distance & Travel...');
+    setSubmittingLabel('Verifying Service Area & Travel...');
 
-    const radiusCheck = await verifyServiceRadius(address);
+    const radiusCheck = await verifyServiceAddress({
+      streetAddress,
+      zipCode: cleanZip,
+      city: inferredCity,
+      state: inferredState,
+      coords: selectedAddressCoords,
+    });
     setAddressCheckResult(radiusCheck);
 
     if (!radiusCheck.resolved) {
       setSubmitting(false);
       setSubmittingLabel('');
       onShowToast(
-        'Please include your Utah city and 5-digit ZIP code so we can calculate dispatch distance.',
+        'Please enter a valid 5-digit ZIP code so we can verify your serviceable area and travel fee.',
         'error'
       );
+      const zipEl = document.getElementById('zipCode');
+      if (zipEl) {
+        zipEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        zipEl.focus();
+      }
       return;
     }
 
@@ -829,7 +989,7 @@ export function BookNowTab({
       customerName: customerName.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      address: address.trim(),
+      address: (composedAddress || address).trim(),
       distanceFromBaseMiles: travelBreakdown.distanceMiles,
       distanceMiles: travelBreakdown.distanceMiles,
       freeRadiusMiles: travelBreakdown.freeRadiusMiles,
@@ -2038,54 +2198,172 @@ export function BookNowTab({
               />
             </div>
 
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label htmlFor="address" className="block text-sm font-semibold text-slate-700">
-                  Service Driveway or Workplace Address *
-                </label>
+            <div className="sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span className="block text-sm font-bold text-navy">
+                  Service Driveway or Workplace Address
+                </span>
                 <button
                   type="button"
                   onClick={() => onSwitchTab('service-area')}
-                  className="text-[11px] font-bold text-crimson hover:underline"
+                  className="text-xs font-bold text-crimson hover:underline"
                 >
-                  20-Mi Driving List
+                  View 20-Mi Driving List
                 </button>
               </div>
-              <div className="flex gap-2">
-                <input
-                  id="address"
-                  type="text"
-                  required
-                  minLength={5}
-                  maxLength={240}
-                  value={address}
-                  onChange={(e) => {
-                    setAddress(e.target.value);
-                  }}
-                  onBlur={() => {
-                    if (address.trim().length >= 5) {
-                      void runAddressRadiusCheck();
-                    }
-                  }}
-                  placeholder="e.g. 123 Maple St, South Jordan, UT 84095"
-                  className="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={checkingAddress}
-                  onClick={() => void runAddressRadiusCheck()}
-                  className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  {checkingAddress ? 'Checking...' : 'Check Distance'}
-                </button>
+
+              <div className="grid sm:grid-cols-12 gap-3 items-start">
+                {/* Street Address with Live Autocomplete Quick-Fill */}
+                <div ref={addressComboRef} className="sm:col-span-8 relative">
+                  <label
+                    htmlFor="streetAddress"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Street Address *
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="streetAddress"
+                      type="text"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-expanded={showSuggestions && addressSuggestions.length > 0}
+                      aria-controls="address-suggestions-listbox"
+                      aria-activedescendant={
+                        activeSuggestionIndex >= 0
+                          ? addressSuggestions[activeSuggestionIndex]?.id
+                          : undefined
+                      }
+                      autoComplete="street-address"
+                      required
+                      minLength={3}
+                      maxLength={180}
+                      value={streetAddress}
+                      onFocus={() => {
+                        if (addressSuggestions.length > 0) setShowSuggestions(true);
+                      }}
+                      onChange={(e) => handleStreetAddressChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (!showSuggestions || addressSuggestions.length === 0) return;
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          setActiveSuggestionIndex((prev) =>
+                            prev < addressSuggestions.length - 1 ? prev + 1 : 0
+                          );
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          setActiveSuggestionIndex((prev) =>
+                            prev > 0 ? prev - 1 : addressSuggestions.length - 1
+                          );
+                        } else if (e.key === 'Enter' && activeSuggestionIndex >= 0) {
+                          e.preventDefault();
+                          handleSelectAddressSuggestion(addressSuggestions[activeSuggestionIndex]);
+                        } else if (e.key === 'Escape') {
+                          setShowSuggestions(false);
+                          setActiveSuggestionIndex(-1);
+                        }
+                      }}
+                      placeholder="Start typing street address (e.g. 13400 S 5600 W)"
+                      className="w-full rounded-xl border border-slate-300 pl-4 pr-10 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                      {loadingSuggestions ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-navy" aria-hidden="true" />
+                      ) : (
+                        <MapPin className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </span>
+                  </div>
+
+                  {showSuggestions && addressSuggestions.length > 0 && (
+                    <ul
+                      id="address-suggestions-listbox"
+                      role="listbox"
+                      aria-label="Matching street addresses"
+                      data-testid="address-autocomplete-dropdown"
+                      className="absolute z-40 left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-64 overflow-y-auto divide-y divide-slate-100"
+                    >
+                      {addressSuggestions.map((item, idx) => {
+                        const isActive = idx === activeSuggestionIndex;
+                        return (
+                          <li
+                            key={item.id}
+                            id={item.id}
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseEnter={() => setActiveSuggestionIndex(idx)}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handleSelectAddressSuggestion(item);
+                            }}
+                            className={`px-3.5 py-2.5 cursor-pointer flex items-start gap-2.5 transition-colors ${
+                              isActive ? 'bg-navy/5 text-navy' : 'hover:bg-slate-50 text-slate-800'
+                            }`}
+                          >
+                            <MapPin
+                              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                isActive ? 'text-crimson' : 'text-slate-400'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-navy truncate">{item.label}</p>
+                              {item.secondaryLabel && (
+                                <p className="text-xs text-slate-500 truncate">
+                                  {item.secondaryLabel}
+                                </p>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Separate 5-Digit ZIP Code (City & State Not Required) */}
+                <div className="sm:col-span-4">
+                  <label
+                    htmlFor="zipCode"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    ZIP Code *
+                  </label>
+                  <input
+                    id="zipCode"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    required
+                    maxLength={5}
+                    value={zipCode}
+                    onChange={(e) => handleZipCodeChange(e.target.value)}
+                    placeholder="e.g. 84096"
+                    className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold tabular-nums tracking-wide focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                  />
+                </div>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Free local dispatch within <strong>{FREE_TRAVEL_RADIUS_MILES} miles</strong> ·{' '}
-                <strong>${TRAVEL_RATE_PER_MILE.toFixed(2)}/mi</strong> beyond {FREE_TRAVEL_RADIUS_MILES}{' '}
-                miles (include city or 5-digit ZIP for instant estimate).
+
+              <p className="text-[11px] text-slate-500 mt-1.5">
+                City &amp; state are not required — pick an address from the dropdown or enter your
+                street &amp; 5-digit ZIP to automatically verify serviceable area &amp; travel fee
+                (free within <strong>{FREE_TRAVEL_RADIUS_MILES} mi</strong> ·{' '}
+                <strong>${TRAVEL_RATE_PER_MILE.toFixed(2)}/mi</strong> beyond{' '}
+                {FREE_TRAVEL_RADIUS_MILES} mi).
               </p>
             </div>
           </div>
+
+          {checkingAddress && !addressCheckResult && (
+            <div
+              className="mt-3 rounded-xl p-3.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-2"
+              role="status"
+              aria-live="polite"
+            >
+              <Loader2 className="w-4 h-4 animate-spin text-navy shrink-0" aria-hidden="true" />
+              <span>Automatically verifying serviceable area and travel fee...</span>
+            </div>
+          )}
 
           {addressCheckResult && (
             <div className="mt-3" role="status" aria-live="polite" data-testid="address-distance-status">
@@ -2098,7 +2376,7 @@ export function BookNowTab({
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
                   <div>
                     <p className="font-bold text-emerald-900">
-                      Distance from local dispatch area:{' '}
+                      Serviceable Area Verified · Distance from local dispatch area:{' '}
                       <span className="tabular-nums">
                         {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
                       </span>{' '}
@@ -2114,7 +2392,7 @@ export function BookNowTab({
                   <MapPin className="w-5 h-5 text-navy shrink-0" aria-hidden="true" />
                   <div>
                     <p className="font-bold text-navy">
-                      Distance from local dispatch area:{' '}
+                      Serviceable Area Verified · Distance from local dispatch area:{' '}
                       <span className="tabular-nums">
                         {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
                       </span>{' '}
@@ -2134,7 +2412,8 @@ export function BookNowTab({
                   <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
                     <p className="font-slab font-extrabold text-amber-950">
-                      Extended Range Notice · Distance from local dispatch area:{' '}
+                      Outside Standard {MAX_STANDARD_RADIUS_MILES}-Mile Driving Distance · Distance
+                      from local dispatch area:{' '}
                       <span className="tabular-nums">
                         {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
                       </span>
