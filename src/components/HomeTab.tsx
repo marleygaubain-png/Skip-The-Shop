@@ -55,7 +55,7 @@ interface HomeTabProps {
   onNavigate: (tab: TabKey, options?: NavigateOptions) => void;
 }
 
-const VEHICLE_YEARS = Array.from({ length: 32 }, (_, idx) => String(2026 - idx));
+const VEHICLE_YEARS = Array.from({ length: 68 }, (_, idx) => String(2027 - idx));
 
 export function HomeTab({
   siteBranding,
@@ -67,8 +67,8 @@ export function HomeTab({
 }: HomeTabProps) {
   const [entryMode, setEntryMode] = useState<'vin' | 'manual'>('vin');
   const [vin, setVin] = useState('');
-  const [year, setYear] = useState('2022');
-  const [make, setMake] = useState('Toyota');
+  const [year, setYear] = useState('');
+  const [make, setMake] = useState('');
   const [model, setModel] = useState('');
   const [serviceChoice, setServiceChoice] =
     useState<HeroQuickBookingInput['serviceChoice']>('full');
@@ -330,6 +330,7 @@ export function HomeTab({
                             onChange={(e) => setYear(e.target.value)}
                             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
                           >
+                            <option value="">Select year</option>
                             {VEHICLE_YEARS.map((yr) => (
                               <option key={yr} value={yr}>
                                 {yr}
