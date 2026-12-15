@@ -14,8 +14,44 @@ import { executeSendEmailPost, executeSendEmailStatus } from './api/send-email.t
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+function resolveServerPort(): number {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--port' || arg === '-p') {
+      const next = Number(argv[i + 1]);
+      if (Number.isFinite(next) && next > 0) return next;
+    } else if (arg.startsWith('--port=')) {
+      const val = Number(arg.slice('--port='.length));
+      if (Number.isFinite(val) && val > 0) return val;
+    }
+  }
+  // In development, always bind to port 3000 even if the container sets PORT=8080 for nginx.
+  if (!IS_PROD) {
+    return 3000;
+  }
+  return Number(process.env.PORT) || 3000;
+}
+
+function resolveServerHost(): string {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--host' && argv[i + 1]) {
+      return argv[i + 1];
+    }
+    if (arg.startsWith('--host=')) {
+      const val = arg.slice('--host='.length).trim();
+      if (val) return val;
+    }
+  }
+  return '0.0.0.0';
+}
+
+const PORT = resolveServerPort();
+const HOST = resolveServerHost();
 
 async function startServer() {
   const app = express();
@@ -95,7 +131,10 @@ async function startServer() {
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -107,9 +146,12 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Skip The Shop server running on http://0.0.0.0:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`Skip The Shop server running on http://${HOST}:${PORT}`);
   });
 }
 
-void startServer();
+startServer().catch((err) => {
+  console.error('Failed to start Skip The Shop server:', err);
+  process.exit(1);
+});
