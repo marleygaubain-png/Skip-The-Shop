@@ -22,10 +22,12 @@ import type {
 import {
   HOURLY_TIME_FRAMES,
   OIL_TYPES,
+  OTHER_VEHICLE_MAKE,
   SERVICE_PACKAGES,
   ZERO_LABOR_ADDONS,
 } from '../../utils/constants';
 import {
+  findCanonicalVehicleMake,
   formatCurrency,
   formatEngineFromNHTSA,
   generateConfirmationCode,
@@ -39,6 +41,7 @@ import { applyOwnerMemberEdit } from '../../utils/loyaltyLogic';
 import { computeQuoteTotal } from '../../utils/ownerLogic';
 import { verifyServiceRadius } from '../../utils/serviceRadius';
 import { calculateTravelFeeBreakdown } from '../../utils/travelFeeLogic';
+import { VehicleMakeField } from '../VehicleMakeField';
 
 interface NewBookingModalProps {
   open: boolean;
@@ -131,7 +134,9 @@ export function NewBookingModal({
         const res = data.Results?.[0];
         if (res && (res.Make || res.Model || res.ModelYear)) {
           if (res.ModelYear) setYear(res.ModelYear);
-          if (res.Make) setMake(toTitleCase(res.Make));
+          if (res.Make) {
+            setMake(findCanonicalVehicleMake(res.Make) || toTitleCase(res.Make));
+          }
           if (res.Model) setModel(res.Model);
           const eng = formatEngineFromNHTSA(res);
           if (eng) setEngine(eng);
@@ -165,8 +170,16 @@ export function NewBookingModal({
       onShowToast('Please fill in customer name, phone, and service address.', 'error');
       return;
     }
-    if (!/^\d{4}$/.test(year.trim()) || !make.trim() || !model.trim()) {
-      onShowToast('Please enter a valid 4-digit year, make, and model.', 'error');
+    if (
+      !/^\d{4}$/.test(year.trim()) ||
+      !make.trim() ||
+      make.trim().toLowerCase() === OTHER_VEHICLE_MAKE.toLowerCase() ||
+      !model.trim()
+    ) {
+      onShowToast(
+        'Please enter a valid 4-digit year, make (specify if Other), and model.',
+        'error'
+      );
       return;
     }
     if (initialStatus === 'Confirmed' && !openSlots.includes(timeFrame)) {
@@ -414,7 +427,7 @@ export function NewBookingModal({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-start">
               <div>
                 <label htmlFor="nb-year" className="block text-xs font-bold text-navy mb-1">
                   Year *
@@ -430,20 +443,18 @@ export function NewBookingModal({
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm text-navy tabular-nums"
                 />
               </div>
-              <div>
-                <label htmlFor="nb-make" className="block text-xs font-bold text-navy mb-1">
-                  Make *
-                </label>
-                <input
-                  id="nb-make"
-                  required
-                  type="text"
-                  value={make}
-                  onChange={(e) => setMake(e.target.value)}
-                  placeholder="Ford"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm text-navy"
-                />
-              </div>
+              <VehicleMakeField
+                id="nb-make"
+                customInputId="nb-makeCustom"
+                label="Make"
+                customLabel="Specify Make"
+                required
+                value={make}
+                onChange={setMake}
+                labelClassName="block text-xs font-bold text-navy mb-1"
+                selectClassName="w-full border border-slate-300 bg-white rounded-xl px-3 py-2 text-sm text-navy"
+                inputClassName="w-full border border-slate-300 bg-white rounded-xl px-3 py-2 text-sm text-navy"
+              />
               <div>
                 <label htmlFor="nb-model" className="block text-xs font-bold text-navy mb-1">
                   Model *

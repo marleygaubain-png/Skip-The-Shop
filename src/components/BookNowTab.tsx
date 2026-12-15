@@ -50,6 +50,7 @@ import {
 import {
   calculateEstimateSummary,
   computeSmartSuggestions,
+  findCanonicalVehicleMake,
   formatBookingSubmitError,
   formatEngineFromNHTSA,
   formatNumberWithCommas,
@@ -58,6 +59,7 @@ import {
   getAvailableSlotsForDate,
   getTodayDateString,
   isMechanicProvidingParts,
+  isValidVin,
   parseMileageValue,
   sanitizeVin,
   toTitleCase,
@@ -68,6 +70,7 @@ import {
   isVehicleAlreadyInGarage,
   PRIVACY_ACCOUNT_NOTICE,
 } from '../utils/garageLogic';
+import { VehicleMakeField } from './VehicleMakeField';
 import {
   composeServiceAddress,
   verifyServiceAddress,
@@ -207,12 +210,15 @@ export function BookNowTab({
   const setNotes = (v: string) => onUpdateBookingDraft({ notes: v });
 
   // Transient UI state
+  const [vehicleEntryMode, setVehicleEntryMode] = useState<'vin' | 'manual'>(() =>
+    !bookingDraft.vin && (bookingDraft.make || bookingDraft.model) ? 'manual' : 'vin'
+  );
   const [vinDecoding, setVinDecoding] = useState(false);
   const [vinStatus, setVinStatus] = useState<{
     message: string;
     tone: 'info' | 'error' | 'success';
   } | null>(null);
-  const lastAutoDecodedVinRef = useRef(vin);
+  const lastAutoDecodedVinRef = useRef(decodedSpecs?.vin || '');
 
   // Automatic serviceable-area check, live address autocomplete & submission state
   const [checkingAddress, setCheckingAddress] = useState(false);
@@ -791,7 +797,8 @@ export function BookNowTab({
       }
 
       const decodedYear = (res.ModelYear || '').trim();
-      const decodedMake = toTitleCase((res.Make || '').trim());
+      const rawDecodedMake = (res.Make || '').trim();
+      const decodedMake = findCanonicalVehicleMake(rawDecodedMake) || toTitleCase(rawDecodedMake);
       const baseModel = (res.Model || '').trim();
       const trim = (res.Trim || res.Series || '').trim();
       const modelCombined = [baseModel, trim].filter(Boolean).join(' ').trim();
@@ -811,12 +818,27 @@ export function BookNowTab({
       setVinStatus({
         tone: 'error',
         message:
-          'Unable to reach NHTSA VIN service right now. You can enter Year, Make, and Model manually below.',
+          'Unable to reach NHTSA VIN service right now. Keep your 17-digit VIN entered and fill in Year, Make, and Model below.',
       });
     } finally {
       setVinDecoding(false);
     }
   };
+
+  // Auto-decode when arriving from Home screen or Garage with a 17-char VIN not yet decoded
+  useEffect(() => {
+    const clean = sanitizeVin(vin);
+    if (
+      clean.length === 17 &&
+      !decodedSpecs &&
+      clean !== lastAutoDecodedVinRef.current &&
+      !vinDecoding
+    ) {
+      lastAutoDecodedVinRef.current = clean;
+      void decodeVin(clean);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vin, decodedSpecs]);
 
   const handleVinInputChange = (value: string) => {
     const clean = sanitizeVin(value);
@@ -905,6 +927,7 @@ export function BookNowTab({
     });
 
     const validation = validateBookingSubmission({
+      vin,
       year,
       make,
       model,
@@ -1118,8 +1141,8 @@ export function BookNowTab({
           Request an Estimate &amp; Appointment
         </h2>
         <p className="text-slate-600 mt-2 text-sm sm:text-base">
-          Auto-fill your vehicle by VIN or enter it manually, choose your hourly driveway time slot,
-          and get notified as soon as your quote is ready to confirm.
+          Enter your 17-digit VIN (required for quotes) to auto-fill exact vehicle specs, choose
+          your hourly driveway time slot, and get notified by email as soon as your quote is ready.
         </p>
       </div>
 
@@ -1365,10 +1388,10 @@ export function BookNowTab({
           </div>
         </div>
 
-        {/* 1. Vehicle Info, VIN Decoder & Mileage */}
+        {/* 1. Vehicle Info, Required VIN Decoder & Mileage */}
         <div>
           <h3 className="font-slab text-lg font-bold text-navy mb-4 pb-2 border-b border-slate-200">
-            1. Vehicle Details, Optional VIN Decoder &amp; Mileage
+            1. Vehicle Details, Required VIN &amp; Mileage
           </h3>
 
           {/* Quick Autofill from My Garage (Signed-in customers with saved vehicles) */}
@@ -1437,216 +1460,310 @@ export function BookNowTab({
             </div>
           )}
 
-          {/* VIN Decoder Box */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 mb-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <label
-                htmlFor="vehicleVin"
-                className="text-sm font-bold text-navy flex items-center gap-2"
-              >
-                <ScanLine className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
-                <span>
-                  17-Digit VIN{' '}
-                  <span className="text-slate-500 font-normal">
-                    (Optional — Auto-Fill Exact Engine &amp; Drivetrain)
-                  </span>
-                </span>
-              </label>
-              <span
-                className={`text-xs font-mono font-bold tabular-nums ${
-                  vin.length === 17 ? 'text-emerald-700' : 'text-slate-500'
-                }`}
-              >
-                {vin.length}/17
-              </span>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                id="vehicleVin"
-                name="vehicleVin"
-                type="text"
-                maxLength={17}
-                autoComplete="off"
-                spellCheck={false}
-                value={vin}
-                onChange={(e) => handleVinInputChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void decodeVin(vin);
-                  }
-                }}
-                placeholder="Enter 17-digit VIN (lower windshield or driver door jamb)"
-                className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-mono uppercase tracking-wider focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-              />
+          {/* Entry Mode Selector: VIN Priority vs Year/Make/Model */}
+          <div className="mb-5">
+            <div
+              role="tablist"
+              aria-label="Vehicle quote lookup method"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200"
+            >
               <button
                 type="button"
-                disabled={vinDecoding}
-                onClick={() => void decodeVin(vin)}
-                className="inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap"
-              >
-                <Search className="w-4 h-4 text-crimson-light" aria-hidden="true" />
-                <span>{vinDecoding ? 'Decoding...' : 'Decode VIN'}</span>
-              </button>
-            </div>
-
-            {vinStatus && (
-              <div
-                className={`mt-3 text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
-                  vinStatus.tone === 'error'
-                    ? 'bg-red-50 text-crimson border-red-200'
-                    : vinStatus.tone === 'success'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-blue-50 text-navy border-blue-200'
+                role="tab"
+                aria-selected={vehicleEntryMode === 'vin'}
+                onClick={() => setVehicleEntryMode('vin')}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-extrabold transition-all whitespace-nowrap ${
+                  vehicleEntryMode === 'vin'
+                    ? 'bg-crimson text-white shadow-sm'
+                    : 'text-slate-700 hover:text-navy hover:bg-white/80'
                 }`}
               >
-                {vinStatus.message}
-              </div>
-            )}
-
-            {decodedSpecs && (
-              <div className="mt-3 bg-white border border-emerald-300 rounded-xl p-3.5 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                    <span className="font-slab font-bold text-sm text-navy">
-                      {decodedSpecs.year} {decodedSpecs.make} {decodedSpecs.model} — Verified Specs
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVin('');
-                      setDecodedSpecs(null);
-                      setVinStatus(null);
-                      lastAutoDecodedVinRef.current = '';
-                    }}
-                    className="text-xs font-semibold text-slate-500 hover:text-crimson"
-                  >
-                    Clear VIN
-                  </button>
-                </div>
-                <p className="text-xs text-slate-600 mt-2">
-                  {[
-                    decodedSpecs.engine && `Engine: ${decodedSpecs.engine}`,
-                    decodedSpecs.driveType && `Drivetrain: ${decodedSpecs.driveType}`,
-                    decodedSpecs.bodyClass && `Body: ${decodedSpecs.bodyClass}`,
-                    decodedSpecs.fuelType && `Fuel: ${decodedSpecs.fuelType}`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              </div>
-            )}
+                <ScanLine className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>17-Digit VIN</span>
+                <span
+                  className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded font-black shrink-0 ${
+                    vehicleEntryMode === 'vin'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-crimson/10 text-crimson'
+                  }`}
+                >
+                  Priority
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={vehicleEntryMode === 'manual'}
+                onClick={() => setVehicleEntryMode('manual')}
+                className={`flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 py-2.5 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-extrabold transition-all ${
+                  vehicleEntryMode === 'manual'
+                    ? 'bg-navy text-white shadow-sm'
+                    : 'text-slate-700 hover:text-navy hover:bg-white/80'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <Car className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Year, Make &amp; Model</span>
+                </span>
+                <span
+                  className={`text-[10px] font-bold whitespace-nowrap ${
+                    vehicleEntryMode === 'manual' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                >
+                  (VIN required to submit)
+                </span>
+              </button>
+            </div>
           </div>
 
-          {/* Year / Make / Model / Engine / Mileage */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            <div>
-              <label htmlFor="vehicleYear" className="block text-sm font-semibold text-slate-700 mb-1">
-                Year *
-              </label>
-              <input
-                id="vehicleYear"
-                name="vehicleYear"
-                type="number"
-                min={1960}
-                max={2028}
-                required
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                placeholder="2020"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
-              />
+          <div className="flex flex-col gap-5">
+            {/* Required 17-Digit VIN Decoder Box (Top in VIN Priority mode, right below Make/Model in Manual mode) */}
+            <div
+              className={`rounded-xl p-4 sm:p-5 border-2 transition-colors ${
+                vehicleEntryMode === 'manual' ? 'order-2' : 'order-1'
+              } ${
+                isValidVin(vin)
+                  ? 'bg-emerald-50/50 border-emerald-300'
+                  : 'bg-slate-50 border-crimson/35'
+              }`}
+            >
+              {vehicleEntryMode === 'manual' && !isValidVin(vin) && (
+                <div className="mb-3 rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-950">
+                  <AlertCircle
+                    className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <p className="font-semibold leading-snug">
+                    <strong>VIN Required to Submit Quote:</strong> Even when starting with Year,
+                    Make &amp; Model, a valid 17-character VIN must be entered below before you can
+                    submit your quote request so we verify exact oil capacity and OEM filter
+                    fitment.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <label
+                  htmlFor="vehicleVin"
+                  className="text-sm font-bold text-navy flex items-center gap-2"
+                >
+                  <ScanLine className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+                  <span>
+                    17-Digit VIN <span className="text-crimson">*</span>{' '}
+                    <span className="text-slate-600 font-semibold text-xs">
+                      (Required for Quote — Auto-Fills Engine &amp; Filter Specs)
+                    </span>
+                  </span>
+                </label>
+                <span
+                  className={`text-xs font-mono font-bold tabular-nums ${
+                    isValidVin(vin) ? 'text-emerald-700' : 'text-crimson'
+                  }`}
+                >
+                  {vin.length}/17 {isValidVin(vin) ? '✓' : 'required'}
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  id="vehicleVin"
+                  name="vehicleVin"
+                  type="text"
+                  required
+                  maxLength={17}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={vin}
+                  onChange={(e) => handleVinInputChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void decodeVin(vin);
+                    }
+                  }}
+                  placeholder="Enter 17-digit VIN (lower windshield, door jamb, or insurance card)"
+                  className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-mono uppercase tracking-wider focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={vinDecoding}
+                  onClick={() => void decodeVin(vin)}
+                  className="inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap"
+                >
+                  <Search className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+                  <span>{vinDecoding ? 'Decoding...' : 'Decode VIN'}</span>
+                </button>
+              </div>
+
+              {vinStatus && (
+                <div
+                  className={`mt-3 text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
+                    vinStatus.tone === 'error'
+                      ? 'bg-red-50 text-crimson border-red-200'
+                      : vinStatus.tone === 'success'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-blue-50 text-navy border-blue-200'
+                  }`}
+                >
+                  {vinStatus.message}
+                </div>
+              )}
+
+              {decodedSpecs && (
+                <div className="mt-3 bg-white border border-emerald-300 rounded-xl p-3.5 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2
+                        className="w-4 h-4 text-emerald-600 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="font-slab font-bold text-sm text-navy">
+                        {decodedSpecs.year} {decodedSpecs.make} {decodedSpecs.model} — Verified Specs
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVin('');
+                        setDecodedSpecs(null);
+                        setVinStatus(null);
+                        lastAutoDecodedVinRef.current = '';
+                      }}
+                      className="text-xs font-semibold text-slate-500 hover:text-crimson"
+                    >
+                      Clear VIN
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-2">
+                    {[
+                      decodedSpecs.engine && `Engine: ${decodedSpecs.engine}`,
+                      decodedSpecs.driveType && `Drivetrain: ${decodedSpecs.driveType}`,
+                      decodedSpecs.bodyClass && `Body: ${decodedSpecs.bodyClass}`,
+                      decodedSpecs.fuelType && `Fuel: ${decodedSpecs.fuelType}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              )}
             </div>
-            <div>
-              <label htmlFor="vehicleMake" className="block text-sm font-semibold text-slate-700 mb-1">
-                Make *
-              </label>
-              <input
+
+            {/* Year / Make / Model / Engine / Mileage */}
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 items-start ${
+                vehicleEntryMode === 'manual' ? 'order-1' : 'order-2'
+              }`}
+            >
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor="vehicleYear"
+                  className="block text-sm font-semibold text-slate-700 mb-1"
+                >
+                  Year *
+                </label>
+                <input
+                  id="vehicleYear"
+                  name="vehicleYear"
+                  type="number"
+                  min={1960}
+                  max={2028}
+                  required
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  placeholder="2020"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
+                />
+              </div>
+
+              <VehicleMakeField
                 id="vehicleMake"
-                name="vehicleMake"
-                type="text"
+                customInputId="vehicleMakeCustom"
+                label="Make"
+                customLabel="Specify Make"
                 required
                 value={make}
-                onChange={(e) => setMake(e.target.value)}
-                placeholder="Honda"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                onChange={setMake}
+                wrapperClassName="lg:col-span-3"
+                labelClassName="block text-sm font-semibold text-slate-700 mb-1"
+                selectClassName="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                inputClassName="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
               />
-            </div>
-            <div>
-              <label
-                htmlFor="vehicleModel"
-                className="block text-sm font-semibold text-slate-700 mb-1"
-              >
-                Model *
-              </label>
-              <input
-                id="vehicleModel"
-                name="vehicleModel"
-                type="text"
-                required
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder="CR-V EX"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="vehicleEngine"
-                className="block text-sm font-semibold text-slate-700 mb-1"
-              >
-                Engine *
-              </label>
-              <input
-                id="vehicleEngine"
-                name="vehicleEngine"
-                type="text"
-                required
-                value={engine}
-                onChange={(e) => setEngine(e.target.value)}
-                placeholder="e.g. 1.5L I4 Gas"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="vehicleMileage"
-                className="block text-sm font-semibold text-slate-700 mb-1"
-              >
-                {garagePrefillVehicle ? (
-                  <span className="text-crimson font-extrabold">Update Mileage *</span>
-                ) : (
-                  <>
-                    Mileage <span className="text-slate-400 font-normal">(Opt.)</span>
-                  </>
-                )}
-              </label>
-              <div className="relative">
+
+              <div className="lg:col-span-3">
+                <label
+                  htmlFor="vehicleModel"
+                  className="block text-sm font-semibold text-slate-700 mb-1"
+                >
+                  Model *
+                </label>
                 <input
-                  ref={mileageInputRef}
-                  id="vehicleMileage"
-                  name="vehicleMileage"
+                  id="vehicleModel"
+                  name="vehicleModel"
                   type="text"
-                  inputMode="numeric"
-                  required={Boolean(garagePrefillVehicle)}
-                  value={mileageDisplay}
-                  onChange={(e) => {
-                    const num = parseMileageValue(e.target.value);
-                    setMileageDisplay(num > 0 ? formatNumberWithCommas(num) : '');
-                  }}
-                  placeholder="e.g. 78,500"
-                  className={`w-full rounded-xl border bg-white pl-3.5 pr-9 py-2.5 text-sm font-semibold text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums ${
-                    garagePrefillVehicle
-                      ? 'border-amber-500 ring-2 ring-amber-300/70'
-                      : 'border-slate-300'
-                  }`}
+                  required
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder="CR-V EX"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                  mi
-                </span>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor="vehicleEngine"
+                  className="block text-sm font-semibold text-slate-700 mb-1"
+                >
+                  Engine *
+                </label>
+                <input
+                  id="vehicleEngine"
+                  name="vehicleEngine"
+                  type="text"
+                  required
+                  value={engine}
+                  onChange={(e) => setEngine(e.target.value)}
+                  placeholder="e.g. 1.5L I4 Gas"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                />
+              </div>
+
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor="vehicleMileage"
+                  className="block text-sm font-semibold text-slate-700 mb-1"
+                >
+                  {garagePrefillVehicle ? (
+                    <span className="text-crimson font-extrabold">Update Mileage *</span>
+                  ) : (
+                    <>
+                      Mileage <span className="text-slate-400 font-normal">(Opt.)</span>
+                    </>
+                  )}
+                </label>
+                <div className="relative">
+                  <input
+                    ref={mileageInputRef}
+                    id="vehicleMileage"
+                    name="vehicleMileage"
+                    type="text"
+                    inputMode="numeric"
+                    required={Boolean(garagePrefillVehicle)}
+                    value={mileageDisplay}
+                    onChange={(e) => {
+                      const num = parseMileageValue(e.target.value);
+                      setMileageDisplay(num > 0 ? formatNumberWithCommas(num) : '');
+                    }}
+                    placeholder="e.g. 78,500"
+                    className={`w-full rounded-xl border bg-white pl-3.5 pr-9 py-2.5 text-sm font-semibold text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums ${
+                      garagePrefillVehicle
+                        ? 'border-amber-500 ring-2 ring-amber-300/70'
+                        : 'border-slate-300'
+                    }`}
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                    mi
+                  </span>
+                </div>
               </div>
             </div>
           </div>

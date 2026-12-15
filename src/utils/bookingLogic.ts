@@ -21,8 +21,10 @@ import {
   LOCKED_SLOT_STATUSES,
   OIL_TYPES,
   OTHER_BRAND_OPTION,
+  OTHER_VEHICLE_MAKE,
   PARTS_OPTIONS,
   SERVICE_PACKAGES,
+  US_VEHICLE_MAKES,
   ZERO_LABOR_ADDONS,
 } from './constants';
 import {
@@ -41,6 +43,93 @@ export function sanitizeVin(raw: string): string {
     .toUpperCase()
     .replace(/[^A-HJ-NPR-Z0-9]/g, '')
     .slice(0, 17);
+}
+
+/**
+ * Validates that a VIN is a complete 17-character identifier using only legal VIN characters
+ * (excludes I, O, and Q). Ignores surrounding whitespace and hyphens.
+ */
+export function isValidVin(raw: string): boolean {
+  const compact = String(raw ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '');
+  return /^[A-HJ-NPR-Z0-9]{17}$/.test(compact);
+}
+
+const VEHICLE_MAKE_ALIAS_MAP: Record<string, string> = {
+  chevy: 'Chevrolet',
+  vw: 'Volkswagen',
+  mercedes: 'Mercedes-Benz',
+  'mercedes benz': 'Mercedes-Benz',
+  'mercedes-benz': 'Mercedes-Benz',
+  landrover: 'Land Rover',
+  'land rover': 'Land Rover',
+  alfaromeo: 'Alfa Romeo',
+  'alfa romeo': 'Alfa Romeo',
+  astonmartin: 'Aston Martin',
+  'aston martin': 'Aston Martin',
+  rollsroyce: 'Rolls-Royce',
+  'rolls royce': 'Rolls-Royce',
+  'rolls-royce': 'Rolls-Royce',
+  'ram trucks': 'Ram',
+  'am general': 'Hummer',
+  'mini cooper': 'MINI',
+};
+
+const CANONICAL_VEHICLE_MAKE_BY_LOWER = new Map<string, string>(
+  US_VEHICLE_MAKES.filter((m) => m !== OTHER_VEHICLE_MAKE).map((m) => [m.toLowerCase(), m])
+);
+
+/**
+ * Matches a raw make string (including NHTSA uppercase strings or common abbreviations)
+ * to its canonical entry in US_VEHICLE_MAKES, or returns null if unlisted.
+ */
+export function findCanonicalVehicleMake(rawMake: string): string | null {
+  const trimmed = String(rawMake ?? '').trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower === OTHER_VEHICLE_MAKE.toLowerCase()) return null;
+  const direct = CANONICAL_VEHICLE_MAKE_BY_LOWER.get(lower);
+  if (direct) return direct;
+  const aliased = VEHICLE_MAKE_ALIAS_MAP[lower];
+  if (aliased) return aliased;
+  return null;
+}
+
+/**
+ * Maps a stored make string into the dropdown selection + optional custom make text
+ * for the US Make selector with "Other" specify support.
+ */
+export function resolveMakeDropdownState(rawMake: string): {
+  selectValue: string;
+  customMake: string;
+} {
+  const trimmed = String(rawMake ?? '').trim();
+  if (!trimmed) {
+    return { selectValue: '', customMake: '' };
+  }
+  if (trimmed.toLowerCase() === OTHER_VEHICLE_MAKE.toLowerCase()) {
+    return { selectValue: OTHER_VEHICLE_MAKE, customMake: '' };
+  }
+  const canonical = findCanonicalVehicleMake(trimmed);
+  if (canonical) {
+    return { selectValue: canonical, customMake: '' };
+  }
+  return { selectValue: OTHER_VEHICLE_MAKE, customMake: trimmed };
+}
+
+/**
+ * Resolves the effective make string from a dropdown selection and custom "Other" input.
+ * Returns empty string if "Other" is selected without a custom value.
+ */
+export function resolveEffectiveVehicleMake(selectedMake: string, customMake: string): string {
+  const sel = String(selectedMake ?? '').trim();
+  if (!sel) return '';
+  if (sel.toLowerCase() === OTHER_VEHICLE_MAKE.toLowerCase()) {
+    return String(customMake ?? '').trim();
+  }
+  return findCanonicalVehicleMake(sel) ?? sel;
 }
 
 export function parseMileageValue(raw: string | number): number {
@@ -1100,6 +1189,7 @@ export interface BookingValidationResult {
  * before submitting to Firestore so users receive clear field-level guidance instead of opaque errors.
  */
 export function validateBookingSubmission(params: {
+  vin?: string;
   year: string;
   make: string;
   model: string;
@@ -1112,6 +1202,24 @@ export function validateBookingSubmission(params: {
   streetAddress?: string;
   zipCode?: string;
 }): BookingValidationResult {
+  const rawVin = String(params.vin ?? '').trim();
+  if (!rawVin) {
+    return {
+      valid: false,
+      error:
+        'A 17-character VIN is required to submit a quote request so we can verify exact oil capacity and OEM filter fitment.',
+      fieldId: 'vehicleVin',
+    };
+  }
+  if (!isValidVin(rawVin)) {
+    return {
+      valid: false,
+      error:
+        'Please enter a valid 17-character VIN before submitting your quote (VINs never contain the letters I, O, or Q).',
+      fieldId: 'vehicleVin',
+    };
+  }
+
   const yearDigits = String(params.year ?? '').replace(/\D/g, '');
   if (!/^[0-9]{4}$/.test(yearDigits)) {
     return {
@@ -1120,11 +1228,19 @@ export function validateBookingSubmission(params: {
       fieldId: 'vehicleYear',
     };
   }
-  if (!String(params.make ?? '').trim()) {
+  const trimmedMake = String(params.make ?? '').trim();
+  if (!trimmedMake) {
     return {
       valid: false,
-      error: 'Please enter your vehicle make (e.g. Ford, Honda, Toyota).',
+      error: 'Please select your vehicle make (e.g. Ford, Honda, Toyota).',
       fieldId: 'vehicleMake',
+    };
+  }
+  if (trimmedMake.toLowerCase() === OTHER_VEHICLE_MAKE.toLowerCase()) {
+    return {
+      valid: false,
+      error: 'Please specify your vehicle make in the "Specify Make" field.',
+      fieldId: 'vehicleMakeCustom',
     };
   }
   if (!String(params.model ?? '').trim()) {

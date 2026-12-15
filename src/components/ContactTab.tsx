@@ -1,6 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { CalendarCheck, CheckCircle2, Clock, Mail, MapPin, Send, ShieldCheck } from 'lucide-react';
-import { CONTACT_TOPICS } from '../utils/constants';
+import {
+  AlertCircle,
+  CalendarCheck,
+  Car,
+  CheckCircle2,
+  Clock,
+  Mail,
+  MapPin,
+  ScanLine,
+  Send,
+  ShieldCheck,
+} from 'lucide-react';
+import { CONTACT_TOPICS, OTHER_VEHICLE_MAKE } from '../utils/constants';
+import { isValidVin, sanitizeVin } from '../utils/bookingLogic';
 import {
   FREE_TRAVEL_RADIUS_MILES,
   MAX_STANDARD_RADIUS_MILES,
@@ -9,6 +21,7 @@ import {
   validateContactMessageInput,
   type ContactDraftInput,
 } from '../utils/reviewsContactLogic';
+import { VehicleMakeField } from './VehicleMakeField';
 
 interface ContactTabProps {
   onSubmitMessage: (input: ContactDraftInput) => Promise<void>;
@@ -20,21 +33,56 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState<string>(CONTACT_TOPICS[0]);
-  const [vehicle, setVehicle] = useState('');
+  const [vehicleMode, setVehicleMode] = useState<'vin' | 'manual'>('vin');
+  const [vin, setVin] = useState('');
+  const [vehicleYear, setVehicleYear] = useState('');
+  const [vehicleMake, setVehicleMake] = useState('');
+  const [vehicleModel, setVehicleModel] = useState('');
   const [message, setMessage] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sentReceipt, setSentReceipt] = useState<{ name: string; email: string } | null>(null);
 
+  const isQuoteInquiry = topic === 'Quote or Parts Inquiry';
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    const cleanVin = sanitizeVin(vin);
+    if (isQuoteInquiry && !isValidVin(cleanVin)) {
+      setFormError(
+        'A valid 17-character VIN is required to submit a quote or parts inquiry (letters I, O, and Q are not used in VINs).'
+      );
+      document.getElementById('contact-vin')?.focus();
+      return;
+    }
+
+    if (
+      vehicleMode === 'manual' &&
+      vehicleMake.trim().toLowerCase() === OTHER_VEHICLE_MAKE.toLowerCase()
+    ) {
+      setFormError('Please specify your vehicle make in the "Specify Make" field.');
+      document.getElementById('contact-makeCustom')?.focus();
+      return;
+    }
+
+    const manualSummary = [vehicleYear.trim(), vehicleMake.trim(), vehicleModel.trim()]
+      .filter((part) => part && part.toLowerCase() !== OTHER_VEHICLE_MAKE.toLowerCase())
+      .join(' ');
+    const combinedVehicle = [
+      cleanVin ? `VIN: ${cleanVin}` : '',
+      manualSummary,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+      .slice(0, 80);
 
     const draft: ContactDraftInput = {
       name,
       email,
       topic,
-      vehicle,
+      vehicle: combinedVehicle,
       message,
     };
 
@@ -51,7 +99,11 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
       setName('');
       setEmail('');
       setTopic(CONTACT_TOPICS[0]);
-      setVehicle('');
+      setVehicleMode('vin');
+      setVin('');
+      setVehicleYear('');
+      setVehicleMake('');
+      setVehicleModel('');
       setMessage('');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to send your message right now.';
@@ -156,7 +208,7 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
                 </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-4">
                 <div>
                   <label
                     htmlFor="contact-topic"
@@ -167,7 +219,10 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
                   <select
                     id="contact-topic"
                     value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
+                    onChange={(e) => {
+                      setTopic(e.target.value);
+                      setFormError(null);
+                    }}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
                   >
                     {CONTACT_TOPICS.map((t) => (
@@ -178,22 +233,160 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
                   </select>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="contact-vehicle"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                {/* Vehicle Identification (VIN Priority + Make/Model Option) */}
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wide text-charcoal">
+                      Vehicle Details{' '}
+                      {isQuoteInquiry ? (
+                        <span className="text-crimson">(17-Digit VIN Required for Quote *)</span>
+                      ) : (
+                        <span className="font-normal text-slate-500 normal-case">
+                          (Optional — VIN recommended for fastest lookup)
+                        </span>
+                      )}
+                    </span>
+                  </div>
+
+                  <div
+                    role="tablist"
+                    aria-label="Contact vehicle entry method"
+                    className="grid grid-cols-2 gap-1.5 bg-white p-1 rounded-xl border border-slate-200"
                   >
-                    Vehicle Year / Make / Model (Optional)
-                  </label>
-                  <input
-                    id="contact-vehicle"
-                    type="text"
-                    maxLength={80}
-                    value={vehicle}
-                    onChange={(e) => setVehicle(e.target.value)}
-                    placeholder="e.g., 2020 Subaru Outback 2.5L"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
-                  />
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={vehicleMode === 'vin'}
+                      onClick={() => setVehicleMode('vin')}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                        vehicleMode === 'vin'
+                          ? 'bg-crimson text-white shadow-sm'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <ScanLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>17-Digit VIN (Priority)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={vehicleMode === 'manual'}
+                      onClick={() => setVehicleMode('manual')}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                        vehicleMode === 'manual'
+                          ? 'bg-charcoal text-white shadow-sm'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Car className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Year, Make &amp; Model</span>
+                    </button>
+                  </div>
+
+                  {vehicleMode === 'manual' && (
+                    <div className="space-y-3">
+                      <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-950">
+                        <AlertCircle
+                          className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <p className="font-semibold leading-snug">
+                          <strong>Note:</strong> Your <strong>17-character VIN is required</strong>{' '}
+                          when submitting a quote request so we verify exact oil capacity &amp; OEM
+                          filter fitment.
+                        </p>
+                      </div>
+
+                      <div className="grid sm:grid-cols-3 gap-3 items-start">
+                        <div>
+                          <label
+                            htmlFor="contact-year"
+                            className="block text-xs font-bold text-slate-700 mb-1"
+                          >
+                            Year
+                          </label>
+                          <input
+                            id="contact-year"
+                            type="text"
+                            maxLength={4}
+                            value={vehicleYear}
+                            onChange={(e) =>
+                              setVehicleYear(e.target.value.replace(/\D/g, '').slice(0, 4))
+                            }
+                            placeholder="2020"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none tabular-nums"
+                          />
+                        </div>
+                        <VehicleMakeField
+                          id="contact-make"
+                          customInputId="contact-makeCustom"
+                          label="Make"
+                          customLabel="Specify Make"
+                          value={vehicleMake}
+                          onChange={setVehicleMake}
+                          labelClassName="block text-xs font-bold text-slate-700 mb-1"
+                          selectClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                          inputClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                        />
+                        <div>
+                          <label
+                            htmlFor="contact-model"
+                            className="block text-xs font-bold text-slate-700 mb-1"
+                          >
+                            Model
+                          </label>
+                          <input
+                            id="contact-model"
+                            type="text"
+                            maxLength={40}
+                            value={vehicleModel}
+                            onChange={(e) => setVehicleModel(e.target.value)}
+                            placeholder="e.g., Outback"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {(vehicleMode === 'vin' || isQuoteInquiry) && (
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label
+                          htmlFor="contact-vin"
+                          className="block text-xs font-bold text-slate-700"
+                        >
+                          17-Digit VIN {isQuoteInquiry && <span className="text-crimson">*</span>}
+                        </label>
+                        <span
+                          className={`text-xs font-mono font-bold tabular-nums ${
+                            isValidVin(vin)
+                              ? 'text-emerald-700'
+                              : isQuoteInquiry
+                                ? 'text-crimson'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {vin.length}/17 {isQuoteInquiry ? (isValidVin(vin) ? '✓' : 'required') : ''}
+                        </span>
+                      </div>
+                      <input
+                        id="contact-vin"
+                        type="text"
+                        required={isQuoteInquiry}
+                        maxLength={17}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={vin}
+                        onChange={(e) => {
+                          setVin(sanitizeVin(e.target.value));
+                          setFormError(null);
+                        }}
+                        placeholder="e.g., 2HKRW2H58LH601234"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono uppercase tracking-wider text-slate-900 focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 

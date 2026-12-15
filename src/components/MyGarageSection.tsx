@@ -13,15 +13,18 @@ import {
   X,
 } from 'lucide-react';
 import type { GarageVehicle, PackageName } from '../types/booking';
-import { OIL_TYPES, PARTS_OPTIONS } from '../utils/constants';
+import { OIL_TYPES, OTHER_VEHICLE_MAKE, PARTS_OPTIONS } from '../utils/constants';
 import {
+  findCanonicalVehicleMake,
   formatEngineFromNHTSA,
   formatNumberWithCommas,
+  isValidVin,
   parseMileageValue,
   sanitizeVin,
   toTitleCase,
 } from '../utils/bookingLogic';
 import { sanitizeGarageVehicleInput } from '../utils/garageLogic';
+import { VehicleMakeField } from './VehicleMakeField';
 
 interface MyGarageSectionProps {
   vehicles: GarageVehicle[];
@@ -130,8 +133,9 @@ export function MyGarageSection({
       }
       const baseModel = (res.Model || '').trim();
       const trim = (res.Trim || res.Series || '').trim();
+      const rawDecodedMake = (res.Make || '').trim();
       setYear((res.ModelYear || '').trim());
-      setMake(toTitleCase((res.Make || '').trim()));
+      setMake(findCanonicalVehicleMake(rawDecodedMake) || toTitleCase(rawDecodedMake));
       setModel([baseModel, trim].filter(Boolean).join(' ').trim());
       setEngine(formatEngineFromNHTSA(res));
       setDriveType((res.DriveType || '').trim());
@@ -152,8 +156,12 @@ export function MyGarageSection({
       setFormError('Please enter a valid 4-digit vehicle year (e.g. 2020).');
       return;
     }
-    if (!make.trim() || !model.trim()) {
-      setFormError('Please enter both Make and Model.');
+    if (!make.trim() || make.trim().toLowerCase() === OTHER_VEHICLE_MAKE.toLowerCase()) {
+      setFormError('Please select a vehicle Make (or specify your make if you selected Other).');
+      return;
+    }
+    if (!model.trim()) {
+      setFormError('Please enter your vehicle Model.');
       return;
     }
     if (!engine.trim()) {
@@ -250,9 +258,21 @@ export function MyGarageSection({
 
           {/* VIN Auto-Decode Bar */}
           <div className="bg-offwhite rounded-2xl p-4 border border-slate-200">
-            <label htmlFor="garageVin" className="block text-xs font-bold text-navy mb-1.5">
-              17-Digit VIN <span className="font-normal text-slate-500">(Optional — auto-fills specs)</span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label htmlFor="garageVin" className="block text-xs font-bold text-navy">
+                17-Digit VIN{' '}
+                <span className="font-normal text-slate-600">
+                  (Recommended — required when submitting quotes; auto-fills specs)
+                </span>
+              </label>
+              <span
+                className={`text-xs font-mono font-bold tabular-nums ${
+                  isValidVin(vin) ? 'text-emerald-700' : 'text-slate-500'
+                }`}
+              >
+                {vin.length}/17
+              </span>
+            </div>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
                 id="garageVin"
@@ -276,7 +296,7 @@ export function MyGarageSection({
           </div>
 
           {/* Core Vehicle Fields */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
             <div>
               <label htmlFor="garageYear" className="block text-xs font-bold text-navy mb-1">
                 Year *
@@ -292,20 +312,18 @@ export function MyGarageSection({
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
               />
             </div>
-            <div>
-              <label htmlFor="garageMake" className="block text-xs font-bold text-navy mb-1">
-                Make *
-              </label>
-              <input
-                id="garageMake"
-                type="text"
-                required
-                value={make}
-                onChange={(e) => setMake(e.target.value)}
-                placeholder="Honda"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-              />
-            </div>
+            <VehicleMakeField
+              id="garageMake"
+              customInputId="garageMakeCustom"
+              label="Make"
+              customLabel="Specify Make"
+              required
+              value={make}
+              onChange={setMake}
+              labelClassName="block text-xs font-bold text-navy mb-1"
+              selectClassName="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              inputClassName="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+            />
             <div>
               <label htmlFor="garageModel" className="block text-xs font-bold text-navy mb-1">
                 Model &amp; Trim *

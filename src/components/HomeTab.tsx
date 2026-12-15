@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   Award,
   CalendarCheck,
@@ -9,6 +10,7 @@ import {
   Droplets,
   Gift,
   MapPin,
+  ScanLine,
   ShieldCheck,
   Sparkles,
   Users,
@@ -17,9 +19,10 @@ import {
 } from 'lucide-react';
 import type { SiteBranding, TabKey, WebsiteReview } from '../types/booking';
 import {
-  COMMON_VEHICLE_MAKES,
   DEFAULT_HERO_PHOTO_URL,
+  OTHER_VEHICLE_MAKE,
 } from '../utils/constants';
+import { isValidVin, sanitizeVin } from '../utils/bookingLogic';
 import {
   FREE_TRAVEL_RADIUS_MILES,
   MAX_STANDARD_RADIUS_MILES,
@@ -28,8 +31,11 @@ import {
 import type { ReviewDraftInput } from '../utils/reviewsContactLogic';
 import type { NavigateOptions } from './Header';
 import { TestimonialsSection } from './TestimonialsTab';
+import { VehicleMakeField } from './VehicleMakeField';
 
 export interface HeroQuickBookingInput {
+  entryMode: 'vin' | 'manual';
+  vin?: string;
   year: string;
   make: string;
   model: string;
@@ -59,20 +65,54 @@ export function HomeTab({
   onQuickBookService,
   onNavigate,
 }: HomeTabProps) {
+  const [entryMode, setEntryMode] = useState<'vin' | 'manual'>('vin');
+  const [vin, setVin] = useState('');
   const [year, setYear] = useState('2022');
   const [make, setMake] = useState('Toyota');
   const [model, setModel] = useState('');
   const [serviceChoice, setServiceChoice] =
     useState<HeroQuickBookingInput['serviceChoice']>('full');
   const [locationHint, setLocationHint] = useState('');
+  const [widgetError, setWidgetError] = useState<string | null>(null);
 
   const heroImageUrl = siteBranding.bannerDataUrl || DEFAULT_HERO_PHOTO_URL;
 
   const handleWidgetSubmit = (e: FormEvent) => {
     e.preventDefault();
+    setWidgetError(null);
+
+    if (entryMode === 'vin') {
+      const cleanVin = sanitizeVin(vin);
+      if (cleanVin.length > 0 && !isValidVin(cleanVin)) {
+        setWidgetError(
+          `Please enter all 17 VIN characters (${cleanVin.length}/17 entered — letters I, O, and Q are not used).`
+        );
+        document.getElementById('hero-vehicle-vin')?.focus();
+        return;
+      }
+      onQuickSchedule({
+        entryMode: 'vin',
+        vin: cleanVin,
+        year: '',
+        make: '',
+        model: '',
+        serviceChoice,
+        locationHint: locationHint.trim(),
+      });
+      return;
+    }
+
+    if (make.trim().toLowerCase() === OTHER_VEHICLE_MAKE.toLowerCase()) {
+      setWidgetError('Please specify your vehicle make before continuing.');
+      document.getElementById('hero-vehicle-makeCustom')?.focus();
+      return;
+    }
+
     onQuickSchedule({
+      entryMode: 'manual',
+      vin: '',
       year,
-      make,
+      make: make.trim(),
       model: model.trim(),
       serviceChoice,
       locationHint: locationHint.trim(),
@@ -171,67 +211,180 @@ export function HomeTab({
                   <Car className="w-7 h-7 text-crimson-light shrink-0" aria-hidden="true" />
                 </div>
 
-                <form onSubmit={handleWidgetSubmit} className="p-6 space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor="hero-vehicle-year"
-                        className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
-                      >
-                        Year
-                      </label>
-                      <select
-                        id="hero-vehicle-year"
-                        value={year}
-                        onChange={(e) => setYear(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
-                      >
-                        {VEHICLE_YEARS.map((yr) => (
-                          <option key={yr} value={yr}>
-                            {yr}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="hero-vehicle-make"
-                        className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
-                      >
-                        Make
-                      </label>
-                      <select
-                        id="hero-vehicle-make"
-                        value={make}
-                        onChange={(e) => setMake(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
-                      >
-                        {COMMON_VEHICLE_MAKES.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
+                <form onSubmit={handleWidgetSubmit} className="p-6 space-y-4" noValidate>
+                  {/* Priority Entry Mode Switcher: VIN (Priority) vs Year/Make/Model */}
                   <div>
-                    <label
-                      htmlFor="hero-vehicle-model"
-                      className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                    <div
+                      role="tablist"
+                      aria-label="Vehicle identification method"
+                      className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200"
                     >
-                      Model <span className="font-normal text-slate-400">(e.g., Camry, F-150, Outback)</span>
-                    </label>
-                    <input
-                      id="hero-vehicle-model"
-                      type="text"
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      placeholder="Enter vehicle model"
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
-                    />
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={entryMode === 'vin'}
+                        onClick={() => {
+                          setEntryMode('vin');
+                          setWidgetError(null);
+                        }}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                          entryMode === 'vin'
+                            ? 'bg-crimson text-white shadow-sm'
+                            : 'text-slate-700 hover:text-charcoal hover:bg-white/70'
+                        }`}
+                      >
+                        <ScanLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>17-Digit VIN</span>
+                        <span
+                          className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded font-black ${
+                            entryMode === 'vin'
+                              ? 'bg-white/20 text-white'
+                              : 'bg-crimson/10 text-crimson'
+                          }`}
+                        >
+                          Priority
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={entryMode === 'manual'}
+                        onClick={() => {
+                          setEntryMode('manual');
+                          setWidgetError(null);
+                        }}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                          entryMode === 'manual'
+                            ? 'bg-charcoal text-white shadow-sm'
+                            : 'text-slate-700 hover:text-charcoal hover:bg-white/70'
+                        }`}
+                      >
+                        <Car className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Year, Make &amp; Model</span>
+                      </button>
+                    </div>
                   </div>
+
+                  {entryMode === 'vin' ? (
+                    <div className="space-y-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="hero-vehicle-vin"
+                          className="block text-xs font-extrabold uppercase tracking-wide text-charcoal"
+                        >
+                          17-Digit VIN <span className="text-crimson">*</span>
+                        </label>
+                        <span
+                          className={`text-xs font-mono font-bold tabular-nums ${
+                            vin.length === 17 ? 'text-emerald-700' : 'text-slate-500'
+                          }`}
+                        >
+                          {vin.length}/17
+                        </span>
+                      </div>
+                      <input
+                        id="hero-vehicle-vin"
+                        type="text"
+                        maxLength={17}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={vin}
+                        onChange={(e) => {
+                          setVin(sanitizeVin(e.target.value));
+                          setWidgetError(null);
+                        }}
+                        placeholder="e.g., 2HKRW2H58LH601234"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono uppercase tracking-wider text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                      />
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        <strong>Recommended (Fastest):</strong> Auto-decodes your exact engine, oil
+                        capacity &amp; OEM filter fitment. A 17-character VIN is required to submit
+                        a quote.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2.5 flex items-start gap-2 text-[11px] text-amber-950">
+                        <AlertCircle
+                          className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <p className="leading-snug">
+                          <strong>Heads up:</strong> You can start with Year, Make &amp; Model now,
+                          but your <strong>17-character VIN will be required</strong> when
+                          submitting your quote request.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label
+                            htmlFor="hero-vehicle-year"
+                            className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                          >
+                            Year
+                          </label>
+                          <select
+                            id="hero-vehicle-year"
+                            value={year}
+                            onChange={(e) => setYear(e.target.value)}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                          >
+                            {VEHICLE_YEARS.map((yr) => (
+                              <option key={yr} value={yr}>
+                                {yr}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <VehicleMakeField
+                          id="hero-vehicle-make"
+                          customInputId="hero-vehicle-makeCustom"
+                          label="Make"
+                          customLabel="Specify Make"
+                          required
+                          value={make}
+                          onChange={(nextMake) => {
+                            setMake(nextMake);
+                            setWidgetError(null);
+                          }}
+                          labelClassName="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                          selectClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                          inputClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="hero-vehicle-model"
+                          className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1"
+                        >
+                          Model{' '}
+                          <span className="font-normal text-slate-400">
+                            (e.g., Camry, F-150, Outback)
+                          </span>
+                        </label>
+                        <input
+                          id="hero-vehicle-model"
+                          type="text"
+                          value={model}
+                          onChange={(e) => setModel(e.target.value)}
+                          placeholder="Enter vehicle model"
+                          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {widgetError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2 text-xs font-bold text-crimson"
+                    >
+                      {widgetError}
+                    </div>
+                  )}
 
                   <div>
                     <label

@@ -15,6 +15,7 @@ import {
   createEmptyBookingDraft,
   filterAppointmentsByLookup,
   findActiveQuoteBannerTarget,
+  findCanonicalVehicleMake,
   formatBookingSubmitError,
   formatEngineFromNHTSA,
   formatPartBrandPreferences,
@@ -24,8 +25,11 @@ import {
   hasSubstantialBookingDraft,
   isMechanicProvidingParts,
   isQuoteNewlyReadyOrUpdated,
+  isValidVin,
   parseMileageValue,
+  resolveEffectiveVehicleMake,
   resolveInvoiceBrand,
+  resolveMakeDropdownState,
   sanitizeAppointmentInput,
   sanitizeBookingDraft,
   sanitizeVin,
@@ -36,6 +40,8 @@ import {
   DEFAULT_BRAND_PREFERENCE,
   OEM_PART_OPTION,
   OTHER_BRAND_OPTION,
+  OTHER_VEHICLE_MAKE,
+  US_VEHICLE_MAKES,
   ZERO_LABOR_ADDONS,
 } from './constants';
 import type { Appointment } from '../types/booking';
@@ -661,8 +667,9 @@ test('Customer optional service removal drops air filter and/or individual wiper
   assert.equal(dropCustomerWipers.totalQuote, 110);
 });
 
-test('validateBookingSubmission catches short phone, short address, invalid year, and whitespace fields before Firestore write', () => {
+test('validateBookingSubmission enforces required 17-char VIN, specified make, phone, address, and year before Firestore write', () => {
   const validInput = {
+    vin: '2HKRW2H58LH601234',
     year: '2020',
     make: 'Honda',
     model: 'CR-V',
@@ -675,6 +682,29 @@ test('validateBookingSubmission catches short phone, short address, invalid year
   };
 
   assert.equal(validateBookingSubmission(validInput).valid, true);
+
+  // Missing VIN is blocked with vehicleVin fieldId
+  const missingVin = validateBookingSubmission({ ...validInput, vin: '' });
+  assert.equal(missingVin.valid, false);
+  assert.equal(missingVin.fieldId, 'vehicleVin');
+
+  // Short VIN (< 17 chars) is blocked
+  const shortVin = validateBookingSubmission({ ...validInput, vin: '2HKRW2H58LH6' });
+  assert.equal(shortVin.valid, false);
+  assert.equal(shortVin.fieldId, 'vehicleVin');
+
+  // VIN with illegal characters (I, O, Q) is blocked
+  const illegalVin = validateBookingSubmission({ ...validInput, vin: '2HKRW2H58LH60I234' });
+  assert.equal(illegalVin.valid, false);
+  assert.equal(illegalVin.fieldId, 'vehicleVin');
+
+  // Literal "Other" without specifying the custom make fails and focuses vehicleMakeCustom
+  const unspecifiedOther = validateBookingSubmission({
+    ...validInput,
+    make: OTHER_VEHICLE_MAKE,
+  });
+  assert.equal(unspecifiedOther.valid, false);
+  assert.equal(unspecifiedOther.fieldId, 'vehicleMakeCustom');
 
   // Short address fails before Firestore write
   const shortAddr = validateBookingSubmission({ ...validInput, address: 'Lehi' });
@@ -720,6 +750,71 @@ test('validateBookingSubmission catches short phone, short address, invalid year
   const blankName = validateBookingSubmission({ ...validInput, customerName: '   ' });
   assert.equal(blankName.valid, false);
   assert.equal(blankName.fieldId, 'customerName');
+});
+
+test('US_VEHICLE_MAKES covers full US automakers list and make/VIN helpers resolve NHTSA and custom makes', () => {
+  assert.ok(US_VEHICLE_MAKES.length >= 60);
+  assert.equal(US_VEHICLE_MAKES[US_VEHICLE_MAKES.length - 1], OTHER_VEHICLE_MAKE);
+  for (const brand of [
+    'Acura',
+    'Audi',
+    'BMW',
+    'Buick',
+    'Cadillac',
+    'Chevrolet',
+    'Chrysler',
+    'Ford',
+    'Genesis',
+    'Infiniti',
+    'Lincoln',
+    'Lucid',
+    'Mercedes-Benz',
+    'MINI',
+    'Mitsubishi',
+    'Polestar',
+    'Pontiac',
+    'Porsche',
+    'Rivian',
+    'Saturn',
+    'Scion',
+    'Subaru',
+    'Tesla',
+    'Toyota',
+    'VinFast',
+    'Volkswagen',
+    'Volvo',
+  ]) {
+    assert.ok(US_VEHICLE_MAKES.includes(brand as (typeof US_VEHICLE_MAKES)[number]), `Missing ${brand}`);
+  }
+
+  assert.equal(isValidVin('1FTEW1EP5JFA12345'), true);
+  assert.equal(isValidVin('1ftew1ep5jfa12345'), true);
+  assert.equal(isValidVin('1FTEW1EP5JFA1234'), false);
+  assert.equal(isValidVin('1FTEW1EP5JFA1234O'), false);
+
+  assert.equal(findCanonicalVehicleMake('HONDA'), 'Honda');
+  assert.equal(findCanonicalVehicleMake('MERCEDES-BENZ'), 'Mercedes-Benz');
+  assert.equal(findCanonicalVehicleMake('VW'), 'Volkswagen');
+  assert.equal(findCanonicalVehicleMake('chevy'), 'Chevrolet');
+  assert.equal(findCanonicalVehicleMake('DeLorean'), null);
+
+  assert.deepEqual(resolveMakeDropdownState(''), { selectValue: '', customMake: '' });
+  assert.deepEqual(resolveMakeDropdownState('MERCEDES BENZ'), {
+    selectValue: 'Mercedes-Benz',
+    customMake: '',
+  });
+  assert.deepEqual(resolveMakeDropdownState('Other'), {
+    selectValue: OTHER_VEHICLE_MAKE,
+    customMake: '',
+  });
+  assert.deepEqual(resolveMakeDropdownState('DeLorean'), {
+    selectValue: OTHER_VEHICLE_MAKE,
+    customMake: 'DeLorean',
+  });
+
+  assert.equal(resolveEffectiveVehicleMake('Honda', ''), 'Honda');
+  assert.equal(resolveEffectiveVehicleMake('Other', '  DeLorean  '), 'DeLorean');
+  assert.equal(resolveEffectiveVehicleMake('Other', '   '), '');
 });
 
 test('sanitizeAppointmentInput normalizes addons, unpaired referrals, malformed code/year, and undefined strings safely', () => {

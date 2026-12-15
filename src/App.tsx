@@ -76,6 +76,7 @@ import {
   sanitizeAppointmentInput,
   sanitizeBookingDraft,
   sanitizeQuoteLineItems,
+  sanitizeVin,
   splitFullName,
   type CustomerQuoteRemovalResult,
 } from './utils/bookingLogic';
@@ -938,28 +939,39 @@ export default function App() {
           : [];
 
       const parsedHint = input.locationHint ? splitServiceAddress(input.locationHint) : null;
+      const cleanHeroVin = sanitizeVin(input.vin || '');
       setSelectedPackage(nextPkg);
-      setBookingDraft((prev) => ({
-        ...prev,
-        year: input.year || prev.year,
-        make: input.make || prev.make,
-        model: input.model || prev.model,
-        streetAddress: parsedHint?.streetAddress || prev.streetAddress,
-        zipCode: parsedHint?.zipCode || prev.zipCode,
-        inferredCity: parsedHint?.city || prev.inferredCity,
-        inferredState: parsedHint?.state || prev.inferredState,
-        selectedAddressCoords: null,
-        address: input.locationHint || prev.address,
-        selectedAddons: nextAddons.length > 0 ? nextAddons : prev.selectedAddons,
-      }));
+      setBookingDraft((prev) => {
+        const vinChanged = cleanHeroVin && cleanHeroVin !== prev.vin;
+        return {
+          ...prev,
+          vin: cleanHeroVin || prev.vin,
+          year: input.entryMode === 'manual' ? input.year || prev.year : vinChanged ? '' : prev.year,
+          make: input.entryMode === 'manual' ? input.make || prev.make : vinChanged ? '' : prev.make,
+          model: input.entryMode === 'manual' ? input.model || prev.model : vinChanged ? '' : prev.model,
+          engine: vinChanged ? '' : prev.engine,
+          decodedSpecs: vinChanged ? null : prev.decodedSpecs,
+          streetAddress: parsedHint?.streetAddress || prev.streetAddress,
+          zipCode: parsedHint?.zipCode || prev.zipCode,
+          inferredCity: parsedHint?.city || prev.inferredCity,
+          inferredState: parsedHint?.state || prev.inferredState,
+          selectedAddressCoords: null,
+          address: input.locationHint || prev.address,
+          selectedAddons: nextAddons.length > 0 ? nextAddons : prev.selectedAddons,
+        };
+      });
       setActiveTab('book-now');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       const vehicleLabel = [input.year, input.make, input.model].filter(Boolean).join(' ');
-      showToast(
-        vehicleLabel
-          ? `Pre-filled ${vehicleLabel} — finish your details below to book!`
-          : `Selected ${nextPkg} — finish your details below to book!`
-      );
+      if (cleanHeroVin) {
+        showToast(`VIN ${cleanHeroVin} carried over — decoding your vehicle specs below!`);
+      } else if (vehicleLabel) {
+        showToast(
+          `Pre-filled ${vehicleLabel} — add your 17-digit VIN below to submit your quote!`
+        );
+      } else {
+        showToast(`Selected ${nextPkg} — enter your 17-digit VIN below to request a quote!`);
+      }
     },
     [showToast]
   );
