@@ -176,9 +176,20 @@ export function Footer({ siteBranding, onNavigate }: FooterProps) {
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-charcoal-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+        <div className="mt-10 pt-6 border-t border-charcoal-border flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-400 text-center md:text-left">
           <p>&copy; {new Date().getFullYear()} Skip The Shop L.L.C. All rights reserved.</p>
           <p>Mobile Automotive Oil &amp; Maintenance Service · Northern Utah</p>
+          <p>
+            Built and maintained by{' '}
+            <a
+              href="https://aubaindesign.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-slate-200 hover:text-crimson-light underline underline-offset-4 decoration-slate-600 hover:decoration-crimson-light transition-colors"
+            >
+              Aubain Design and Digital
+            </a>
+          </p>
         </div>
       </div>
     </footer>
