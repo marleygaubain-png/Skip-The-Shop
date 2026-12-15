@@ -4,27 +4,32 @@ import crypto from 'node:crypto';
  * Server-side Owner Portal Authentication API (/api/owner-auth)
  *
  * Security design:
- * - Never hardcodes credentials in source code or client bundles.
- * - Reads OWNER_PORTAL_USERNAME and OWNER_PORTAL_PASSWORD from server-side process.env.
- * - When process.env.OWNER_PORTAL_PASSWORD is not yet set, supports a one-time first-run
- *   setup/claim action that atomically hashes the owner-chosen password using scrypt and
- *   locks itself immediately against re-claim. A configured process.env passcode always
- *   overrides any runtime claimed credential.
- * - Issues HMAC-SHA256 signed Bearer tokens (8-hour expiry) verified on the server and
- *   held strictly in client memory (never localStorage/sessionStorage).
+ * - Restricts Owner Portal access strictly to the two authorized accounts:
+ *     1. MarleyA — Website Maintenance
+ *     2. RyanG   — Owner & Operator
+ * - Public self-signup / first-time account creation is permanently disabled.
+ * - Passwords are verified strictly on the server against salted scrypt hashes
+ *   (or optional server-side process.env overrides: OWNER_MAINTENANCE_PASSWORD /
+ *   OWNER_OPERATOR_PASSWORD). No plaintext passwords are stored in source code
+ *   or shipped to client bundles.
+ * - Issues HMAC-SHA256 signed Bearer tokens (8-hour expiry) verified on the server
+ *   and held strictly in client memory (never localStorage/sessionStorage).
  * - Enforces per-IP brute-force rate limiting on failed login attempts.
  */
+
+export type OwnerRoleTitle = 'Website Maintenance' | 'Owner & Operator';
 
 export interface OwnerAuthExecutionResult {
   status: number;
   body: Record<string, unknown>;
 }
 
-interface StoredOwnerCredential {
+interface AuthorizedOwnerAccount {
   username: string;
+  roleTitle: OwnerRoleTitle;
+  envPasswordKey: 'OWNER_MAINTENANCE_PASSWORD' | 'OWNER_OPERATOR_PASSWORD';
   saltHex: string;
   hashHex: string;
-  claimedAt: number;
 }
 
 interface LoginAttemptBucket {
@@ -34,7 +39,6 @@ interface LoginAttemptBucket {
 
 interface OwnerAuthState {
   sessionSecret: Buffer;
-  claimedCredential: StoredOwnerCredential | null;
   revokedJtis: Map<string, number>;
   loginAttempts: Map<string, LoginAttemptBucket>;
 }
@@ -42,10 +46,25 @@ interface OwnerAuthState {
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
 const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const LOGIN_MAX_FAILURES = 10;
-const MIN_USERNAME_LEN = 2;
-const MAX_USERNAME_LEN = 64;
-const MIN_PASSWORD_LEN = 6;
-const MAX_PASSWORD_LEN = 128;
+
+const AUTHORIZED_OWNER_ACCOUNTS: readonly AuthorizedOwnerAccount[] = [
+  {
+    username: 'MarleyA',
+    roleTitle: 'Website Maintenance',
+    envPasswordKey: 'OWNER_MAINTENANCE_PASSWORD',
+    saltHex: '27ec62a42d803075774e93f33a7be511',
+    hashHex:
+      'ff4af26131af07018530b89ee7fdb26aae47b523c8155dec8c24147cd1ffaf6d034e400fc1343b60e85b1a2e37493e00943ff04ba1d6491609dfd2d8a6d84676',
+  },
+  {
+    username: 'RyanG',
+    roleTitle: 'Owner & Operator',
+    envPasswordKey: 'OWNER_OPERATOR_PASSWORD',
+    saltHex: '17e96f03484b96287b99eaebf40b8cb6',
+    hashHex:
+      '18d7d4d136bde84ac1c4a7d70ec2da71fa74a73ed589fc6bbb7875d6d1052b12d36a7727e94470314aa6920f12581be4f49d9fcbfe065cab90f14ed48f0a6a06',
+  },
+];
 
 function createFallbackRandomSecret(): Buffer {
   return crypto.randomBytes(32);
@@ -53,29 +72,35 @@ function createFallbackRandomSecret(): Buffer {
 
 const state: OwnerAuthState = {
   sessionSecret: createFallbackRandomSecret(),
-  claimedCredential: null,
   revokedJtis: new Map(),
   loginAttempts: new Map(),
 };
 
+function hasEnvPasswordOverride(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return AUTHORIZED_OWNER_ACCOUNTS.some((acc) => Boolean((env[acc.envPasswordKey] || '').trim()));
+}
+
 /**
  * Resolves the HMAC signing key for Owner Portal Bearer tokens.
  * - Uses OWNER_SESSION_SECRET if configured (>= 16 chars).
- * - Otherwise, when OWNER_PORTAL_USERNAME + OWNER_PORTAL_PASSWORD are configured in server env,
- *   derives a deterministic 256-bit key so independent serverless functions (e.g. /api/owner-auth
- *   and /api/send-email on Vercel) verify tokens identically across cold starts.
- * - Falls back to the per-process random secret for local first-run claimed sessions.
+ * - Otherwise, when OWNER_MAINTENANCE_PASSWORD or OWNER_OPERATOR_PASSWORD is configured
+ *   in server env, derives a deterministic 256-bit key so independent serverless functions
+ *   (e.g. /api/owner-auth and /api/send-email on Vercel) verify tokens identically across cold starts.
+ * - Falls back to the per-process random 256-bit secret (never a hardcoded constant).
  */
-function getSessionSecret(): Buffer {
-  const envSecret = (process.env.OWNER_SESSION_SECRET || '').trim();
+function getSessionSecret(env: Record<string, string | undefined> = process.env): Buffer {
+  const envSecret = (env.OWNER_SESSION_SECRET || '').trim();
   if (envSecret.length >= 16) {
     return crypto.createHash('sha256').update(envSecret).digest();
   }
-  const envCreds = getEnvCredentials();
-  if (envCreds) {
+  const maintPass = (env.OWNER_MAINTENANCE_PASSWORD || '').trim();
+  const opPass = (env.OWNER_OPERATOR_PASSWORD || '').trim();
+  if (maintPass || opPass) {
     return crypto
       .createHash('sha256')
-      .update(`sts-owner-session-v1:${envCreds.username.toLowerCase()}:${envCreds.password}`)
+      .update(`sts-owner-session-v2:${maintPass}:${opPass}`)
       .digest();
   }
   return state.sessionSecret;
@@ -84,17 +109,8 @@ function getSessionSecret(): Buffer {
 /** Exposed strictly for unit testing isolated auth states. */
 export function __resetOwnerAuthStateForTests(): void {
   state.sessionSecret = createFallbackRandomSecret();
-  state.claimedCredential = null;
   state.revokedJtis.clear();
   state.loginAttempts.clear();
-}
-
-function getEnvCredentials(): { username: string; password: string } | null {
-  const envPassword = (process.env.OWNER_PORTAL_PASSWORD || '').trim();
-  if (!envPassword) return null;
-  const envUsername = (process.env.OWNER_PORTAL_USERNAME || '').trim();
-  if (!envUsername) return null;
-  return { username: envUsername, password: envPassword };
 }
 
 function hashPasswordScrypt(password: string, saltHex: string): Buffer {
@@ -122,6 +138,48 @@ function normalizeUsername(raw: unknown): string {
 function normalizePassword(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw.trim();
+}
+
+function findAuthorizedAccountByUsername(username: string): AuthorizedOwnerAccount | null {
+  const lowered = username.toLowerCase();
+  for (const account of AUTHORIZED_OWNER_ACCOUNTS) {
+    if (account.username.toLowerCase() === lowered) {
+      return account;
+    }
+  }
+  return null;
+}
+
+function verifyAuthorizedCredentials(
+  username: string,
+  password: string,
+  env: Record<string, string | undefined> = process.env
+): AuthorizedOwnerAccount | null {
+  const loweredUser = username.toLowerCase();
+  let matched: AuthorizedOwnerAccount | null = null;
+
+  // Always check all authorized accounts without short-circuiting to avoid username timing leaks
+  for (const account of AUTHORIZED_OWNER_ACCOUNTS) {
+    const userOk = timingSafeStringEqual(loweredUser, account.username.toLowerCase());
+    const envOverride = (env[account.envPasswordKey] || '').trim();
+    let passOk = false;
+
+    if (envOverride) {
+      passOk = timingSafeStringEqual(password, envOverride);
+    } else {
+      const candidateHash = hashPasswordScrypt(password, account.saltHex);
+      const storedHash = Buffer.from(account.hashHex, 'hex');
+      passOk =
+        candidateHash.length === storedHash.length &&
+        crypto.timingSafeEqual(candidateHash, storedHash);
+    }
+
+    if (userOk && passOk) {
+      matched = account;
+    }
+  }
+
+  return matched;
 }
 
 function pruneExpiredRevocations(now: number): void {
@@ -158,11 +216,15 @@ function clearLoginFailures(clientIp: string): void {
   state.loginAttempts.delete(clientIp);
 }
 
-function signSessionToken(username: string, now: number): { token: string; expiresAt: number } {
+function signSessionToken(
+  account: AuthorizedOwnerAccount,
+  now: number
+): { token: string; expiresAt: number } {
   const expiresAt = now + SESSION_TTL_MS;
   const payload = {
-    sub: username,
+    sub: account.username,
     role: 'owner',
+    roleTitle: account.roleTitle,
     jti: crypto.randomBytes(16).toString('hex'),
     iat: now,
     exp: expiresAt,
@@ -190,7 +252,9 @@ export function extractBearerToken(authorizationHeader?: string | string[]): str
 export function verifySessionToken(
   token: string | null,
   now = Date.now()
-): { valid: true; username: string; jti: string; exp: number } | { valid: false } {
+):
+  | { valid: true; username: string; roleTitle: OwnerRoleTitle; jti: string; exp: number }
+  | { valid: false } {
   if (!token) return { valid: false };
   const parts = token.split('.');
   if (parts.length !== 2) return { valid: false };
@@ -221,6 +285,10 @@ export function verifySessionToken(
     ) {
       return { valid: false };
     }
+    const account = findAuthorizedAccountByUsername(parsed.sub);
+    if (!account) {
+      return { valid: false };
+    }
     if (parsed.exp <= now) {
       return { valid: false };
     }
@@ -228,14 +296,20 @@ export function verifySessionToken(
     if (state.revokedJtis.has(parsed.jti)) {
       return { valid: false };
     }
-    return { valid: true, username: parsed.sub, jti: parsed.jti, exp: parsed.exp };
+    return {
+      valid: true,
+      username: account.username,
+      roleTitle: account.roleTitle,
+      jti: parsed.jti,
+      exp: parsed.exp,
+    };
   } catch {
     return { valid: false };
   }
 }
 
 export function isOwnerAuthConfigured(): boolean {
-  return Boolean(getEnvCredentials() || state.claimedCredential);
+  return true;
 }
 
 export function executeOwnerAuthStatus(params: {
@@ -243,14 +317,12 @@ export function executeOwnerAuthStatus(params: {
   now?: number;
 }): OwnerAuthExecutionResult {
   const now = params.now ?? Date.now();
-  const envCreds = getEnvCredentials();
-  const configured = Boolean(envCreds || state.claimedCredential);
-  const configSource = envCreds ? 'env' : state.claimedCredential ? 'claimed' : 'unconfigured';
+  const configSource = hasEnvPasswordOverride() ? 'env' : 'authorized';
 
   const token = extractBearerToken(params.authorizationHeader);
   const verified = verifySessionToken(token, now);
 
-  if (verified.valid && configured) {
+  if (verified.valid) {
     return {
       status: 200,
       body: {
@@ -258,6 +330,7 @@ export function executeOwnerAuthStatus(params: {
         configSource,
         authenticated: true,
         username: verified.username,
+        roleTitle: verified.roleTitle,
         expiresAt: verified.exp,
       },
     };
@@ -266,10 +339,11 @@ export function executeOwnerAuthStatus(params: {
   return {
     status: 200,
     body: {
-      configured,
+      configured: true,
       configSource,
       authenticated: false,
       username: null,
+      roleTitle: null,
     },
   };
 }
@@ -299,52 +373,11 @@ export function executeOwnerAuthPost(params: {
     };
   }
 
-  if (action === 'setup') {
-    if (getEnvCredentials() || state.claimedCredential) {
-      return {
-        status: 409,
-        body: {
-          error: 'Owner credentials are already configured. Please sign in with your Owner Login.',
-        },
-      };
-    }
-
-    const username = normalizeUsername(bodyObj.username);
-    const password = normalizePassword(bodyObj.password);
-
-    if (username.length < MIN_USERNAME_LEN || username.length > MAX_USERNAME_LEN) {
-      return {
-        status: 400,
-        body: { error: `Owner Login must be between ${MIN_USERNAME_LEN} and ${MAX_USERNAME_LEN} characters.` },
-      };
-    }
-    if (password.length < MIN_PASSWORD_LEN || password.length > MAX_PASSWORD_LEN) {
-      return {
-        status: 400,
-        body: { error: `Password must be at least ${MIN_PASSWORD_LEN} characters.` },
-      };
-    }
-
-    const saltHex = crypto.randomBytes(16).toString('hex');
-    const hashHex = hashPasswordScrypt(password, saltHex).toString('hex');
-
-    state.claimedCredential = {
-      username,
-      saltHex,
-      hashHex,
-      claimedAt: now,
-    };
-
-    const { token, expiresAt } = signSessionToken(username, now);
+  if (action === 'setup' || action === 'signup' || action === 'register') {
     return {
-      status: 201,
+      status: 403,
       body: {
-        authenticated: true,
-        configured: true,
-        configSource: 'claimed',
-        username,
-        token,
-        expiresAt,
+        error: 'Owner Portal sign-up is disabled. Only authorized accounts may sign in.',
       },
     };
   }
@@ -359,19 +392,6 @@ export function executeOwnerAuthPost(params: {
       };
     }
 
-    const envCreds = getEnvCredentials();
-    const claimed = state.claimedCredential;
-
-    if (!envCreds && !claimed) {
-      return {
-        status: 412,
-        body: {
-          configured: false,
-          error: 'Owner credentials have not been initialized yet. Complete first-time setup first.',
-        },
-      };
-    }
-
     const username = normalizeUsername(bodyObj.username);
     const password = normalizePassword(bodyObj.password);
 
@@ -382,32 +402,8 @@ export function executeOwnerAuthPost(params: {
       };
     }
 
-    let isMatch = false;
-    let matchedUsername = username;
-
-    if (envCreds) {
-      const userOk = timingSafeStringEqual(
-        username.toLowerCase(),
-        envCreds.username.toLowerCase()
-      );
-      const passOk = timingSafeStringEqual(password, envCreds.password);
-      isMatch = userOk && passOk;
-      matchedUsername = envCreds.username;
-    } else if (claimed) {
-      const userOk = timingSafeStringEqual(
-        username.toLowerCase(),
-        claimed.username.toLowerCase()
-      );
-      const candidateHash = hashPasswordScrypt(password, claimed.saltHex);
-      const storedHash = Buffer.from(claimed.hashHex, 'hex');
-      const passOk =
-        candidateHash.length === storedHash.length &&
-        crypto.timingSafeEqual(candidateHash, storedHash);
-      isMatch = userOk && passOk;
-      matchedUsername = claimed.username;
-    }
-
-    if (!isMatch) {
+    const matchedAccount = verifyAuthorizedCredentials(username, password);
+    if (!matchedAccount) {
       recordLoginFailure(params.clientIp, now);
       return {
         status: 401,
@@ -416,15 +412,16 @@ export function executeOwnerAuthPost(params: {
     }
 
     clearLoginFailures(params.clientIp);
-    const { token, expiresAt } = signSessionToken(matchedUsername, now);
+    const { token, expiresAt } = signSessionToken(matchedAccount, now);
 
     return {
       status: 200,
       body: {
         authenticated: true,
         configured: true,
-        configSource: envCreds ? 'env' : 'claimed',
-        username: matchedUsername,
+        configSource: hasEnvPasswordOverride() ? 'env' : 'authorized',
+        username: matchedAccount.username,
+        roleTitle: matchedAccount.roleTitle,
         token,
         expiresAt,
       },
@@ -433,7 +430,7 @@ export function executeOwnerAuthPost(params: {
 
   return {
     status: 400,
-    body: { error: 'Unsupported auth action. Expected login, setup, or logout.' },
+    body: { error: 'Unsupported auth action. Expected login or logout.' },
   };
 }
 

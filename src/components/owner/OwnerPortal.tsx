@@ -513,7 +513,8 @@ export function OwnerPortal({
                     }`}
                   />
                   <span className="truncate">
-                    Signed in as <strong className="text-white">{ownerSession.username}</strong>
+                    Signed in as <strong className="text-white">{ownerSession.username}</strong>{' '}
+                    <span className="text-slate-300">({ownerSession.roleTitle})</span>
                     {isVerifiedOwner ? ` · Cloud Sync (${user?.email})` : ' · Local Dispatch Sync'}
                   </span>
                 </div>

@@ -185,12 +185,12 @@ function getStatelessOwnerSecret(
   if (envSecret.length >= 16) {
     return crypto.createHash('sha256').update(envSecret).digest();
   }
-  const envUser = (env.OWNER_PORTAL_USERNAME || '').trim();
-  const envPass = (env.OWNER_PORTAL_PASSWORD || '').trim();
-  if (envUser && envPass) {
+  const maintPass = (env.OWNER_MAINTENANCE_PASSWORD || '').trim();
+  const opPass = (env.OWNER_OPERATOR_PASSWORD || '').trim();
+  if (maintPass || opPass) {
     return crypto
       .createHash('sha256')
-      .update(`sts-owner-session-v1:${envUser.toLowerCase()}:${envPass}`)
+      .update(`sts-owner-session-v2:${maintPass}:${opPass}`)
       .digest();
   }
   return null;

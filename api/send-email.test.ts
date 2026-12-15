@@ -1,4 +1,4 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
@@ -15,12 +15,12 @@ import {
 } from './send-email.ts';
 
 function getValidOwnerToken(): string {
-  const setup = executeOwnerAuthPost({
-    body: { action: 'setup', username: 'RyanG', password: 'TestPassword123!' },
+  const login = executeOwnerAuthPost({
+    body: { action: 'login', username: 'RyanG', password: 'TestPassword123!' },
     clientIp: '127.0.0.1',
   });
-  assert.equal(setup.status, 201);
-  return String(setup.body.token);
+  assert.equal(login.status, 200);
+  return String(login.body.token);
 }
 
 function createSignedTestFirebaseJwt(params: {
@@ -46,9 +46,18 @@ function createSignedTestFirebaseJwt(params: {
 }
 
 describe('/api/send-email — Authenticated Automatic Customer Email Delivery', () => {
+  let prevOperatorPass: string | undefined;
+
   beforeEach(() => {
+    prevOperatorPass = process.env.OWNER_OPERATOR_PASSWORD;
+    process.env.OWNER_OPERATOR_PASSWORD = 'TestPassword123!';
     __resetOwnerAuthStateForTests();
     __resetEmailRateLimitForTests();
+  });
+
+  afterEach(() => {
+    if (prevOperatorPass === undefined) delete process.env.OWNER_OPERATOR_PASSWORD;
+    else process.env.OWNER_OPERATOR_PASSWORD = prevOperatorPass;
   });
 
   it('rejects unauthenticated GET and POST requests with 401', async () => {
@@ -218,17 +227,17 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
     assert.equal(emptyHtml.status, 400);
   });
 
-  it('verifies owner Bearer tokens statelessly across independent Vercel serverless instances when OWNER_PORTAL env vars are set', async () => {
-    const prevUser = process.env.OWNER_PORTAL_USERNAME;
-    const prevPass = process.env.OWNER_PORTAL_PASSWORD;
+  it('verifies owner Bearer tokens statelessly across independent Vercel serverless instances when OWNER_OPERATOR_PASSWORD env var is set', async () => {
+    const prevMaint = process.env.OWNER_MAINTENANCE_PASSWORD;
+    const prevOp = process.env.OWNER_OPERATOR_PASSWORD;
     const prevSecret = process.env.OWNER_SESSION_SECRET;
     try {
-      process.env.OWNER_PORTAL_USERNAME = 'OwnerTest';
-      process.env.OWNER_PORTAL_PASSWORD = 'StrongTestPassword1!';
+      delete process.env.OWNER_MAINTENANCE_PASSWORD;
+      process.env.OWNER_OPERATOR_PASSWORD = 'StrongTestPassword1!';
       delete process.env.OWNER_SESSION_SECRET;
 
       const login = executeOwnerAuthPost({
-        body: { action: 'login', username: 'OwnerTest', password: 'StrongTestPassword1!' },
+        body: { action: 'login', username: 'RyanG', password: 'StrongTestPassword1!' },
         clientIp: '10.0.0.7',
       });
       assert.equal(login.status, 200);
@@ -238,8 +247,7 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
       const statusRes = await executeSendEmailStatus({
         authorizationHeader: `Bearer ${token}`,
         env: {
-          OWNER_PORTAL_USERNAME: 'OwnerTest',
-          OWNER_PORTAL_PASSWORD: 'StrongTestPassword1!',
+          OWNER_OPERATOR_PASSWORD: 'StrongTestPassword1!',
           RESEND_API_KEY: 're_mock',
           EMAIL_FROM: 'Test <quotes@example.com>',
         },
@@ -248,10 +256,10 @@ describe('/api/send-email — Authenticated Automatic Customer Email Delivery', 
       assert.equal(statusRes.body.configured, true);
       assert.equal(statusRes.body.provider, 'resend');
     } finally {
-      if (prevUser === undefined) delete process.env.OWNER_PORTAL_USERNAME;
-      else process.env.OWNER_PORTAL_USERNAME = prevUser;
-      if (prevPass === undefined) delete process.env.OWNER_PORTAL_PASSWORD;
-      else process.env.OWNER_PORTAL_PASSWORD = prevPass;
+      if (prevMaint === undefined) delete process.env.OWNER_MAINTENANCE_PASSWORD;
+      else process.env.OWNER_MAINTENANCE_PASSWORD = prevMaint;
+      if (prevOp === undefined) delete process.env.OWNER_OPERATOR_PASSWORD;
+      else process.env.OWNER_OPERATOR_PASSWORD = prevOp;
       if (prevSecret === undefined) delete process.env.OWNER_SESSION_SECRET;
       else process.env.OWNER_SESSION_SECRET = prevSecret;
     }

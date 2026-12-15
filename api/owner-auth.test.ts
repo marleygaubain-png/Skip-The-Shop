@@ -6,137 +6,156 @@ import {
   executeOwnerAuthStatus,
 } from './owner-auth';
 
-function withClearedOwnerEnv(fn: () => void) {
-  const prevUser = process.env.OWNER_PORTAL_USERNAME;
-  const prevPass = process.env.OWNER_PORTAL_PASSWORD;
-  delete process.env.OWNER_PORTAL_USERNAME;
-  delete process.env.OWNER_PORTAL_PASSWORD;
+function withTestOwnerEnv(
+  overrides: Partial<
+    Record<'OWNER_MAINTENANCE_PASSWORD' | 'OWNER_OPERATOR_PASSWORD' | 'OWNER_SESSION_SECRET', string>
+  >,
+  fn: () => void
+) {
+  const prevMaint = process.env.OWNER_MAINTENANCE_PASSWORD;
+  const prevOp = process.env.OWNER_OPERATOR_PASSWORD;
+  const prevSecret = process.env.OWNER_SESSION_SECRET;
+
+  delete process.env.OWNER_MAINTENANCE_PASSWORD;
+  delete process.env.OWNER_OPERATOR_PASSWORD;
+  delete process.env.OWNER_SESSION_SECRET;
+
+  if (overrides.OWNER_MAINTENANCE_PASSWORD !== undefined) {
+    process.env.OWNER_MAINTENANCE_PASSWORD = overrides.OWNER_MAINTENANCE_PASSWORD;
+  }
+  if (overrides.OWNER_OPERATOR_PASSWORD !== undefined) {
+    process.env.OWNER_OPERATOR_PASSWORD = overrides.OWNER_OPERATOR_PASSWORD;
+  }
+  if (overrides.OWNER_SESSION_SECRET !== undefined) {
+    process.env.OWNER_SESSION_SECRET = overrides.OWNER_SESSION_SECRET;
+  }
+
   __resetOwnerAuthStateForTests();
   try {
     fn();
   } finally {
-    if (prevUser === undefined) delete process.env.OWNER_PORTAL_USERNAME;
-    else process.env.OWNER_PORTAL_USERNAME = prevUser;
-    if (prevPass === undefined) delete process.env.OWNER_PORTAL_PASSWORD;
-    else process.env.OWNER_PORTAL_PASSWORD = prevPass;
+    if (prevMaint === undefined) delete process.env.OWNER_MAINTENANCE_PASSWORD;
+    else process.env.OWNER_MAINTENANCE_PASSWORD = prevMaint;
+    if (prevOp === undefined) delete process.env.OWNER_OPERATOR_PASSWORD;
+    else process.env.OWNER_OPERATOR_PASSWORD = prevOp;
+    if (prevSecret === undefined) delete process.env.OWNER_SESSION_SECRET;
+    else process.env.OWNER_SESSION_SECRET = prevSecret;
     __resetOwnerAuthStateForTests();
   }
 }
 
-test('unconfigured state reports configured: false and blocks login until initialized', () => {
-  withClearedOwnerEnv(() => {
+test('always reports configured: true and permanently blocks self-signup actions with 403', () => {
+  withTestOwnerEnv({}, () => {
     const status = executeOwnerAuthStatus({});
     assert.equal(status.status, 200);
-    assert.equal(status.body.configured, false);
-    assert.equal(status.body.authenticated, false);
-
-    const loginAttempt = executeOwnerAuthPost({
-      body: { action: 'login', username: 'owner-user', password: 'demo-password' },
-      clientIp: '10.0.0.1',
-    });
-    assert.equal(loginAttempt.status, 412);
-  });
-});
-
-test('first-run setup claims credentials once, issues valid Bearer token, and locks further setup', () => {
-  withClearedOwnerEnv(() => {
-    const setupRes = executeOwnerAuthPost({
-      body: { action: 'setup', username: 'ShopAdmin', password: 'sample-pass-123' },
-      clientIp: '10.0.0.2',
-    });
-    assert.equal(setupRes.status, 201);
-    assert.equal(setupRes.body.authenticated, true);
-    assert.equal(setupRes.body.username, 'ShopAdmin');
-    const token = String(setupRes.body.token || '');
-    assert.ok(token.includes('.'));
-
-    // Second setup attempt must be locked with 409
-    const secondSetup = executeOwnerAuthPost({
-      body: { action: 'setup', username: 'Attacker', password: 'evil-password' },
-      clientIp: '10.0.0.3',
-    });
-    assert.equal(secondSetup.status, 409);
-
-    // Bearer token verifies cleanly on status check
-    const statusOk = executeOwnerAuthStatus({
-      authorizationHeader: `Bearer ${token}`,
-    });
-    assert.equal(statusOk.status, 200);
-    assert.equal(statusOk.body.authenticated, true);
-    assert.equal(statusOk.body.username, 'ShopAdmin');
-
-    // Tampered token fails verification
-    const statusTampered = executeOwnerAuthStatus({
-      authorizationHeader: `Bearer ${token}tampered`,
-    });
-    assert.equal(statusTampered.body.authenticated, false);
-
-    // Valid login succeeds (case-insensitive username, exact password)
-    const loginOk = executeOwnerAuthPost({
-      body: { action: 'login', username: 'shopadmin', password: 'sample-pass-123' },
-      clientIp: '10.0.0.4',
-    });
-    assert.equal(loginOk.status, 200);
-    assert.equal(loginOk.body.authenticated, true);
-
-    // Wrong password fails with 401
-    const loginBad = executeOwnerAuthPost({
-      body: { action: 'login', username: 'ShopAdmin', password: 'wrong-password' },
-      clientIp: '10.0.0.4',
-    });
-    assert.equal(loginBad.status, 401);
-
-    // Logout revokes token
-    const logoutRes = executeOwnerAuthPost({
-      body: { action: 'logout' },
-      authorizationHeader: `Bearer ${token}`,
-      clientIp: '10.0.0.2',
-    });
-    assert.equal(logoutRes.status, 200);
-
-    const statusAfterLogout = executeOwnerAuthStatus({
-      authorizationHeader: `Bearer ${token}`,
-    });
-    assert.equal(statusAfterLogout.body.authenticated, false);
-  });
-});
-
-test('process.env credentials override claimed fallback and enforce rate limiting on repeated failures', () => {
-  withClearedOwnerEnv(() => {
-    process.env.OWNER_PORTAL_USERNAME = 'EnvOwner';
-    process.env.OWNER_PORTAL_PASSWORD = 'env-secret-value';
-
-    const status = executeOwnerAuthStatus({});
     assert.equal(status.body.configured, true);
-    assert.equal(status.body.configSource, 'env');
+    assert.equal(status.body.authenticated, false);
+    assert.equal(status.body.username, null);
+    assert.equal(status.body.roleTitle, null);
 
-    // Setup is disabled when env vars are set
-    const setupBlocked = executeOwnerAuthPost({
-      body: { action: 'setup', username: 'Other', password: 'other-password' },
-      clientIp: '10.0.0.5',
-    });
-    assert.equal(setupBlocked.status, 409);
+    for (const blockedAction of ['setup', 'signup', 'register']) {
+      const res = executeOwnerAuthPost({
+        body: { action: blockedAction, username: 'NewUser', password: 'demo-password-123' },
+        clientIp: '10.0.0.1',
+      });
+      assert.equal(res.status, 403);
+    }
+  });
+});
 
-    // Valid env login works
-    const ok = executeOwnerAuthPost({
-      body: { action: 'login', username: 'EnvOwner', password: 'env-secret-value' },
-      clientIp: '10.0.0.6',
-    });
-    assert.equal(ok.status, 200);
-    assert.equal(ok.body.authenticated, true);
+test('allows only MarleyA (Website Maintenance) and RyanG (Owner & Operator), rejects any other username, and verifies/revokes tokens', () => {
+  withTestOwnerEnv(
+    {
+      OWNER_MAINTENANCE_PASSWORD: 'test-maint-password-1',
+      OWNER_OPERATOR_PASSWORD: 'test-operator-password-2',
+    },
+    () => {
+      // Arbitrary username is strictly rejected
+      const stranger = executeOwnerAuthPost({
+        body: { action: 'login', username: 'RandomAdmin', password: 'test-maint-password-1' },
+        clientIp: '10.0.0.2',
+      });
+      assert.equal(stranger.status, 401);
 
-    // 10 consecutive failed attempts trigger 429 on the 11th
-    for (let i = 0; i < 10; i++) {
-      const fail = executeOwnerAuthPost({
-        body: { action: 'login', username: 'EnvOwner', password: `bad-${i}` },
+      // MarleyA logs in (case-insensitive username, exact password) -> Website Maintenance
+      const marleyRes = executeOwnerAuthPost({
+        body: { action: 'login', username: 'marleya', password: 'test-maint-password-1' },
+        clientIp: '10.0.0.3',
+      });
+      assert.equal(marleyRes.status, 200);
+      assert.equal(marleyRes.body.authenticated, true);
+      assert.equal(marleyRes.body.username, 'MarleyA');
+      assert.equal(marleyRes.body.roleTitle, 'Website Maintenance');
+      const marleyToken = String(marleyRes.body.token || '');
+      assert.ok(marleyToken.includes('.'));
+
+      // Status verifies Bearer token and returns canonical username + roleTitle
+      const statusOk = executeOwnerAuthStatus({
+        authorizationHeader: `Bearer ${marleyToken}`,
+      });
+      assert.equal(statusOk.status, 200);
+      assert.equal(statusOk.body.authenticated, true);
+      assert.equal(statusOk.body.username, 'MarleyA');
+      assert.equal(statusOk.body.roleTitle, 'Website Maintenance');
+
+      // Tampered token fails verification
+      const statusTampered = executeOwnerAuthStatus({
+        authorizationHeader: `Bearer ${marleyToken}tampered`,
+      });
+      assert.equal(statusTampered.body.authenticated, false);
+
+      // RyanG logs in -> Owner & Operator
+      const ryanRes = executeOwnerAuthPost({
+        body: { action: 'login', username: 'RyanG', password: 'test-operator-password-2' },
+        clientIp: '10.0.0.4',
+      });
+      assert.equal(ryanRes.status, 200);
+      assert.equal(ryanRes.body.authenticated, true);
+      assert.equal(ryanRes.body.username, 'RyanG');
+      assert.equal(ryanRes.body.roleTitle, 'Owner & Operator');
+
+      // Cross-account password does NOT work
+      const wrongPassForRyan = executeOwnerAuthPost({
+        body: { action: 'login', username: 'RyanG', password: 'test-maint-password-1' },
+        clientIp: '10.0.0.4',
+      });
+      assert.equal(wrongPassForRyan.status, 401);
+
+      // Logout revokes token
+      const logoutRes = executeOwnerAuthPost({
+        body: { action: 'logout' },
+        authorizationHeader: `Bearer ${marleyToken}`,
+        clientIp: '10.0.0.3',
+      });
+      assert.equal(logoutRes.status, 200);
+
+      const statusAfterLogout = executeOwnerAuthStatus({
+        authorizationHeader: `Bearer ${marleyToken}`,
+      });
+      assert.equal(statusAfterLogout.body.authenticated, false);
+    }
+  );
+});
+
+test('enforces per-IP brute-force rate limiting after 10 consecutive failed sign-ins', () => {
+  withTestOwnerEnv(
+    {
+      OWNER_OPERATOR_PASSWORD: 'test-operator-password-2',
+    },
+    () => {
+      for (let i = 0; i < 10; i++) {
+        const fail = executeOwnerAuthPost({
+          body: { action: 'login', username: 'RyanG', password: `bad-guess-${i}` },
+          clientIp: '10.0.0.99',
+        });
+        assert.equal(fail.status, 401);
+      }
+
+      const throttled = executeOwnerAuthPost({
+        body: { action: 'login', username: 'RyanG', password: 'test-operator-password-2' },
         clientIp: '10.0.0.99',
       });
-      assert.equal(fail.status, 401);
+      assert.equal(throttled.status, 429);
     }
-    const throttled = executeOwnerAuthPost({
-      body: { action: 'login', username: 'EnvOwner', password: 'env-secret-value' },
-      clientIp: '10.0.0.99',
-    });
-    assert.equal(throttled.status, 429);
-  });
+  );
 });
