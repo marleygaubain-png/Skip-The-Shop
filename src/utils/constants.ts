@@ -3,6 +3,9 @@ import type { PackageName } from '../types/booking';
 export const BRAND_LOGO_URL =
   '/assets/aistudio/Gemini_Generated_Image_aki6utaki6utaki6_376eb302.png';
 
+export const INTRO_VIDEO_URL =
+  '/assets/aistudio/gemini_generated_video_e26efbfb_d771cd49.mp4';
+
 export const BUSINESS_NAME = 'Skip The Shop L.L.C.';
 export const BUSINESS_WEBSITE_URL = 'https://www.skiptheshop.site';
 export const BUSINESS_WEBSITE_DISPLAY = 'www.skiptheshop.site';

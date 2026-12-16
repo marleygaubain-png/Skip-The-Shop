@@ -121,6 +121,7 @@ import {
 } from './utils/navigationState';
 import { Header, type NavigateOptions } from './components/Header';
 import { Footer } from './components/Footer';
+import { IntroVideoOverlay } from './components/IntroVideoOverlay';
 import { HomeTab, type HeroQuickBookingInput } from './components/HomeTab';
 import { BookNowTab } from './components/BookNowTab';
 import { PackagesTab } from './components/PackagesTab';
@@ -2305,6 +2306,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-offwhite text-slate-800">
+      <IntroVideoOverlay isOwnerRoute={false} />
       <Header
         activeTab={activeTab}
         siteBranding={effectiveSiteBranding}
