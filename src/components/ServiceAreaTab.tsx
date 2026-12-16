@@ -37,11 +37,11 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
   return (
     <section
       aria-label="20-Mile Mobile Driving Area"
-      className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8 bg-navy text-white min-h-[calc(100vh-14rem)]"
+      className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8 hero-bg text-white min-h-[calc(100vh-14rem)]"
     >
       <div className="max-w-7xl mx-auto">
         <div className="text-center max-w-3xl mx-auto mb-10">
-          <p className="inline-flex items-center gap-1.5 text-crimson-light text-xs font-bold tracking-wide">
+          <p className="font-condensed uppercase tracking-[0.16em] inline-flex items-center gap-1.5 text-crimson-light text-xs sm:text-sm font-bold">
             <MapPin className="w-4 h-4" aria-hidden="true" />
             <span>20-Mile One-Way Driving Distance (Not a Straight-Line Circle)</span>
           </p>
@@ -60,7 +60,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
         </div>
 
         {/* Instant ZIP / City / Address Checker */}
-        <div className="max-w-3xl mx-auto bg-white text-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl mb-10 border border-chrome">
+        <div className="max-w-3xl mx-auto card-chrome-enamel text-slate-800 rounded-2xl p-5 sm:p-6 mb-10">
           <form onSubmit={handleCheck}>
             <label
               htmlFor="quickRadiusInput"
@@ -75,12 +75,12 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Enter street address, city, or 5-digit Utah ZIP (e.g. Sandy, UT or 84095)"
-                className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
               />
               <button
                 type="submit"
                 disabled={checking}
-                className="bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-bold text-sm px-6 py-3 rounded-xl shadow transition-colors whitespace-nowrap"
+                className="btn-enamel-red disabled:opacity-60 font-bold text-sm px-6 py-3 rounded-xl whitespace-nowrap"
               >
                 {checking ? 'Checking...' : 'Check My ZIP / City'}
               </button>
@@ -189,7 +189,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
           {SERVICE_AREA_REGIONS.map((region) => (
             <div
               key={region.title}
-              className="bg-navy-dark/80 border border-slate-600/80 rounded-2xl p-5 flex flex-col justify-between"
+              className="card-navy-enamel rounded-2xl p-5 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-baseline justify-between gap-2 mb-3 pb-2.5 border-b border-slate-700">

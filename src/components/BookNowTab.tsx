@@ -1288,7 +1288,7 @@ export function BookNowTab({
             <button
               type="button"
               onClick={() => onSwitchTab('account')}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-bold text-sm px-6 py-3 rounded-xl shadow transition-colors"
+              className="btn-enamel-red flex-1 sm:flex-none inline-flex items-center justify-center gap-2 font-bold text-sm px-6 py-3 rounded-xl"
             >
               <span>View in My Account</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -1296,7 +1296,7 @@ export function BookNowTab({
             <button
               type="button"
               onClick={onRequestBrowserAlerts}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light text-white font-semibold text-sm px-5 py-3 rounded-xl transition-colors"
+              className="btn-enamel-navy flex-1 sm:flex-none inline-flex items-center justify-center gap-2 font-semibold text-sm px-5 py-3 rounded-xl"
             >
               <Bell className="w-4 h-4 text-crimson-light" aria-hidden="true" />
               <span>{alertBtnText}</span>
@@ -1304,7 +1304,7 @@ export function BookNowTab({
             <button
               type="button"
               onClick={() => onSwitchTab('contact')}
-              className="inline-flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-navy font-bold text-sm px-4 py-3 rounded-xl transition-colors"
+              className="btn-chrome-outline inline-flex items-center justify-center font-bold text-sm px-4 py-3 rounded-xl"
             >
               Contact Form
             </button>
@@ -1315,12 +1315,14 @@ export function BookNowTab({
       {/* Booking Form */}
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl p-6 sm:p-8 chrome-border space-y-8"
+        className="card-chrome-enamel rounded-2xl p-6 sm:p-8 space-y-8"
       >
         {/* Live Estimate Summary Banner */}
-        <div className="bg-navy text-white rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-slate-700">
+        <div className="card-navy-enamel text-white rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-xs font-bold text-crimson-light">Live Estimate Summary</p>
+            <p className="font-condensed uppercase tracking-[0.14em] text-xs font-bold text-crimson-light">
+              Live Estimate Summary
+            </p>
             <p className="text-sm sm:text-base font-bold text-white">
               {estimateSummary.labelText}
             </p>
@@ -3038,7 +3040,7 @@ export function BookNowTab({
                 type="button"
                 data-testid="booking-gate-signup-btn"
                 onClick={() => onOpenLoyaltyAuth('signup')}
-                className="w-full inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow-lg transition-colors"
+                className="btn-enamel-red w-full inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-3.5 rounded-xl"
               >
                 <UserPlus className="w-4 h-4" aria-hidden="true" />
                 <span>Create Free Account &amp; Continue</span>
@@ -3047,7 +3049,7 @@ export function BookNowTab({
                 type="button"
                 data-testid="booking-gate-signin-btn"
                 onClick={() => onOpenLoyaltyAuth('signin')}
-                className="w-full inline-flex items-center justify-center gap-2 bg-white hover:bg-offwhite text-navy font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
+                className="btn-chrome-outline w-full inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-3.5 rounded-xl"
               >
                 <span>Sign In (Returning Customer)</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -3067,7 +3069,7 @@ export function BookNowTab({
               type="submit"
               disabled={submitting}
               data-testid="booking-submit-btn"
-              className="w-full bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-bold text-base py-4 rounded-xl shadow-lg shadow-crimson/20 transition-all active:scale-[0.99] flex items-center justify-center gap-2"
+              className="btn-enamel-red w-full disabled:opacity-60 font-bold text-base py-4 rounded-xl flex items-center justify-center gap-2"
             >
               <span>{submitting ? submittingLabel : 'Submit Estimate & Appointment Request'}</span>
               {!submitting && <ArrowRight className="w-5 h-5" aria-hidden="true" />}

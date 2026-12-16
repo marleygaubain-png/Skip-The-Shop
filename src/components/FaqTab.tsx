@@ -14,10 +14,12 @@ export function FaqTab({ onSwitchTab }: FaqTabProps) {
     >
       <div className="max-w-3xl mx-auto">
         <div className="text-center mb-8">
-          <p className="text-crimson font-bold text-xs tracking-wide">
+          <p className="font-condensed uppercase text-crimson font-bold text-xs sm:text-sm tracking-[0.18em]">
             Everything You Need To Know
           </p>
-          <h2 className="font-slab text-3xl font-extrabold text-navy mt-1">Common Questions</h2>
+          <h2 className="font-slab text-3xl font-extrabold heading-embossed-navy mt-1">
+            Common Questions
+          </h2>
         </div>
 
         <div className="space-y-3">
@@ -25,7 +27,7 @@ export function FaqTab({ onSwitchTab }: FaqTabProps) {
             <details
               key={item.question}
               open={idx === 0}
-              className="group bg-white rounded-xl chrome-border p-4 sm:p-5 cursor-pointer"
+              className="group card-chrome-enamel rounded-xl p-4 sm:p-5 cursor-pointer"
             >
               <summary className="flex items-center justify-between gap-4 font-bold text-navy list-none text-sm sm:text-base">
                 <span>{item.question}</span>
@@ -45,7 +47,7 @@ export function FaqTab({ onSwitchTab }: FaqTabProps) {
           <button
             type="button"
             onClick={() => onSwitchTab('book-now')}
-            className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm sm:text-base px-7 py-3.5 rounded-xl shadow-lg transition-colors"
+            className="btn-enamel-red inline-flex items-center justify-center gap-2 font-extrabold text-sm sm:text-base px-7 py-3.5 rounded-xl"
           >
             <span>Book Your Driveway Oil Change</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />

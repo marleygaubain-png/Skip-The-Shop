@@ -31,7 +31,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
       {/* Subtle Navy Editorial Header Band */}
       <div className="hero-bg text-white border-b border-slate-700/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
-          <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-crimson-light mb-2.5">
+          <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-crimson-light mb-2.5">
             Meet Your Mechanic
           </p>
           <h1 className="font-slab text-3xl sm:text-4xl lg:text-[2.65rem] font-black tracking-tight text-white text-balance max-w-3xl leading-[1.14]">
@@ -50,7 +50,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
         <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           {/* Left Sticky Portrait & Credentials Card */}
           <aside className="lg:col-span-5 lg:sticky lg:top-28">
-            <div className="bg-white rounded-2xl overflow-hidden chrome-border shadow-md">
+            <div className="card-chrome-enamel rounded-2xl overflow-hidden">
               <div className="aspect-[3/4] w-full bg-navy-dark relative overflow-hidden">
                 {!imgError ? (
                   <img
@@ -124,7 +124,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
                   <button
                     type="button"
                     onClick={() => onSwitchTab('book-now')}
-                    className="w-full inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
+                    className="btn-enamel-red w-full inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-3.5 rounded-xl"
                   >
                     <span>Book Your Mobile Oil Change</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -132,7 +132,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
                   <button
                     type="button"
                     onClick={() => onSwitchTab('contact')}
-                    className="w-full inline-flex items-center justify-center gap-2 bg-offwhite hover:bg-slate-200/70 border border-slate-300 text-navy font-bold text-sm px-5 py-3 rounded-xl transition-colors"
+                    className="btn-chrome-outline w-full inline-flex items-center justify-center gap-2 font-bold text-sm px-5 py-3 rounded-xl"
                   >
                     <Mail className="w-4 h-4 text-crimson" aria-hidden="true" />
                     <span>Send a Message via Contact Form</span>
@@ -144,12 +144,12 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
 
           {/* Right Editorial Story Column */}
           <div className="lg:col-span-7 space-y-6">
-            <article className="bg-white rounded-2xl p-6 sm:p-9 chrome-border shadow-sm">
+            <article className="card-chrome-enamel rounded-2xl p-6 sm:p-9">
               <div className="pb-5 mb-6 border-b border-slate-200">
-                <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+                <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-crimson">
                   The Story Behind Skip The Shop
                 </p>
-                <h2 className="font-slab text-2xl sm:text-3xl font-black text-navy mt-1.5 tracking-tight">
+                <h2 className="font-slab text-2xl sm:text-3xl font-black heading-embossed-navy mt-1.5 tracking-tight">
                   A Note From {mechanicName}
                 </h2>
               </div>
@@ -171,7 +171,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
             </article>
 
             {/* Customer Promise Summary Card */}
-            <div className="bg-navy text-white rounded-2xl p-6 sm:p-8 shadow-md border border-slate-700/80">
+            <div className="card-navy-enamel text-white rounded-2xl p-6 sm:p-8">
               <h3 className="font-slab text-xl font-extrabold text-white">
                 My Promise on Every Driveway Visit
               </h3>
@@ -228,7 +228,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
                 <button
                   type="button"
                   onClick={() => onSwitchTab('book-now')}
-                  className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-5 py-2.5 rounded-xl shadow transition-colors whitespace-nowrap shrink-0"
+                  className="btn-enamel-red inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-2.5 rounded-xl whitespace-nowrap shrink-0"
                 >
                   <span>Request Free Estimate</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />

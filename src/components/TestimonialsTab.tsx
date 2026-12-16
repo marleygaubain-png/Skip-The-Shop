@@ -90,10 +90,10 @@ export function TestimonialsSection({
       {/* Header + Rating Summary */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+          <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-crimson">
             Customer Testimonials
           </p>
-          <h2 className="font-slab text-2xl sm:text-3xl font-extrabold text-charcoal mt-1">
+          <h2 className="font-slab text-2xl sm:text-3xl font-extrabold heading-embossed-navy mt-1">
             Trusted by Local Utah Drivers
           </h2>
           <p className="text-sm text-slate-600 mt-1.5 max-w-2xl">
@@ -103,7 +103,7 @@ export function TestimonialsSection({
         </div>
 
         {summary.count > 0 ? (
-          <div className="inline-flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-sm self-start md:self-auto">
+          <div className="inline-flex items-center gap-3 card-chrome-enamel rounded-xl px-4 py-2.5 self-start md:self-auto">
             <div className="flex items-center gap-0.5 text-amber-400" aria-hidden="true">
               {[1, 2, 3, 4, 5].map((n) => (
                 <Star
@@ -117,7 +117,7 @@ export function TestimonialsSection({
               ))}
             </div>
             <div className="text-left">
-              <span className="font-slab font-extrabold text-base text-charcoal tabular-nums">
+              <span className="font-slab font-extrabold text-base text-navy tabular-nums">
                 {summary.average.toFixed(1)}
               </span>
               <span className="text-xs text-slate-500 ml-1.5">
@@ -126,7 +126,7 @@ export function TestimonialsSection({
             </div>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-sm self-start md:self-auto text-xs font-bold text-slate-600">
+          <div className="inline-flex items-center gap-2 card-chrome-enamel rounded-xl px-4 py-2.5 self-start md:self-auto text-xs font-bold text-slate-600">
             <MessageSquarePlus className="w-4 h-4 text-crimson" aria-hidden="true" />
             <span>Be the first to post a website review</span>
           </div>
@@ -136,20 +136,20 @@ export function TestimonialsSection({
       {/* Dual-Option Cards: Google Reviews + On-Site Website Review Form */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Option 1: Google Reviews Card */}
-        <div className="lg:col-span-5 bg-charcoal text-white rounded-2xl p-6 sm:p-7 border border-charcoal-border shadow-xl flex flex-col justify-between space-y-6">
+        <div className="lg:col-span-5 card-navy-enamel text-white rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
           <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-wider text-amber-300">
+            <div className="badge-navy-chrome inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-bold uppercase tracking-wider text-amber-300">
               <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
               Option 1 · Google Business Profile
             </div>
             <h3 className="font-slab text-2xl font-extrabold leading-tight">
               Review Us on Google
             </h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-sm text-chrome-light leading-relaxed">
               Have a Google account? Check out our customer ratings on Google Maps and share how
               your driveway or workplace oil change went so neighbors can find us easily.
             </p>
-            <ul className="space-y-2 text-xs text-slate-300 pt-1">
+            <ul className="space-y-2 text-xs text-chrome-light pt-1">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>Opens our official Google Business Profile in a new tab</span>
@@ -166,26 +166,26 @@ export function TestimonialsSection({
               href={GOOGLE_REVIEWS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow-lg transition-colors"
+              className="btn-enamel-red w-full inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-3.5 rounded-xl"
             >
               <span>View &amp; Write a Google Review</span>
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
             </a>
-            <p className="text-[11px] text-slate-400 text-center">
+            <p className="text-[11px] text-chrome text-center">
               No Google account? Use the Website Review form right next door.
             </p>
           </div>
         </div>
 
         {/* Option 2: On-Site Website Review Form */}
-        <div className="lg:col-span-7 bg-white rounded-2xl p-6 sm:p-7 border border-slate-200 shadow-sm">
+        <div className="lg:col-span-7 card-chrome-enamel rounded-2xl p-6 sm:p-7">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-crimson">
+              <span className="font-condensed inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-crimson">
                 <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
                 Option 2 · Website Review (No Google Account Required)
               </span>
-              <h3 className="font-slab text-xl font-extrabold text-charcoal mt-1">
+              <h3 className="font-slab text-xl font-extrabold text-navy mt-1">
                 Leave a Review Directly on Our Site
               </h3>
             </div>
@@ -343,7 +343,7 @@ export function TestimonialsSection({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-charcoal hover:bg-crimson text-white font-extrabold text-sm px-6 py-3 rounded-xl transition-colors disabled:opacity-60"
+              className="btn-enamel-navy w-full sm:w-auto inline-flex items-center justify-center gap-2 font-extrabold text-sm px-6 py-3 rounded-xl disabled:opacity-60"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
               <span>{submitting ? 'Publishing Review...' : 'Post Website Review'}</span>
@@ -355,7 +355,7 @@ export function TestimonialsSection({
       {/* Live Website Reviews Feed */}
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <h3 className="font-slab text-xl font-extrabold text-charcoal">
+          <h3 className="font-slab text-xl font-extrabold text-navy">
             Recent Website Reviews
           </h3>
           {compact && onViewAllReviews && reviews.length > 4 && (
@@ -372,9 +372,9 @@ export function TestimonialsSection({
         {visibleReviews.length === 0 ? (
           <div
             data-testid="website-reviews-feed"
-            className="bg-white rounded-2xl p-8 border border-slate-200 text-center space-y-2"
+            className="card-chrome-enamel rounded-2xl p-8 text-center space-y-2"
           >
-            <p className="font-slab text-lg font-extrabold text-charcoal">
+            <p className="font-slab text-lg font-extrabold text-navy">
               No Website Reviews Yet
             </p>
             <p className="text-sm text-slate-600 max-w-lg mx-auto">
@@ -390,7 +390,7 @@ export function TestimonialsSection({
             {visibleReviews.map((review) => (
               <article
                 key={review.id}
-                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between gap-3"
+                className="card-chrome-enamel rounded-2xl p-5 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -453,19 +453,19 @@ export function TestimonialsTab({
     <section className="tab-panel-active max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
       <TestimonialsSection reviews={reviews} onSubmitReview={onSubmitReview} />
 
-      <div className="bg-charcoal text-white rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-charcoal-border">
+      <div className="card-navy-enamel text-white rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="font-slab text-xl font-extrabold">
             Ready for Your Own Driveway Oil Change?
           </h3>
-          <p className="text-sm text-slate-300 mt-1">
+          <p className="text-sm text-chrome-light mt-1">
             Schedule online in under 2 minutes and review your itemized quote before we arrive.
           </p>
         </div>
         <button
           type="button"
           onClick={onBookNow}
-          className="bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-6 py-3.5 rounded-xl shadow transition-colors whitespace-nowrap"
+          className="btn-enamel-red font-extrabold text-sm px-6 py-3.5 rounded-xl whitespace-nowrap"
         >
           Book Online Now →
         </button>

@@ -1,38 +1,316 @@
 @import "tailwindcss";
 
-@theme {
-  --color-charcoal: #111317;
-  --color-charcoal-surface: #1A1E26;
-  --color-charcoal-border: #2B313D;
-  --color-navy: #111317;
-  --color-navy-dark: #0B0D11;
-  --color-navy-light: #1E242E;
-  --color-crimson: #D62828;
-  --color-crimson-dark: #B01E1E;
-  --color-crimson-light: #EF4444;
-  --color-offwhite: #F8F9FA;
-  --color-chrome-light: #E2E8F0;
-  --color-chrome: #C5CBD3;
-  --color-chrome-dark: #94A3B8;
+:root {
+  /* Brand Enamel Colors */
+  --enamel-red: #C62026;
+  --enamel-red-bright: #E6393E;
+  --enamel-red-deep: #8E1217;
 
+  --enamel-navy: #13294B;
+  --enamel-navy-mid: #1B3864;
+  --enamel-navy-deep: #0A182E;
+
+  --enamel-porcelain: #F7F9FC;
+  --bg-showroom: #E6E9EF;
+
+  /* Chrome & Trim Colors */
+  --chrome-light: #FFFFFF;
+  --chrome-mid: #C4CBD4;
+  --chrome-dark: #7E8794;
+  --text-dark: #13294B;
+  --text-muted: #4A5568;
+
+  /* 3D Baked Enamel & Chrome Gradients */
+  --gradient-chrome-bezel: linear-gradient(
+    145deg,
+    #FFFFFF 0%,
+    #BCC3CE 32%,
+    #7B8491 50%,
+    #E2E6EC 78%,
+    #9AA2AE 100%
+  );
+
+  --gradient-chrome-strip: linear-gradient(
+    90deg,
+    #7E8794 0%,
+    #E2E6EC 22%,
+    #FFFFFF 50%,
+    #B8BFC8 78%,
+    #7E8794 100%
+  );
+
+  --gradient-candy-red-enamel: linear-gradient(
+    180deg,
+    #F0474D 0%,
+    #D32228 18%,
+    #B5191F 82%,
+    #7D0E13 100%
+  );
+
+  --gradient-navy-enamel: linear-gradient(
+    180deg,
+    #21406E 0%,
+    #13294B 48%,
+    #0B1930 100%
+  );
+
+  --gradient-porcelain-surface: linear-gradient(
+    180deg,
+    #FFFFFF 0%,
+    #F4F6F9 72%,
+    #E9EEF5 100%
+  );
+
+  /* 3D Embossed & Clearcoat Shadows */
+  --shadow-chrome-card:
+    0 12px 28px rgba(19, 41, 75, 0.14),
+    0 3px 8px rgba(19, 41, 75, 0.09),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -2px 3px rgba(126, 135, 148, 0.35);
+
+  --shadow-enamel-recessed:
+    inset 0 2px 5px rgba(19, 41, 75, 0.14),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.9);
+
+  --shadow-red-cta:
+    inset 0 2px 2px rgba(255, 255, 255, 0.55),
+    inset 0 -3px 4px rgba(80, 5, 8, 0.6),
+    0 6px 16px rgba(198, 32, 38, 0.35),
+    0 2px 4px rgba(10, 24, 46, 0.25);
+
+  --shadow-navy-cta:
+    inset 0 2px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 4px rgba(5, 12, 26, 0.65),
+    0 6px 14px rgba(19, 41, 75, 0.28),
+    0 2px 4px rgba(10, 24, 46, 0.22);
+}
+
+@theme {
+  /* Automotive Navy Base (maps charcoal & navy tokens cleanly across all pages) */
+  --color-charcoal: #13294B;
+  --color-charcoal-surface: #1B3864;
+  --color-charcoal-border: #2E4E82;
+  --color-navy: #13294B;
+  --color-navy-dark: #0A182E;
+  --color-navy-light: #21406E;
+
+  /* Candy Apple Enamel Red */
+  --color-crimson: #C62026;
+  --color-crimson-dark: #8E1217;
+  --color-crimson-light: #E6393E;
+
+  /* Showroom Alabaster & Porcelain Gloss White */
+  --color-offwhite: #E6E9EF;
+  --color-porcelain: #F7F9FC;
+
+  /* Die-Cast Silver Chrome Trim */
+  --color-chrome-light: #E2E6EC;
+  --color-chrome: #C4CBD4;
+  --color-chrome-dark: #7E8794;
+
+  /* Typography Pairing: Roboto Slab + Oswald Condensed + Plus Jakarta Sans */
   --font-slab: "Roboto Slab", Georgia, serif;
+  --font-condensed: "Oswald", "Plus Jakarta Sans", sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 @layer utilities {
+  /* 3D Chrome-Framed Porcelain Card (matches shield interior & chrome bezel) */
+  .card-chrome-enamel {
+    background:
+      var(--gradient-porcelain-surface) padding-box,
+      var(--gradient-chrome-bezel) border-box;
+    border: 3px solid transparent;
+    border-radius: 16px;
+    box-shadow: var(--shadow-chrome-card);
+  }
+
+  /* Featured Candy-Apple Accent Chrome Card */
+  .card-chrome-enamel-featured {
+    background:
+      var(--gradient-porcelain-surface) padding-box,
+      linear-gradient(145deg, #FFFFFF 0%, #D5DCE4 25%, #C62026 52%, #E2E6EC 80%, #8E1217 100%) border-box;
+    border: 3px solid transparent;
+    border-radius: 16px;
+    box-shadow:
+      0 14px 30px rgba(19, 41, 75, 0.2),
+      0 4px 10px rgba(198, 32, 38, 0.14),
+      inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  }
+
+  /* Deep Baked Automotive Navy Panel with Die-Cast Chrome Rim */
+  .card-navy-enamel {
+    background:
+      var(--gradient-navy-enamel) padding-box,
+      var(--gradient-chrome-bezel) border-box;
+    border: 2px solid transparent;
+    border-radius: 16px;
+    box-shadow:
+      0 14px 30px rgba(10, 24, 46, 0.34),
+      inset 0 1px 1px rgba(255, 255, 255, 0.24);
+  }
+
+  /* Upgrade existing chrome-border utility across secondary pages to Porcelain + Chrome Bezel */
   .chrome-border {
-    border: 1px solid #D4DAE2;
-    box-shadow: 0 2px 10px rgba(17, 19, 23, 0.06);
+    background:
+      var(--gradient-porcelain-surface) padding-box,
+      var(--gradient-chrome-bezel) border-box;
+    border: 2.5px solid transparent;
+    box-shadow: var(--shadow-chrome-card);
   }
 
+  /* Recessed Enamel Input Well */
+  .enamel-recessed {
+    background: #F4F6F9;
+    box-shadow: var(--shadow-enamel-recessed);
+  }
+
+  /* Glossy Candy-Apple Enamel CTA Button (Matches "SKIP THE SHOP" Ribbon) */
+  .btn-enamel-red {
+    background: var(--gradient-candy-red-enamel);
+    color: #FFFFFF;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    border: 2px solid #E2E7EE;
+    box-shadow: var(--shadow-red-cta);
+    text-shadow: 0 1px 2px rgba(90, 0, 0, 0.65);
+    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      filter 0.15s ease;
+    cursor: pointer;
+  }
+
+  .btn-enamel-red:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    filter: brightness(1.06);
+    box-shadow:
+      inset 0 2px 3px rgba(255, 255, 255, 0.72),
+      inset 0 -3px 4px rgba(80, 5, 8, 0.6),
+      0 10px 22px rgba(198, 32, 38, 0.45),
+      0 3px 6px rgba(10, 24, 46, 0.28);
+  }
+
+  .btn-enamel-red:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  /* Glossy Automotive Navy Enamel Button */
+  .btn-enamel-navy {
+    background: var(--gradient-navy-enamel);
+    color: #FFFFFF;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    border: 2px solid #D5DCE4;
+    box-shadow: var(--shadow-navy-cta);
+    text-shadow: 0 1px 2px rgba(5, 12, 26, 0.6);
+    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      filter 0.15s ease;
+    cursor: pointer;
+  }
+
+  .btn-enamel-navy:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    filter: brightness(1.08);
+    box-shadow:
+      inset 0 2px 3px rgba(255, 255, 255, 0.4),
+      inset 0 -3px 4px rgba(5, 12, 26, 0.65),
+      0 10px 20px rgba(19, 41, 75, 0.36),
+      0 3px 6px rgba(10, 24, 46, 0.25);
+  }
+
+  .btn-enamel-navy:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  /* Chrome-Rimmed Translucent Action Button (for dark Navy surfaces) */
+  .btn-chrome-outline {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+    color: #FFFFFF;
+    border: 1.5px solid rgba(226, 230, 236, 0.65);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.35),
+      0 4px 12px rgba(10, 24, 46, 0.35);
+    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease;
+  }
+
+  .btn-chrome-outline:hover {
+    transform: translateY(-1px);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%);
+  }
+
+  /* Navy Trust Badge with Chrome Trim ("Mobile Oil Changes" / "Licensed & Insured") */
+  .badge-navy-chrome {
+    background: var(--gradient-navy-enamel);
+    color: #FFFFFF;
+    font-family: var(--font-condensed);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border: 2px solid #D5DCE4;
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 0.38),
+      0 3px 10px rgba(10, 24, 46, 0.32);
+  }
+
+  /* Embossed Chrome-Trimmed Stamp Heading */
+  .heading-embossed-red {
+    color: var(--enamel-red);
+    text-shadow:
+      0 1px 0 #FFFFFF,
+      0 2px 4px rgba(19, 41, 75, 0.2);
+  }
+
+  .heading-embossed-navy {
+    color: var(--enamel-navy);
+    text-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.9),
+      0 2px 4px rgba(19, 41, 75, 0.14);
+  }
+
+  /* Mounted 3D Chrome Hood Emblem Shadow */
+  .emblem-3d-mounted {
+    filter:
+      drop-shadow(0 6px 10px rgba(10, 24, 46, 0.45))
+      drop-shadow(0 2px 3px rgba(10, 24, 46, 0.35));
+  }
+
+  .emblem-3d-hero {
+    filter:
+      drop-shadow(0 18px 28px rgba(5, 12, 26, 0.62))
+      drop-shadow(0 6px 10px rgba(10, 24, 46, 0.45))
+      drop-shadow(0 0 1px rgba(255, 255, 255, 0.4));
+  }
+
+  /* Baked Navy Header / Surface */
+  .navy-enamel-bar {
+    background: var(--gradient-navy-enamel);
+  }
+
+  /* Candy-Apple Clearcoat Top Racing Stripe */
+  .enamel-red-stripe {
+    background: linear-gradient(90deg, #8E1217 0%, #E6393E 32%, #FF6B70 50%, #C62026 70%, #8E1217 100%);
+  }
+
+  /* Polished Chrome Trim Divider */
   .chrome-divider {
-    height: 3px;
-    background: linear-gradient(90deg, #111317 0%, #475569 25%, #E2E8F0 50%, #475569 75%, #D62828 100%);
+    height: 4px;
+    background: linear-gradient(
+      90deg,
+      #13294B 0%,
+      #7E8794 18%,
+      #FFFFFF 48%,
+      #B8BFC8 72%,
+      #C62026 92%,
+      #8E1217 100%
+    );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
   }
 
+  /* Deep Automotive Navy Showroom Backdrop */
   .hero-bg {
-    background: radial-gradient(circle at top right, #232A38 0%, #151921 58%, #0E1015 100%);
+    background: radial-gradient(circle at 22% 18%, #24477B 0%, #13294B 52%, #0A182E 100%);
   }
 
   .no-scrollbar::-webkit-scrollbar {
@@ -67,5 +345,10 @@
 @media (prefers-reduced-motion: reduce) {
   .tab-panel-active {
     animation: none;
+  }
+  .btn-enamel-red:hover:not(:disabled),
+  .btn-enamel-navy:hover:not(:disabled),
+  .btn-chrome-outline:hover {
+    transform: none;
   }
 }

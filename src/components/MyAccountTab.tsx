@@ -212,10 +212,10 @@ export function MyAccountTab({
       {/* Unified Member Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+          <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-crimson">
             Skip The Shop · My Account
           </p>
-          <h1 className="font-slab text-3xl sm:text-4xl font-black text-navy mt-1">
+          <h1 className="font-slab text-3xl sm:text-4xl font-black heading-embossed-navy mt-1">
             Welcome back, {member?.firstName || member?.name}
           </h1>
           <p className="text-sm text-slate-600 mt-1">
@@ -233,7 +233,7 @@ export function MyAccountTab({
               type="button"
               data-testid="header-return-booking-btn"
               onClick={onReturnToBooking}
-              className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
+              className="btn-enamel-red inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl"
             >
               <span>Back to Saved Booking</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -242,14 +242,14 @@ export function MyAccountTab({
           <button
             type="button"
             onClick={() => onSwitchTab('book-now')}
-            className="bg-navy hover:bg-navy-light text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
+            className="btn-enamel-navy font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl"
           >
             Book Oil Change
           </button>
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-red-50 hover:text-crimson text-slate-700 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
+            className="btn-chrome-outline inline-flex items-center gap-1.5 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Sign Out</span>
@@ -285,7 +285,7 @@ export function MyAccountTab({
       <div
         role="tablist"
         aria-label="My Account Sections"
-        className="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl chrome-border shadow-sm"
+        className="grid grid-cols-3 gap-2 card-chrome-enamel p-1.5 rounded-2xl"
       >
         <button
           type="button"

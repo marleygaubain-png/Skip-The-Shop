@@ -97,24 +97,24 @@ export function OwnerLoginGate({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-charcoal text-white">
-      {/* Signature crimson top racing stripe matching customer site */}
-      <div className="h-1 bg-gradient-to-r from-crimson via-crimson-light to-crimson" />
+    <div className="min-h-screen flex flex-col hero-bg text-white">
+      {/* Signature candy-apple red clearcoat top stripe */}
+      <div className="enamel-red-stripe" />
 
-      {/* Top Charcoal Bar */}
-      <header className="border-b border-charcoal-border bg-charcoal/95">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[70px] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      {/* Top Automotive Navy Bar */}
+      <header className="navy-enamel-bar">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[76px] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <BrandLogo
               variant="dark-surface"
               customLogoUrl={siteBranding.logoDataUrl}
-              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0"
+              className="h-11 w-11 sm:h-13 sm:w-13 shrink-0"
             />
             <div className="min-w-0">
               <span className="block font-slab font-extrabold text-sm sm:text-base tracking-wide text-white leading-none truncate">
                 SKIP THE SHOP <span className="text-crimson-light">L.L.C.</span>
               </span>
-              <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 mt-1">
+              <span className="block font-condensed text-[11px] font-bold uppercase tracking-[0.16em] text-chrome mt-1">
                 Owner &amp; Dispatch Portal
               </span>
             </div>
@@ -123,7 +123,7 @@ export function OwnerLoginGate({
           <button
             type="button"
             onClick={onBackToCustomer}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-charcoal-surface hover:bg-slate-800 border border-charcoal-border text-xs sm:text-sm font-bold text-slate-200 hover:text-white transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-navy-light/60 hover:bg-navy-light border border-chrome-dark/40 text-xs sm:text-sm font-bold text-chrome-light hover:text-white transition-colors shrink-0"
           >
             <ArrowLeft className="w-4 h-4 text-crimson-light" aria-hidden="true" />
             <span>Back to Customer Site</span>
@@ -133,18 +133,18 @@ export function OwnerLoginGate({
 
       {/* Main Centered Login Card */}
       <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-16">
-        <div className="w-full max-w-md bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+        <div className="w-full max-w-md card-chrome-enamel text-slate-900 rounded-2xl overflow-hidden">
           {/* Card Header */}
-          <div className="bg-charcoal-surface text-white px-6 py-5 border-b-2 border-crimson flex items-center justify-between gap-3">
+          <div className="navy-enamel-bar text-white px-6 py-5 border-b-2 border-crimson flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-crimson-light">
+              <p className="font-condensed text-[11px] font-bold uppercase tracking-[0.18em] text-crimson-light">
                 Restricted Access
               </p>
               <h1 className="font-slab text-xl sm:text-2xl font-extrabold mt-0.5">
                 Owner Portal Sign-In
               </h1>
             </div>
-            <div className="w-11 h-11 rounded-xl bg-charcoal border border-charcoal-border flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-navy-dark/80 border border-chrome-dark/40 flex items-center justify-center shrink-0 shadow-inner">
               <Lock className="w-5 h-5 text-crimson-light" aria-hidden="true" />
             </div>
           </div>
@@ -223,7 +223,7 @@ export function OwnerLoginGate({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-extrabold text-sm sm:text-base py-3 px-5 rounded-xl shadow-md transition-colors mt-2"
+                className="btn-enamel-red w-full inline-flex items-center justify-center gap-2 disabled:opacity-60 font-extrabold text-sm sm:text-base py-3 px-5 rounded-xl mt-2"
               >
                 <UserCheck className="w-4 h-4" aria-hidden="true" />
                 <span>{submitting ? 'Signing In...' : 'Sign In to Owner Portal'}</span>

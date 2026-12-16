@@ -485,10 +485,10 @@ export function OwnerPortal({
 
   return (
     <div className="min-h-screen flex flex-col bg-offwhite text-slate-900">
-      {/* Sticky Dark Charcoal & Crimson Owner Header matching Customer Site */}
-      <header className="sticky top-0 z-40 bg-charcoal text-white border-b border-charcoal-border shadow-xl">
-        {/* Signature crimson racing-stripe top accent */}
-        <div className="h-1 bg-gradient-to-r from-crimson via-crimson-light to-crimson" />
+      {/* Sticky Automotive Navy & Chrome Owner Header matching Customer Site */}
+      <header className="sticky top-0 z-40 navy-enamel-bar text-white">
+        {/* Signature candy-apple red clearcoat top stripe */}
+        <div className="enamel-red-stripe" />
 
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
           {/* Top Command Row */}
@@ -497,16 +497,16 @@ export function OwnerPortal({
               <BrandLogo
                 variant="dark-surface"
                 customLogoUrl={siteBranding.logoDataUrl}
-                className="h-9 w-9 sm:h-10 sm:w-10 shrink-0"
+                className="h-10 w-10 sm:h-12 sm:w-12 shrink-0"
               />
               <div className="min-w-0">
                 <h1 className="font-slab font-extrabold text-xs sm:text-base tracking-wide text-white truncate">
                   SKIP THE SHOP <span className="text-crimson-light">L.L.C.</span>{' '}
-                  <span className="hidden sm:inline text-slate-300 font-bold">
+                  <span className="hidden sm:inline font-condensed tracking-wider text-chrome-light font-bold">
                     — OWNER &amp; DISPATCH
                   </span>
                 </h1>
-                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                <div className="flex items-center gap-2 text-[11px] text-chrome">
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
                       isVerifiedOwner ? 'bg-emerald-400' : 'bg-crimson-light'
@@ -514,7 +514,7 @@ export function OwnerPortal({
                   />
                   <span className="truncate">
                     Signed in as <strong className="text-white">{ownerSession.username}</strong>{' '}
-                    <span className="text-slate-300">({ownerSession.roleTitle})</span>
+                    <span className="text-chrome-light">({ownerSession.roleTitle})</span>
                     {isVerifiedOwner ? ` · Cloud Sync (${user?.email})` : ' · Local Dispatch Sync'}
                   </span>
                 </div>
@@ -535,7 +535,7 @@ export function OwnerPortal({
               <button
                 type="button"
                 onClick={onBackToCustomer}
-                className="inline-flex items-center gap-1.5 bg-charcoal-surface hover:bg-slate-800 border border-charcoal-border text-slate-200 hover:text-white font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 bg-navy-light/60 hover:bg-navy-light border border-chrome-dark/40 text-chrome-light hover:text-white font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
                 <span>Customer Site</span>
@@ -544,7 +544,7 @@ export function OwnerPortal({
               <button
                 type="button"
                 onClick={() => setResetDbOpen(true)}
-                className="inline-flex items-center gap-1 bg-charcoal-surface hover:bg-red-950/80 border border-charcoal-border text-slate-300 hover:text-white font-bold text-xs px-2.5 py-2 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 bg-navy-light/60 hover:bg-red-950/80 border border-chrome-dark/40 text-chrome-light hover:text-white font-bold text-xs px-2.5 py-2 rounded-lg transition-colors whitespace-nowrap"
                 title="Reset all appointments and manual blocks"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -554,7 +554,7 @@ export function OwnerPortal({
               <button
                 type="button"
                 onClick={() => void handleLockOwnerPortal()}
-                className="inline-flex items-center gap-1.5 bg-charcoal-surface hover:bg-slate-800 border border-charcoal-border text-slate-200 hover:text-white font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 bg-navy-light/60 hover:bg-navy-light border border-chrome-dark/40 text-chrome-light hover:text-white font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
                 title="Sign out and lock the Owner Portal"
               >
                 <Lock className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
@@ -564,7 +564,7 @@ export function OwnerPortal({
               <button
                 type="button"
                 onClick={() => setNewBookingOpen(true)}
-                className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs px-3 sm:px-4 py-2 rounded-lg shadow-sm transition-colors whitespace-nowrap"
+                className="btn-enamel-red inline-flex items-center gap-1.5 font-extrabold text-xs px-3 sm:px-4 py-2 rounded-lg whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>New Booking</span>

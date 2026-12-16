@@ -30,6 +30,7 @@ import {
 } from '../utils/travelFeeLogic';
 import type { ReviewDraftInput } from '../utils/reviewsContactLogic';
 import type { NavigateOptions } from './Header';
+import { BrandLogo } from './BrandLogo';
 import { TestimonialsSection } from './TestimonialsTab';
 import { VehicleMakeField } from './VehicleMakeField';
 
@@ -124,41 +125,61 @@ export function HomeTab({
       {/* ==================== 1. HERO + "SCHEDULE YOUR SERVICE" WIDGET ==================== */}
       <section
         id="overview"
-        className="relative bg-charcoal text-white overflow-hidden border-b border-charcoal-border"
+        className="relative hero-bg text-white overflow-hidden"
       >
-        {/* Background Editorial Photo with High-Contrast Dark Scrim */}
+        {/* Background Editorial Photo with Deep Automotive Navy Showroom Scrim */}
         <img
           src={heroImageUrl}
           alt="Skip The Shop mobile oil change service in a clean residential driveway"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-45"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-35"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-charcoal via-charcoal/85 to-charcoal/55" />
+        <div className="absolute inset-0 bg-gradient-to-r from-navy-dark/95 via-navy/85 to-navy/60" />
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16">
           <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            {/* Left Copy & Primary CTAs */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 border-l-4 border-crimson pl-3 text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] text-slate-200">
-                Mobile Oil Changes · Northern Utah
+            {/* Left Copy, Mounted 3D Chrome Emblem & Primary Enamel CTAs */}
+            <div className="lg:col-span-7 space-y-5">
+              {/* Prominent Mounted 3D Chrome Emblem + Embossed Navy Trust Badges */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
+                <BrandLogo
+                  variant="hero"
+                  customLogoUrl={siteBranding.logoDataUrl}
+                  className="h-24 w-24 sm:h-28 sm:w-28 lg:h-32 lg:w-32 shrink-0"
+                />
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge-navy-chrome inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] sm:text-xs">
+                      <Wrench className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
+                      Mobile Oil Changes — We Come To You
+                    </span>
+                    <span className="badge-navy-chrome inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                      Licensed &amp; Insured
+                    </span>
+                  </div>
+                  <p className="font-condensed text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-chrome-light">
+                    Northern Utah · Salt Lake Valley &amp; North Utah County
+                  </p>
+                </div>
               </div>
 
-              <h1 className="font-slab text-3xl sm:text-5xl lg:text-[52px] font-extrabold tracking-tight leading-[1.08] text-white text-balance">
+              <h1 className="font-slab text-3xl sm:text-5xl lg:text-[50px] font-black tracking-tight leading-[1.08] text-white text-balance drop-shadow-[0_2px_6px_rgba(5,12,26,0.65)]">
                 Skip the Waiting Room.{' '}
                 <span className="text-crimson-light">We Service Your Car at Home.</span>
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
+              <p className="text-base sm:text-lg text-chrome-light max-w-2xl leading-relaxed">
                 Full-service driveway &amp; workplace oil changes backed by 10+ years of automotive
                 experience and 50,000+ oil changes completed. Transparent upfront quotes — zero
                 surprise upsells.
               </p>
 
-              {/* Bold Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              {/* Glossy 3D Candy-Apple Red Enamel Primary CTA + Chrome Secondary */}
+              <div className="flex flex-wrap items-center gap-3.5 pt-1">
                 <button
                   type="button"
                   onClick={() => onNavigate('book-now', { bookIntent: 'schedule' })}
-                  className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-lg transition-colors"
+                  className="inline-flex items-center justify-center gap-2 btn-enamel-red uppercase text-sm sm:text-base px-6 py-3.5 rounded-xl"
                 >
                   <CalendarCheck className="w-5 h-5" aria-hidden="true" />
                   <span>Book Online Now</span>
@@ -166,49 +187,55 @@ export function HomeTab({
                 <button
                   type="button"
                   onClick={() => onNavigate('services')}
-                  className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm sm:text-base px-6 py-3.5 rounded-xl transition-colors"
+                  className="inline-flex items-center justify-center gap-2 btn-chrome-outline font-bold text-sm sm:text-base px-6 py-3.5 rounded-xl"
                 >
                   <span>View Services &amp; Pricing</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
-              {/* Clean Editorial Proof Strip (No Pills) */}
-              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/15 max-w-xl">
+              {/* Clean Proof Strip */}
+              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-chrome/25 max-w-xl">
                 <div>
-                  <p className="font-slab text-xl sm:text-2xl font-extrabold text-white tabular-nums">
+                  <p className="font-slab text-xl sm:text-2xl font-black text-white tabular-nums">
                     50,000+
                   </p>
-                  <p className="text-xs text-slate-300 mt-0.5">Oil Changes Completed</p>
+                  <p className="font-condensed text-xs uppercase tracking-wider text-chrome-light mt-0.5">
+                    Oil Changes Completed
+                  </p>
                 </div>
                 <div>
-                  <p className="font-slab text-xl sm:text-2xl font-extrabold text-white tabular-nums">
+                  <p className="font-slab text-xl sm:text-2xl font-black text-white tabular-nums">
                     $35 – $50
                   </p>
-                  <p className="text-xs text-slate-300 mt-0.5">Transparent Base Labor</p>
+                  <p className="font-condensed text-xs uppercase tracking-wider text-chrome-light mt-0.5">
+                    Transparent Base Labor
+                  </p>
                 </div>
                 <div>
-                  <p className="font-slab text-xl sm:text-2xl font-extrabold text-white tabular-nums">
+                  <p className="font-slab text-xl sm:text-2xl font-black text-white tabular-nums">
                     {FREE_TRAVEL_RADIUS_MILES} Miles
                   </p>
-                  <p className="text-xs text-slate-300 mt-0.5">Free Local Dispatch</p>
+                  <p className="font-condensed text-xs uppercase tracking-wider text-chrome-light mt-0.5">
+                    Free Local Dispatch
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Prominent "Schedule Your Service" Interactive Widget */}
+            {/* Right Column: 3D Chrome-Bezel Porcelain "Schedule Your Service" Interactive Widget */}
             <div className="lg:col-span-5">
-              <div className="bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-                <div className="bg-charcoal-surface text-white px-6 py-4 border-b-2 border-crimson flex items-center justify-between gap-3">
+              <div className="card-chrome-enamel text-navy overflow-hidden">
+                <div className="navy-enamel-bar text-white px-6 py-4 border-b-2 border-crimson flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-crimson-light">
+                    <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-crimson-light">
                       Quick Vehicle &amp; Service Selector
                     </p>
-                    <h2 className="font-slab text-xl font-extrabold mt-0.5">
+                    <h2 className="font-slab text-xl font-black mt-0.5 tracking-tight">
                       Schedule Your Service
                     </h2>
                   </div>
-                  <Car className="w-7 h-7 text-crimson-light shrink-0" aria-hidden="true" />
+                  <Car className="w-7 h-7 text-chrome-light shrink-0" aria-hidden="true" />
                 </div>
 
                 <form onSubmit={handleWidgetSubmit} className="p-6 space-y-4" noValidate>
@@ -266,7 +293,7 @@ export function HomeTab({
                   </div>
 
                   {entryMode === 'vin' ? (
-                    <div className="space-y-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                    <div className="space-y-2 enamel-recessed border border-chrome/80 rounded-xl p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <label
                           htmlFor="hero-vehicle-vin"
@@ -430,7 +457,7 @@ export function HomeTab({
 
                   <button
                     type="submit"
-                    className="w-full inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm sm:text-base py-3.5 px-5 rounded-xl shadow-md transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 btn-enamel-red uppercase text-sm sm:text-base py-3.5 px-5 rounded-xl"
                   >
                     <span>Continue to Book Online</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -444,16 +471,17 @@ export function HomeTab({
             </div>
           </div>
         </div>
+        <div className="chrome-divider" />
       </section>
 
       {/* ==================== 2. SERVICES & PRICING GRID ==================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+            <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-crimson">
               Transparent Service Menu
             </p>
-            <h2 className="font-slab text-2xl sm:text-3xl font-extrabold text-charcoal mt-1">
+            <h2 className="font-slab text-2xl sm:text-3xl font-black heading-embossed-navy mt-1">
               Core Mobile Services &amp; Starting Prices
             </h2>
             <p className="text-sm text-slate-600 mt-1.5 max-w-2xl">
@@ -471,22 +499,22 @@ export function HomeTab({
           </button>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {/* Card 1: Full Service Oil Change */}
-          <article className="bg-white rounded-2xl border-2 border-charcoal shadow-md flex flex-col justify-between overflow-hidden">
+          <article className="card-chrome-enamel-featured flex flex-col justify-between overflow-hidden">
             <div>
-              <div className="bg-charcoal text-white px-5 py-3 flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-crimson-light">
+              <div className="navy-enamel-bar text-white px-5 py-3 flex items-center justify-between border-b-2 border-crimson">
+                <span className="font-condensed text-xs font-bold uppercase tracking-[0.12em] text-crimson-light">
                   Most Popular
                 </span>
                 <Droplets className="w-4 h-4 text-crimson-light" aria-hidden="true" />
               </div>
               <div className="p-5 space-y-3">
-                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                <h3 className="font-slab text-lg font-extrabold text-navy">
                   Full Service Oil Change
                 </h3>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-slab text-3xl font-extrabold text-charcoal tabular-nums">
+                  <span className="font-slab text-3xl font-black heading-embossed-red tabular-nums">
                     $50
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
@@ -513,7 +541,7 @@ export function HomeTab({
               <button
                 type="button"
                 onClick={() => onQuickBookService('Full Service Package')}
-                className="w-full py-3 px-4 rounded-xl bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm transition-colors"
+                className="w-full py-3 px-4 rounded-xl btn-enamel-red uppercase text-xs sm:text-sm"
               >
                 Book Now
               </button>
@@ -521,20 +549,20 @@ export function HomeTab({
           </article>
 
           {/* Card 2: Basic Oil Change */}
-          <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
+          <article className="card-chrome-enamel flex flex-col justify-between overflow-hidden">
             <div>
-              <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+              <div className="bg-gradient-to-r from-chrome-light via-porcelain to-chrome-light text-navy px-5 py-3 flex items-center justify-between border-b border-chrome">
+                <span className="font-condensed text-xs font-bold uppercase tracking-[0.12em] text-navy">
                   Essential Service
                 </span>
-                <Wrench className="w-4 h-4 text-charcoal" aria-hidden="true" />
+                <Wrench className="w-4 h-4 text-navy" aria-hidden="true" />
               </div>
               <div className="p-5 space-y-3">
-                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                <h3 className="font-slab text-lg font-extrabold text-navy">
                   Basic Oil Change
                 </h3>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-slab text-3xl font-extrabold text-charcoal tabular-nums">
+                  <span className="font-slab text-3xl font-black text-navy tabular-nums">
                     $35
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
@@ -561,7 +589,7 @@ export function HomeTab({
               <button
                 type="button"
                 onClick={() => onQuickBookService('Basic Service')}
-                className="w-full py-3 px-4 rounded-xl bg-charcoal hover:bg-crimson text-white font-extrabold text-sm transition-colors"
+                className="w-full py-3 px-4 rounded-xl btn-enamel-navy uppercase text-xs sm:text-sm"
               >
                 Book Now
               </button>
@@ -569,20 +597,20 @@ export function HomeTab({
           </article>
 
           {/* Card 3: Engine Air Filter Replacement (Add-On Only) */}
-          <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
+          <article className="card-chrome-enamel flex flex-col justify-between overflow-hidden">
             <div>
-              <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+              <div className="bg-gradient-to-r from-chrome-light via-porcelain to-chrome-light text-navy px-5 py-3 flex items-center justify-between border-b border-chrome">
+                <span className="font-condensed text-xs font-bold uppercase tracking-[0.12em] text-emerald-800">
                   Package Add-On · $0 Labor
                 </span>
-                <Wind className="w-4 h-4 text-charcoal" aria-hidden="true" />
+                <Wind className="w-4 h-4 text-navy" aria-hidden="true" />
               </div>
               <div className="p-5 space-y-3">
-                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                <h3 className="font-slab text-lg font-extrabold text-navy">
                   Engine Air Filter
                 </h3>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-slab text-3xl font-extrabold text-emerald-700 tabular-nums">
+                  <span className="font-slab text-3xl font-black text-emerald-700 tabular-nums">
                     $0
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
@@ -606,8 +634,8 @@ export function HomeTab({
               </div>
             </div>
             <div className="px-5 pb-5 pt-2">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700 leading-snug">
-                <span className="block font-extrabold text-charcoal">
+              <div className="rounded-xl enamel-recessed border border-chrome/80 px-3.5 py-2.5 text-xs text-slate-700 leading-snug">
+                <span className="block font-extrabold text-navy">
                   Add-On Only
                 </span>
                 <span>
@@ -619,20 +647,20 @@ export function HomeTab({
           </article>
 
           {/* Card 4: Wiper Blade Replacement (Add-On Only) */}
-          <article className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between overflow-hidden">
+          <article className="card-chrome-enamel flex flex-col justify-between overflow-hidden">
             <div>
-              <div className="bg-slate-100 text-charcoal px-5 py-3 flex items-center justify-between border-b border-slate-200">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+              <div className="bg-gradient-to-r from-chrome-light via-porcelain to-chrome-light text-navy px-5 py-3 flex items-center justify-between border-b border-chrome">
+                <span className="font-condensed text-xs font-bold uppercase tracking-[0.12em] text-emerald-800">
                   Package Add-On · $0 Labor
                 </span>
-                <Sparkles className="w-4 h-4 text-charcoal" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 text-navy" aria-hidden="true" />
               </div>
               <div className="p-5 space-y-3">
-                <h3 className="font-slab text-lg font-extrabold text-charcoal">
+                <h3 className="font-slab text-lg font-extrabold text-navy">
                   Wiper Blade Install
                 </h3>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-slab text-3xl font-extrabold text-emerald-700 tabular-nums">
+                  <span className="font-slab text-3xl font-black text-emerald-700 tabular-nums">
                     $0
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
@@ -656,8 +684,8 @@ export function HomeTab({
               </div>
             </div>
             <div className="px-5 pb-5 pt-2">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700 leading-snug">
-                <span className="block font-extrabold text-charcoal">
+              <div className="rounded-xl enamel-recessed border border-chrome/80 px-3.5 py-2.5 text-xs text-slate-700 leading-snug">
+                <span className="block font-extrabold text-navy">
                   Add-On Only
                 </span>
                 <span>
@@ -673,63 +701,64 @@ export function HomeTab({
       {/* ==================== 3. WHY CHOOSE US (#why-choose-us) ==================== */}
       <section
         id="why-choose-us"
-        className="bg-charcoal text-white border-y border-charcoal-border scroll-mt-20"
+        className="hero-bg text-white scroll-mt-20"
       >
+        <div className="chrome-divider" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
           <div className="max-w-2xl mb-10">
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson-light">
+            <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-crimson-light">
               Why Choose Skip The Shop
             </p>
-            <h2 className="font-slab text-2xl sm:text-3xl font-extrabold text-white mt-1">
+            <h2 className="font-slab text-2xl sm:text-3xl font-black text-white mt-1 drop-shadow-[0_2px_4px_rgba(5,12,26,0.5)]">
               Shop-Grade Precision Without Leaving Your Driveway
             </h2>
-            <p className="text-sm text-slate-300 mt-2 leading-relaxed">
+            <p className="text-sm text-chrome-light mt-2 leading-relaxed">
               We replace noisy waiting rooms and pushy quick-lube upsells with one dedicated
               mechanic, clean containment mats, and crystal-clear pricing.
             </p>
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+            <div className="card-navy-enamel p-6 space-y-3">
               <Award className="w-7 h-7 text-crimson-light" aria-hidden="true" />
               <h3 className="font-slab text-base font-extrabold text-white">
                 10+ Years &amp; 50,000+ Changes
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-chrome-light leading-relaxed">
                 Seasoned automotive care with proper drain-plug torque, OEM-spec oil weights, and
                 new crush washers every time.
               </p>
             </div>
 
-            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+            <div className="card-navy-enamel p-6 space-y-3">
               <ShieldCheck className="w-7 h-7 text-crimson-light" aria-hidden="true" />
               <h3 className="font-slab text-base font-extrabold text-white">
                 You Control Every Line Item
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-chrome-light leading-relaxed">
                 Approve your itemized quote before we arrive — and remove optional wipers or air
                 filters in one click without cancelling your oil change.
               </p>
             </div>
 
-            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+            <div className="card-navy-enamel p-6 space-y-3">
               <MapPin className="w-7 h-7 text-crimson-light" aria-hidden="true" />
               <h3 className="font-slab text-base font-extrabold text-white">
                 5-Mi Free · 20-Mi Driving Coverage
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-chrome-light leading-relaxed">
                 Mobile dispatch is free within {FREE_TRAVEL_RADIUS_MILES} miles and just $
                 {TRAVEL_RATE_PER_MILE.toFixed(2)}/mi beyond that up to{' '}
                 {MAX_STANDARD_RADIUS_MILES} driving miles.
               </p>
             </div>
 
-            <div className="bg-charcoal-surface border border-charcoal-border rounded-2xl p-6 space-y-3">
+            <div className="card-navy-enamel p-6 space-y-3">
               <Clock className="w-7 h-7 text-crimson-light" aria-hidden="true" />
               <h3 className="font-slab text-base font-extrabold text-white">
                 Zero-Mess Driveway Guarantee
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-chrome-light leading-relaxed">
                 Heavy-duty spill containment mats protect your concrete, and all used motor oil &amp;
                 filters are hauled away cleanly.
               </p>
@@ -740,7 +769,7 @@ export function HomeTab({
             <button
               type="button"
               onClick={() => onNavigate('service-area')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-bold transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl btn-chrome-outline text-xs sm:text-sm font-bold"
             >
               <MapPin className="w-4 h-4 text-crimson-light" aria-hidden="true" />
               <span>Check Your City in Our Serviceable Area</span>
@@ -748,12 +777,13 @@ export function HomeTab({
             <button
               type="button"
               onClick={() => onNavigate('meet-mechanic')}
-              className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-300 hover:text-white underline"
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-chrome-light hover:text-white underline underline-offset-4"
             >
               <span>Meet Your Mechanic →</span>
             </button>
           </div>
         </div>
+        <div className="chrome-divider" />
       </section>
 
       {/* ==================== 4. CURRENT SPECIALS (#current-specials) ==================== */}
@@ -762,24 +792,24 @@ export function HomeTab({
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 scroll-mt-20"
       >
         <div className="mb-8">
-          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+          <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-crimson">
             Current Specials &amp; Rewards
           </p>
-          <h2 className="font-slab text-2xl sm:text-3xl font-extrabold text-charcoal mt-1">
+          <h2 className="font-slab text-2xl sm:text-3xl font-black heading-embossed-navy mt-1">
             Save Every Time You Skip the Shop
           </h2>
         </div>
 
         <div className="grid md:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between space-y-5">
+          <div className="card-chrome-enamel p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-red-50 text-crimson flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-red-50 to-red-100 border border-crimson/25 text-crimson flex items-center justify-center shadow-sm">
                 <Gift className="w-6 h-6" aria-hidden="true" />
               </div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-crimson">
+              <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-crimson">
                 Driveway Rewards
               </p>
-              <h3 className="font-slab text-xl font-extrabold text-charcoal">
+              <h3 className="font-slab text-xl font-extrabold text-navy">
                 $35 OFF Every 5th Oil Change
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
@@ -797,15 +827,15 @@ export function HomeTab({
             </button>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between space-y-5">
+          <div className="card-chrome-enamel p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-emerald-50 to-emerald-100 border border-emerald-300/60 text-emerald-700 flex items-center justify-center shadow-sm">
                 <Users className="w-6 h-6" aria-hidden="true" />
               </div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+              <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">
                 Neighbor Referral Bonus
               </p>
-              <h3 className="font-slab text-xl font-extrabold text-charcoal">
+              <h3 className="font-slab text-xl font-extrabold text-navy">
                 Give $5, Get $5 Credit
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
@@ -816,22 +846,22 @@ export function HomeTab({
             <button
               type="button"
               onClick={() => onNavigate('account', { accountIntent: 'rewards' })}
-              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-charcoal hover:text-crimson"
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-navy hover:text-crimson"
             >
               <span>Get Your Referral Code</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between space-y-5">
+          <div className="card-chrome-enamel p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-slate-100 text-charcoal flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-slate-100 to-chrome-light border border-chrome text-navy flex items-center justify-center shadow-sm">
                 <Sparkles className="w-6 h-6" aria-hidden="true" />
               </div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+              <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-navy">
                 Bundled Add-On Offer
               </p>
-              <h3 className="font-slab text-xl font-extrabold text-charcoal">
+              <h3 className="font-slab text-xl font-extrabold text-navy">
                 $0 Install Labor on Filters &amp; Wipers
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
@@ -853,7 +883,7 @@ export function HomeTab({
       </section>
 
       {/* ==================== 5. DUAL-OPTION TESTIMONIALS SECTION ==================== */}
-      <section className="bg-slate-100/80 border-t border-slate-200">
+      <section className="bg-offwhite/90 border-t-2 border-chrome">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
           <TestimonialsSection
             reviews={reviews}

@@ -126,30 +126,30 @@ export function Header({
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 bg-charcoal text-white border-b border-charcoal-border shadow-xl"
+      className="sticky top-0 z-40 navy-enamel-bar text-white border-b-2 border-chrome/50 shadow-xl"
     >
-      {/* Subtle crimson racing-stripe top accent */}
-      <div className="h-1 bg-gradient-to-r from-crimson via-crimson-light to-crimson" />
+      {/* Candy-apple clearcoat racing-stripe top accent */}
+      <div className="h-1.5 enamel-red-stripe" />
 
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-3 h-16 sm:h-[70px]">
-          {/* LEFT: Business Logo linking to Home */}
+        <div className="flex items-center justify-between gap-3 h-16 sm:h-[74px]">
+          {/* LEFT: Mounted 3D Chrome Emblem linking to Home */}
           <button
             type="button"
             onClick={() => handleNavClick('home', { section: 'overview' })}
-            className="flex items-center gap-2.5 group text-left min-w-0 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson rounded-lg py-1"
+            className="flex items-center gap-2.5 sm:gap-3 group text-left min-w-0 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson rounded-lg py-1"
             aria-label="Skip The Shop L.L.C. Home"
           >
             <BrandLogo
               variant="dark-surface"
               customLogoUrl={siteBranding.logoDataUrl}
-              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 transition-transform duration-150 group-hover:scale-105"
+              className="h-11 w-11 sm:h-14 sm:w-14 shrink-0 transition-transform duration-150 group-hover:scale-105"
             />
             <div className="min-w-0">
-              <span className="block font-slab font-extrabold text-[14px] sm:text-[16px] tracking-wide text-white leading-none whitespace-nowrap">
+              <span className="block font-slab font-black text-[14px] sm:text-[17px] tracking-wide text-white leading-none whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
                 SKIP THE SHOP <span className="text-crimson-light">L.L.C.</span>
               </span>
-              <span className="hidden sm:block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+              <span className="hidden sm:block font-condensed text-[11px] font-bold uppercase tracking-[0.14em] text-chrome-light/90 mt-1">
                 Mobile Oil Changes
               </span>
             </div>
@@ -186,7 +186,7 @@ export function Header({
                 <div
                   role="menu"
                   aria-label="Home menu"
-                  className="absolute left-0 mt-2 w-60 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50"
+                  className="absolute left-0 mt-2 w-60 card-chrome-enamel text-navy py-1.5 z-50 overflow-hidden"
                 >
                   <button
                     type="button"
@@ -256,7 +256,7 @@ export function Header({
                 <div
                   role="menu"
                   aria-label="Services and Pricing menu"
-                  className="absolute left-0 mt-2 w-72 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50"
+                  className="absolute left-0 mt-2 w-72 card-chrome-enamel text-navy py-1.5 z-50 overflow-hidden"
                 >
                   <button
                     type="button"
@@ -289,22 +289,24 @@ export function Header({
                     </div>
                   </button>
                   <div className="my-1.5 border-t border-slate-200" />
-                  <a
-                    role="menuitem"
-                    href={BUSINESS_PHONE_HREF}
-                    onClick={() => setOpenMenu(null)}
-                    className="w-full text-left px-4 py-2.5 bg-slate-50 hover:bg-slate-100 transition-colors flex items-center gap-3"
-                  >
-                    <PhoneCall className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
-                    <div>
-                      <span className="block text-sm font-extrabold text-charcoal tabular-nums">
-                        Call Only: {BUSINESS_PHONE_DISPLAY}
-                      </span>
-                      <span className="block text-[11px] font-medium text-slate-500">
-                        Voice calls only (no SMS texting)
-                      </span>
-                    </div>
-                  </a>
+                  <div className="px-2.5 pb-1.5 pt-0.5">
+                    <a
+                      role="menuitem"
+                      href={BUSINESS_PHONE_HREF}
+                      onClick={() => setOpenMenu(null)}
+                      className="w-full text-left px-3.5 py-2.5 rounded-xl btn-enamel-red flex items-center gap-3"
+                    >
+                      <PhoneCall className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
+                      <div>
+                        <span className="block text-xs sm:text-sm font-extrabold text-white tabular-nums">
+                          Call Only: {BUSINESS_PHONE_DISPLAY}
+                        </span>
+                        <span className="block text-[11px] font-medium text-red-100">
+                          Voice calls only (no SMS texting)
+                        </span>
+                      </div>
+                    </a>
+                  </div>
                 </div>
               )}
             </div>
@@ -316,10 +318,10 @@ export function Header({
                 onClick={() => toggleMenu('book')}
                 aria-expanded={openMenu === 'book'}
                 aria-haspopup="menu"
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-extrabold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-extrabold uppercase btn-enamel-red ${
                   activeTab === 'book-now' || openMenu === 'book'
-                    ? 'bg-crimson text-white ring-2 ring-white/30 shadow-md'
-                    : 'bg-crimson hover:bg-crimson-dark text-white shadow-sm'
+                    ? 'ring-2 ring-white/40'
+                    : ''
                 }`}
               >
                 <span>Book Online</span>
@@ -335,7 +337,7 @@ export function Header({
                 <div
                   role="menu"
                   aria-label="Book Online menu"
-                  className="absolute left-0 mt-2 w-64 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50"
+                  className="absolute left-0 mt-2 w-64 card-chrome-enamel text-navy py-1.5 z-50 overflow-hidden"
                 >
                   <button
                     type="button"
@@ -402,7 +404,7 @@ export function Header({
                 <div
                   role="menu"
                   aria-label="Testimonials menu"
-                  className="absolute left-0 mt-2 w-64 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50"
+                  className="absolute left-0 mt-2 w-64 card-chrome-enamel text-navy py-1.5 z-50 overflow-hidden"
                 >
                   <a
                     role="menuitem"
@@ -465,8 +467,8 @@ export function Header({
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2.5 w-[calc(100vw-1.5rem)] max-w-sm sm:w-96 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50">
-                  <div className="bg-charcoal text-white px-4 py-3 flex items-center justify-between">
+                <div className="absolute right-0 mt-2.5 w-[calc(100vw-1.5rem)] max-w-sm sm:w-96 card-chrome-enamel text-slate-800 overflow-hidden z-50">
+                  <div className="navy-enamel-bar text-white px-4 py-3 flex items-center justify-between border-b-2 border-crimson">
                     <div>
                       <h3 className="font-slab font-bold text-sm">Quote &amp; Status Alerts</h3>
                       <p className="text-[11px] text-slate-300">
@@ -615,7 +617,7 @@ export function Header({
                 <div
                   role="menu"
                   aria-label="My Account menu"
-                  className="absolute right-0 mt-2 w-64 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50"
+                  className="absolute right-0 mt-2 w-64 card-chrome-enamel text-navy py-1.5 z-50 overflow-hidden"
                 >
                   {isSignedIn && loyaltyMember ? (
                     <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50/80">

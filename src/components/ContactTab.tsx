@@ -116,10 +116,10 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
   return (
     <section className="tab-panel-active max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
       <div className="mb-8">
-        <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
+        <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.18em] text-crimson">
           Contact &amp; Inquiries
         </p>
-        <h1 className="font-slab text-3xl sm:text-4xl font-extrabold text-charcoal mt-1">
+        <h1 className="font-slab text-3xl sm:text-4xl font-extrabold heading-embossed-navy mt-1">
           Send Us a Message
         </h1>
         <p className="text-sm sm:text-base text-slate-600 mt-2 max-w-2xl">
@@ -131,7 +131,7 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
 
       <div className="grid lg:grid-cols-12 gap-8 items-start">
         {/* Message Form */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+        <div className="lg:col-span-8 card-chrome-enamel rounded-2xl p-6 sm:p-8">
           {sentReceipt ? (
             <div
               role="status"
@@ -160,7 +160,7 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
                 <button
                   type="button"
                   onClick={onBookNow}
-                  className="px-5 py-2.5 rounded-xl bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm transition-colors"
+                  className="btn-enamel-red px-5 py-2.5 rounded-xl font-extrabold text-sm"
                 >
                   Schedule Service Online →
                 </button>
@@ -425,7 +425,7 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-7 py-3 rounded-xl shadow transition-colors disabled:opacity-60"
+                  className="btn-enamel-red inline-flex items-center justify-center gap-2 font-extrabold text-sm px-7 py-3 rounded-xl disabled:opacity-60"
                 >
                   <Send className="w-4 h-4" aria-hidden="true" />
                   <span>{submitting ? 'Sending Message...' : 'Send Message'}</span>
@@ -437,7 +437,7 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
 
         {/* Side Info Cards (Zero Phone Number Displayed Here) */}
         <aside className="lg:col-span-4 space-y-4">
-          <div className="bg-charcoal text-white rounded-2xl p-6 border border-charcoal-border space-y-4">
+          <div className="card-navy-enamel text-white rounded-2xl p-6 space-y-4">
             <h2 className="font-slab text-lg font-extrabold">Service Hours &amp; Coverage</h2>
             <div className="space-y-3 text-sm text-slate-300">
               <div className="flex items-start gap-3">
@@ -483,8 +483,8 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
-            <h3 className="font-slab text-base font-extrabold text-charcoal">
+          <div className="card-chrome-enamel rounded-2xl p-6 space-y-3">
+            <h3 className="font-slab text-base font-extrabold text-navy">
               Looking for Quick Answers?
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -495,14 +495,14 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
               <button
                 type="button"
                 onClick={onGoToFaq}
-                className="w-full py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-charcoal font-bold text-xs transition-colors"
+                className="btn-chrome-outline w-full py-2.5 px-4 rounded-xl font-bold text-xs"
               >
                 Browse Frequently Asked Questions
               </button>
               <button
                 type="button"
                 onClick={onBookNow}
-                className="w-full py-2.5 px-4 rounded-xl bg-charcoal hover:bg-crimson text-white font-extrabold text-xs transition-colors inline-flex items-center justify-center gap-1.5"
+                className="btn-enamel-navy w-full py-2.5 px-4 rounded-xl font-extrabold text-xs inline-flex items-center justify-center gap-1.5"
               >
                 <CalendarCheck className="w-4 h-4" aria-hidden="true" />
                 <span>Book an Oil Change Online</span>
