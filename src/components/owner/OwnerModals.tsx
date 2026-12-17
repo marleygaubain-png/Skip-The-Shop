@@ -39,8 +39,9 @@ import {
 } from '../../utils/bookingLogic';
 import { applyOwnerMemberEdit } from '../../utils/loyaltyLogic';
 import { computeQuoteTotal } from '../../utils/ownerLogic';
+import { matchTravelZone } from '../../config/siteConfig';
 import { verifyServiceRadius } from '../../utils/serviceRadius';
-import { calculateTravelFeeBreakdown } from '../../utils/travelFeeLogic';
+import { calculateZoneTravelFee } from '../../utils/travelFeeLogic';
 import { VehicleMakeField } from '../VehicleMakeField';
 
 interface NewBookingModalProps {
@@ -86,6 +87,7 @@ export function NewBookingModal({
     'Confirmed' | 'Quoted' | 'Estimate Requested'
   >('Confirmed');
   const [partsPriceInput, setPartsPriceInput] = useState('');
+  const [flatTravelInput, setFlatTravelInput] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -101,15 +103,38 @@ export function NewBookingModal({
     }
   }, [openSlots, timeFrame]);
 
+  const autoZoneMatch = useMemo(() => {
+    const trimmed = address.trim();
+    if (trimmed.length < 3) return null;
+    const match = matchTravelZone({ address: trimmed });
+    if (!match) return null;
+    // Only show fallback-other live once the address includes a comma or 5-digit ZIP
+    if (match.matchedBy === 'fallback-other' && !/,|\b\d{5}\b/.test(trimmed)) {
+      return null;
+    }
+    return match;
+  }, [address]);
+
+  const effectiveZoneId = radiusCheck?.zoneId ?? autoZoneMatch?.zoneId ?? null;
+  const effectiveZoneName = radiusCheck?.zoneName ?? autoZoneMatch?.zone.name ?? '';
+  const effectiveMatchedCity = radiusCheck?.matchedCity ?? autoZoneMatch?.matchedCity ?? '';
+  const effectiveEstimateLine =
+    radiusCheck?.estimateLineText ?? autoZoneMatch?.zone.estimateLineText ?? '';
+
   if (!open) return null;
 
   const laborPrice = SERVICE_PACKAGES[packageType].laborPrice;
   const parsedParts = partsPriceInput.trim() === '' ? null : Math.max(0, parseFloat(partsPriceInput) || 0);
-  const liveTravel = calculateTravelFeeBreakdown(
-    radiusCheck?.resolved && typeof radiusCheck.distanceMiles === 'number'
-      ? radiusCheck.distanceMiles
-      : null
-  );
+  const parsedFlatTravelRaw = flatTravelInput.trim() === '' ? null : parseFloat(flatTravelInput);
+  const parsedFlatTravel =
+    parsedFlatTravelRaw !== null && Number.isFinite(parsedFlatTravelRaw) && parsedFlatTravelRaw >= 0
+      ? parsedFlatTravelRaw
+      : null;
+  const liveTravel = calculateZoneTravelFee({
+    zoneId: effectiveZoneId,
+    matchedCity: effectiveMatchedCity,
+    manualFinalFee: parsedFlatTravel,
+  });
   const previewTotal = computeQuoteTotal(
     laborPrice,
     parsedParts ?? 0,
@@ -189,15 +214,16 @@ export function NewBookingModal({
 
     setSubmitting(true);
     try {
-      let distance: number | null = radiusCheck?.distanceMiles ?? null;
-      if (distance === null && address.trim()) {
-        const res = await verifyServiceRadius(address);
-        if (res.resolved && typeof res.distanceMiles === 'number') {
-          distance = res.distanceMiles;
-        }
+      let zoneResult = radiusCheck;
+      if (!zoneResult?.resolved && address.trim()) {
+        zoneResult = await verifyServiceRadius(address);
       }
 
-      const travel = calculateTravelFeeBreakdown(distance);
+      const travel = calculateZoneTravelFee({
+        zoneId: zoneResult?.zoneId ?? null,
+        matchedCity: zoneResult?.matchedCity ?? '',
+        manualFinalFee: parsedFlatTravel,
+      });
       const computedTotal =
         parsedParts !== null
           ? computeQuoteTotal(laborPrice, parsedParts, travel.finalTravelFee)
@@ -211,11 +237,12 @@ export function NewBookingModal({
         phone: phone.trim(),
         email: email.trim(),
         address: address.trim(),
-        distanceFromBaseMiles: travel.distanceMiles,
-        distanceMiles: travel.distanceMiles,
-        freeRadiusMiles: travel.freeRadiusMiles,
-        travelRatePerMile: travel.travelRatePerMile,
-        billableTravelMiles: travel.billableTravelMiles,
+        travelZoneId: travel.zoneId,
+        distanceFromBaseMiles: null,
+        distanceMiles: null,
+        freeRadiusMiles: 0,
+        travelRatePerMile: 0,
+        billableTravelMiles: 0,
         calculatedTravelFee: travel.calculatedTravelFee,
         finalTravelFee: travel.finalTravelFee,
         travelFeeWaived: travel.travelFeeWaived,
@@ -268,6 +295,7 @@ export function NewBookingModal({
       setMileage('');
       setAddons([]);
       setPartsPriceInput('');
+      setFlatTravelInput('');
       setNotes('');
       onClose();
     } finally {
@@ -371,23 +399,24 @@ export function NewBookingModal({
                   <button
                     type="button"
                     onClick={() => void handleCheckAddress()}
-                    title="Check distance"
+                    title="Check service zone"
                     className="px-3 rounded-xl bg-slate-100 hover:bg-navy hover:text-white text-navy text-xs font-bold transition-colors shrink-0"
                   >
                     <MapPin className="w-4 h-4" />
                   </button>
                 </div>
-                {radiusCheck?.resolved && (
+                {effectiveZoneId && (
                   <p
                     className={`text-[11px] font-bold mt-1 ${
-                      radiusCheck.withinRadius ? 'text-emerald-700' : 'text-crimson'
+                      effectiveZoneId === 'zone-1'
+                        ? 'text-emerald-700'
+                        : effectiveZoneId === 'zone-2'
+                          ? 'text-navy'
+                          : 'text-amber-800'
                     }`}
                   >
-                    {radiusCheck.withinRadius
-                      ? liveTravel.finalTravelFee > 0
-                        ? `~${radiusCheck.distanceMiles} mi — +$${formatCurrency(liveTravel.finalTravelFee)} extended travel (${liveTravel.billableTravelMiles.toFixed(1)} mi past 5-mi free zone)`
-                        : `~${radiusCheck.distanceMiles} mi — $0.00 (Within 5-mi free local zone)`
-                      : `Outside 20-mi driving distance (~${radiusCheck.distanceMiles ?? '?'} mi — est. +$${formatCurrency(liveTravel.finalTravelFee)} travel, owner review)`}
+                    {effectiveZoneName}
+                    {effectiveEstimateLine ? ` — ${effectiveEstimateLine}` : ''}
                   </p>
                 )}
               </div>
@@ -610,10 +639,10 @@ export function NewBookingModal({
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid sm:grid-cols-3 gap-3">
               <div>
                 <label htmlFor="nb-parts" className="block text-xs font-bold text-navy mb-1">
-                  Oil / Filter / Parts ($) — Optional
+                  Oil / Filter / Parts ($)
                 </label>
                 <input
                   id="nb-parts"
@@ -623,7 +652,29 @@ export function NewBookingModal({
                   step="0.01"
                   value={partsPriceInput}
                   onChange={(e) => setPartsPriceInput(e.target.value)}
-                  placeholder="Leave blank or 0 if customer supplies"
+                  placeholder="Blank or 0 if customer supplies"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm text-navy tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="nb-travel" className="block text-xs font-bold text-navy mb-1">
+                  Flat Travel Fee ($)
+                </label>
+                <input
+                  id="nb-travel"
+                  type="number"
+                  min="0"
+                  max="2000"
+                  step="0.01"
+                  value={flatTravelInput}
+                  onChange={(e) => setFlatTravelInput(e.target.value)}
+                  placeholder={
+                    effectiveZoneId === 'zone-2'
+                      ? '20 (Zone 2 default)'
+                      : effectiveZoneId === 'zone-3'
+                        ? 'Custom flat $'
+                        : '0 (Zone 1 default)'
+                  }
                   className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm text-navy tabular-nums"
                 />
               </div>

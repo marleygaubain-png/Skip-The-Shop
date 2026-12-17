@@ -19,6 +19,7 @@ import {
   sendCustomerEmailViaApi,
   type EmailServiceStatus,
 } from '../../utils/emailDeliveryClient';
+import type { TravelZoneId } from '../../config/siteConfig';
 import { resolveAppointmentTravelFields } from '../../utils/travelFeeLogic';
 
 export interface QuoteEmailModalPayload {
@@ -27,9 +28,8 @@ export interface QuoteEmailModalPayload {
   partsQuote: number;
   quoteLineItems?: QuoteLineItems | null;
   mechanicNote: string;
-  distanceMiles?: number | null;
-  billableTravelMiles?: number;
-  travelRatePerMile?: number;
+  zoneId?: TravelZoneId | null;
+  isCustomQuote?: boolean;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
   isOutsideStandardRadius?: boolean;
@@ -144,16 +144,10 @@ export function QuoteEmailModal({
       addons: appointment.addons,
       laborPrice,
       partsQuote,
-      distanceMiles:
-        payload.distanceMiles !== undefined
-          ? payload.distanceMiles
-          : resolvedTravel.distanceMiles,
-      billableTravelMiles: payload.billableTravelMiles ?? resolvedTravel.billableTravelMiles,
-      travelRatePerMile: payload.travelRatePerMile ?? resolvedTravel.travelRatePerMile,
+      zoneId: payload.zoneId !== undefined ? payload.zoneId : resolvedTravel.zoneId,
+      isCustomQuote: payload.isCustomQuote ?? resolvedTravel.isCustomQuote,
       finalTravelFee: payload.finalTravelFee ?? resolvedTravel.finalTravelFee,
       travelFeeWaived: payload.travelFeeWaived ?? resolvedTravel.travelFeeWaived,
-      isOutsideStandardRadius:
-        payload.isOutsideStandardRadius ?? resolvedTravel.isOutsideStandardRadius,
       quoteLineItems: quoteLineItems ?? appointment.quoteLineItems ?? null,
       mechanicNote,
       ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,

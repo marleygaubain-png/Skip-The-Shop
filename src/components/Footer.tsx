@@ -1,6 +1,5 @@
 import { HelpCircle, Mail, ShieldCheck, Wrench } from 'lucide-react';
 import type { SiteBranding, TabKey } from '../types/booking';
-import { MAX_STANDARD_RADIUS_MILES, FREE_TRAVEL_RADIUS_MILES } from '../utils/travelFeeLogic';
 import { BrandLogo } from './BrandLogo';
 import type { NavigateOptions } from './Header';
 
@@ -38,10 +37,9 @@ export function Footer({ siteBranding, onNavigate }: FooterProps) {
             </button>
 
             <p className="text-sm text-chrome-light/85 leading-relaxed max-w-md">
-              Professional driveway and workplace oil changes brought right to you across South,
-              Central &amp; West Salt Lake Valley and North Utah County. Free mobile dispatch within{' '}
-              {FREE_TRAVEL_RADIUS_MILES} miles and standard service up to{' '}
-              {MAX_STANDARD_RADIUS_MILES} driving miles.
+              Professional driveway and workplace oil changes brought right to you across the Salt
+              Lake Valley and North Utah County. Zone 1 Core Valley travel is included ($0), Zone 2
+              Extended Valley is a flat +$20, and out-of-area cities receive a custom flat quote.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">

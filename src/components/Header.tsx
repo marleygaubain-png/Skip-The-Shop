@@ -284,7 +284,7 @@ export function Header({
                         Serviceable Area
                       </span>
                       <span className="block text-xs text-slate-500">
-                        5-mi free zone &amp; 20-mi driving coverage
+                        Flat service zones (Zone 1 $0 · Zone 2 +$20)
                       </span>
                     </div>
                   </button>

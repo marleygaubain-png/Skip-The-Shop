@@ -164,8 +164,8 @@ export function AccountingReceiptModal({
   const travelSummaryLine = formatCustomerTravelLine({
     finalTravelFee: record.travel.finalTravelFee,
     travelFeeWaived: record.travel.travelFeeWaived,
-    billableTravelMiles: record.travel.billableTravelMiles,
-    travelRatePerMile: record.travel.travelRatePerMile,
+    zoneId: record.travel.zoneId,
+    isCustomQuote: record.travel.isCustomQuote,
   });
 
   const modalContent = (
@@ -378,11 +378,9 @@ export function AccountingReceiptModal({
                       Address: {a.address || '—'}
                     </p>
                     <p className="text-xs text-slate-600 pt-1">
-                      Distance:{' '}
-                      <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                        {record.travel.distanceMiles !== null
-                          ? `${record.travel.distanceMiles.toFixed(1)} driving mi`
-                          : 'Not recorded'}
+                      Service Zone:{' '}
+                      <span className="font-semibold text-slate-800">
+                        {record.travel.zoneName}
                       </span>
                       {' · '}
                       {travelSummaryLine}

@@ -42,6 +42,7 @@ import {
   buildStatusUpdateEmail,
   resolveEmailLogoUrl,
 } from '../../utils/quoteEmailTemplate';
+import type { TravelZoneId } from '../../config/siteConfig';
 import { resolveAppointmentTravelFields } from '../../utils/travelFeeLogic';
 import { BrandLogo } from '../BrandLogo';
 import { OwnerDispatchTab } from './OwnerDispatchTab';
@@ -77,6 +78,8 @@ interface OwnerPortalProps {
     totalQuote: number;
     quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
+    travelZoneId?: TravelZoneId | null;
+    isCustomQuote?: boolean;
     distanceMiles?: number | null;
     freeRadiusMiles?: number;
     travelRatePerMile?: number;
@@ -280,14 +283,11 @@ export function OwnerPortal({
         addons: params.appointment.addons,
         laborPrice: params.laborPrice,
         partsQuote: params.partsQuote,
-        distanceMiles:
-          params.distanceMiles !== undefined ? params.distanceMiles : resolvedTravel.distanceMiles,
-        billableTravelMiles: params.billableTravelMiles ?? resolvedTravel.billableTravelMiles,
-        travelRatePerMile: params.travelRatePerMile ?? resolvedTravel.travelRatePerMile,
+        zoneId:
+          params.travelZoneId !== undefined ? params.travelZoneId : resolvedTravel.zoneId,
+        isCustomQuote: params.isCustomQuote ?? resolvedTravel.isCustomQuote,
         finalTravelFee: params.finalTravelFee ?? resolvedTravel.finalTravelFee,
         travelFeeWaived: params.travelFeeWaived ?? resolvedTravel.travelFeeWaived,
-        isOutsideStandardRadius:
-          params.isOutsideStandardRadius ?? resolvedTravel.isOutsideStandardRadius,
         quoteLineItems: params.quoteLineItems ?? params.appointment.quoteLineItems ?? null,
         mechanicNote: params.mechanicNote,
         ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,

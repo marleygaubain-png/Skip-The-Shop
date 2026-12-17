@@ -791,15 +791,16 @@ function toMillis(val: unknown): number {
 function mapDocToAppointment(id: string, data: Record<string, unknown>): Appointment {
   const rawLabor = typeof data.laborPrice === 'number' ? data.laborPrice : Number(data.laborPrice);
   const fallbackLabor = data.packageType === 'Basic Service' ? 35 : 50;
+  const addressStr = String(data.address || '');
   const travel = resolveAppointmentTravelFields({
-    distanceFromBaseMiles:
-      typeof data.distanceFromBaseMiles === 'number' ? data.distanceFromBaseMiles : null,
-    distanceMiles: typeof data.distanceMiles === 'number' ? data.distanceMiles : null,
-    freeRadiusMiles: typeof data.freeRadiusMiles === 'number' ? data.freeRadiusMiles : undefined,
-    travelRatePerMile:
-      typeof data.travelRatePerMile === 'number' ? data.travelRatePerMile : undefined,
+    address: addressStr,
     finalTravelFee: typeof data.finalTravelFee === 'number' ? data.finalTravelFee : undefined,
     travelFeeWaived: Boolean(data.travelFeeWaived),
+    isOutsideStandardRadius:
+      typeof data.isOutsideStandardRadius === 'boolean' ? data.isOutsideStandardRadius : undefined,
+    partsQuote: typeof data.partsQuote === 'number' ? data.partsQuote : null,
+    totalQuote: typeof data.totalQuote === 'number' ? data.totalQuote : null,
+    status: normalizeStatus(String(data.status || 'Estimate Requested')),
   });
   return {
     id,
@@ -808,12 +809,13 @@ function mapDocToAppointment(id: string, data: Record<string, unknown>): Appoint
     customerName: String(data.customerName || ''),
     phone: String(data.phone || ''),
     email: String(data.email || ''),
-    address: String(data.address || ''),
-    distanceFromBaseMiles: travel.distanceMiles,
-    distanceMiles: travel.distanceMiles,
-    freeRadiusMiles: travel.freeRadiusMiles,
-    travelRatePerMile: travel.travelRatePerMile,
-    billableTravelMiles: travel.billableTravelMiles,
+    address: addressStr,
+    travelZoneId: travel.zoneId,
+    distanceFromBaseMiles: null,
+    distanceMiles: null,
+    freeRadiusMiles: 0,
+    travelRatePerMile: 0,
+    billableTravelMiles: 0,
     calculatedTravelFee: travel.calculatedTravelFee,
     finalTravelFee: travel.finalTravelFee,
     travelFeeWaived: travel.travelFeeWaived,
@@ -1059,11 +1061,6 @@ export async function createCloudAppointment(
   const travelFee = Number.isFinite(sanitized.calculatedTravelFee)
     ? sanitized.calculatedTravelFee ?? 0
     : 0;
-  const distMiles =
-    typeof sanitized.distanceFromBaseMiles === 'number' &&
-    Number.isFinite(sanitized.distanceFromBaseMiles)
-      ? sanitized.distanceFromBaseMiles
-      : null;
 
   try {
     await setDoc(docRef, {
@@ -1073,11 +1070,11 @@ export async function createCloudAppointment(
       phone: sanitized.phone,
       email: sanitized.email,
       address: sanitized.address,
-      distanceFromBaseMiles: distMiles,
-      distanceMiles: distMiles,
-      freeRadiusMiles: sanitized.freeRadiusMiles ?? 5,
-      travelRatePerMile: sanitized.travelRatePerMile ?? 3,
-      billableTravelMiles: sanitized.billableTravelMiles ?? 0,
+      distanceFromBaseMiles: null,
+      distanceMiles: null,
+      freeRadiusMiles: 0,
+      travelRatePerMile: 0,
+      billableTravelMiles: 0,
       calculatedTravelFee: travelFee,
       finalTravelFee: travelFee,
       travelFeeWaived: false,
@@ -1160,11 +1157,11 @@ export async function ownerCreateCloudAppointment(
     phone: sanitized.phone,
     email: sanitized.email,
     address: sanitized.address,
-    distanceFromBaseMiles: sanitized.distanceFromBaseMiles,
-    distanceMiles: sanitized.distanceMiles ?? sanitized.distanceFromBaseMiles,
-    freeRadiusMiles: sanitized.freeRadiusMiles ?? 5,
-    travelRatePerMile: sanitized.travelRatePerMile ?? 3,
-    billableTravelMiles: sanitized.billableTravelMiles ?? 0,
+    distanceFromBaseMiles: null,
+    distanceMiles: null,
+    freeRadiusMiles: 0,
+    travelRatePerMile: 0,
+    billableTravelMiles: 0,
     calculatedTravelFee: sanitized.calculatedTravelFee ?? 0,
     finalTravelFee: sanitized.finalTravelFee ?? sanitized.calculatedTravelFee ?? 0,
     travelFeeWaived: Boolean(sanitized.travelFeeWaived),
@@ -1239,10 +1236,8 @@ export async function ownerSendQuoteCloud(params: {
   totalQuote: number;
   quoteLineItems: QuoteLineItems | null;
   mechanicNote: string;
-  distanceMiles?: number | null;
-  freeRadiusMiles?: number;
-  travelRatePerMile?: number;
-  billableTravelMiles?: number;
+  address?: string;
+  zoneId?: import('./config/siteConfig').TravelZoneId | null;
   calculatedTravelFee?: number;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;

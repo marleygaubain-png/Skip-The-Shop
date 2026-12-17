@@ -103,15 +103,14 @@ export function generateReceiptPdf(
   const leftX = marginX;
   const rightX = marginX + colWidth + colGap;
 
-  const distanceText =
-    record.travel.distanceMiles !== null
-      ? `${record.travel.distanceMiles.toFixed(1)} driving mi from ${SERVICE_BASE_LABEL}`
-      : 'Distance not recorded';
+  const zoneText = record.travel.matchedCity
+    ? `${record.travel.zoneName} (${record.travel.matchedCity})`
+    : record.travel.zoneName;
   const travelSummaryLine = formatCustomerTravelLine({
     finalTravelFee: record.travel.finalTravelFee,
     travelFeeWaived: record.travel.travelFeeWaived,
-    billableTravelMiles: record.travel.billableTravelMiles,
-    travelRatePerMile: record.travel.travelRatePerMile,
+    zoneId: record.travel.zoneId,
+    isCustomQuote: record.travel.isCustomQuote,
   });
 
   const leftRows: Array<[string, string]> = [
@@ -119,7 +118,7 @@ export function generateReceiptPdf(
     ['Phone:', a.phone || '—'],
     ['Email:', a.email || 'Not provided'],
     ['Address:', a.address || '—'],
-    ['Distance:', distanceText],
+    ['Service Zone:', zoneText],
     ['Travel Terms:', travelSummaryLine],
   ];
 

@@ -1,5 +1,6 @@
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, MapPin } from 'lucide-react';
 import type { PackageName, TabKey } from '../types/booking';
+import { TRAVEL_ZONES } from '../config/siteConfig';
 
 interface PackagesTabProps {
   onSelectPackage: (pkg: PackageName) => void;
@@ -56,18 +57,19 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
     >
       <div className="text-center max-w-3xl mx-auto mb-10">
         <p className="font-condensed uppercase text-crimson font-bold text-xs sm:text-sm tracking-[0.18em]">
-          Transparent Flat-Rate Labor &amp; 5-Mile Free Local Dispatch
+          Transparent Flat-Rate Labor &amp; Flat Service Zone Travel
         </p>
         <h2 className="font-slab text-3xl sm:text-4xl font-extrabold heading-embossed-navy mt-1.5 text-balance">
           Driveway Service Packages
         </h2>
         <p className="text-slate-600 mt-3 text-base leading-relaxed">
-          Upfront, transparent pricing. You pay a flat{' '}
-          <strong className="text-navy">Labor &amp; Local Dispatch rate</strong> (free within 5
-          miles of our local hub; $3.00/mi beyond 5 miles), and your oil, filter, and any requested
-          add-on parts are quoted upfront for your vehicle—or provide your own parts and pay{' '}
-          <strong className="text-navy">ONLY</strong> the flat $35 or $50 fee plus any extended
-          travel.
+          Upfront, transparent pricing with zero per-mile surprises. Mobile travel is{' '}
+          <strong className="text-navy">included ($0) in Zone 1 Core Valley</strong>, a flat{' '}
+          <strong className="text-navy">+$20 in Zone 2 Extended Valley</strong>, or a custom flat
+          quote for Zone 3 out-of-area cities. Oil, filter, and any requested add-on parts are
+          quoted upfront for your vehicle—or provide your own parts and pay{' '}
+          <strong className="text-navy">ONLY</strong> the flat $35 or $50 package labor plus any
+          flat zone travel fee.
         </p>
       </div>
 
@@ -80,8 +82,9 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
           <p className="text-xs sm:text-sm text-chrome-light mt-1 leading-relaxed">
             Choose <strong className="text-white">Full Service ($50.00)</strong> or{' '}
             <strong className="text-white">Basic Service ($35.00)</strong> with{' '}
-            <strong className="text-white">free mobile dispatch within 5 miles</strong> ($3.00/mi
-            beyond 5 miles). Engine air filter and wiper blade installs are available as{' '}
+            <strong className="text-white">$0 travel in Zone 1 Core Valley</strong> and a{' '}
+            <strong className="text-white">+$20 flat fee in Zone 2 Extended Valley</strong>. Engine
+            air filter and wiper blade installs are available as{' '}
             <strong className="text-white">$0-labor add-ons</strong> when booking either of our 2
             main packages. We send your itemized quote right here so you can{' '}
             <strong className="text-white">Confirm or Decline</strong> in one tap.
@@ -119,7 +122,7 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
                   $50.00
                 </span>
                 <span className="block font-condensed uppercase tracking-wider text-xs font-bold text-crimson">
-                  Labor &amp; Local Hub
+                  Labor · Zone 1 Travel $0
                 </span>
               </div>
             </div>
@@ -177,7 +180,7 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
                   $35.00
                 </span>
                 <span className="block font-condensed uppercase tracking-wider text-xs font-bold text-slate-500">
-                  Labor &amp; Local Hub
+                  Labor · Zone 1 Travel $0
                 </span>
               </div>
             </div>
@@ -215,6 +218,55 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
             Select &amp; Book Basic Service ($35)
           </button>
         </article>
+      </div>
+
+      {/* Flat Service Zones Quick Reference */}
+      <div className="mt-10 card-chrome-enamel rounded-2xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+          <div className="flex items-center gap-2">
+            <MapPin className="w-5 h-5 text-crimson shrink-0" aria-hidden="true" />
+            <h3 className="font-slab text-lg font-extrabold text-navy">
+              Flat Service Zone Travel Pricing
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSwitchTab('service-area')}
+            className="text-xs sm:text-sm font-bold text-crimson hover:underline inline-flex items-center gap-1"
+          >
+            <span>Check Your City / ZIP</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="grid md:grid-cols-3 gap-4">
+          {TRAVEL_ZONES.map((zone) => (
+            <div
+              key={zone.id}
+              className="rounded-xl border border-slate-200 bg-offwhite p-4 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-slab font-extrabold text-sm text-navy">
+                  {zone.shortName}
+                </span>
+                <span
+                  className={`text-xs font-extrabold ${
+                    zone.id === 'zone-1'
+                      ? 'text-emerald-700'
+                      : zone.id === 'zone-2'
+                        ? 'text-crimson'
+                        : 'text-amber-800'
+                  }`}
+                >
+                  {zone.badgeLabel}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {zone.cities.join(', ')}
+                {zone.extraCitiesNote ? ` — ${zone.extraCitiesNote}` : ''}
+              </p>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );

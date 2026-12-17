@@ -1,4 +1,5 @@
 import type { PackageName } from '../types/booking';
+export { TRAVEL_ZONES, siteConfig } from '../config/siteConfig';
 
 export const BRAND_LOGO_URL =
   '/assets/aistudio/Gemini_Generated_Image_aki6utaki6utaki6_376eb302.png';
@@ -237,67 +238,16 @@ export const ZERO_LABOR_ADDONS = [
   },
 ] as const;
 
-export const SERVICE_AREA_REGIONS = [
-  {
-    title: 'South & SW Valley',
-    rangeLabel: '0–10 Mi Drive',
-    cities: [
-      'Herriman',
-      'Riverton',
-      'South Jordan / Daybreak',
-      'Bluffdale',
-      'Copperton',
-      'West Jordan',
-    ],
-  },
-  {
-    title: 'East & Central Valley',
-    rangeLabel: '11–19 Mi Drive',
-    cities: [
-      'Draper',
-      'Midvale',
-      'Sandy',
-      'White City',
-      'Murray',
-      'Cottonwood Heights',
-    ],
-  },
-  {
-    title: 'West Valley & Metro',
-    rangeLabel: '12–17 Mi Drive',
-    cities: [
-      'Kearns',
-      'West Valley City',
-      'Magna',
-      'Taylorsville',
-    ],
-  },
-  {
-    title: 'North Utah County',
-    rangeLabel: '15–20 Mi Drive',
-    cities: [
-      'Lehi / Silicon Slopes',
-      'Saratoga Springs',
-      'Highland',
-      'American Fork',
-      'Cedar Hills',
-      'Eagle Mountain',
-    ],
-    outsideNote:
-      'Outside our standard 20-mile driving distance (such as Salt Lake City, Millcreek, Holladay, South Salt Lake, North Salt Lake, Woods Cross, Tooele, Stansbury Park, Alpine, Pleasant Grove, Lindon, Orem, Provo & Park City)? Submit your request and we will confirm extended availability with your final quote.',
-  },
-] as const;
-
 export const FAQ_ITEMS = [
   {
     question: 'How am I notified when my final quote is ready, and how do I confirm?',
     answer:
-      'Once we verify your vehicle oil capacity, compatible filter (including any brand or OEM preferences you requested), and exact travel distance, we prepare your itemized Labor + Parts + Travel quote. Signed-in customers see live updates right inside My Appointments, and we can also send your quote via SMS or email if requested, so you can Confirm or Decline with zero pressure.',
+      'Once we verify your vehicle oil capacity, compatible filter (including any brand or OEM preferences you requested), and service zone, we prepare your itemized Labor + Parts + Flat Travel quote. Signed-in customers see live updates right inside My Appointments, and we can also send your quote via SMS or email if requested, so you can Confirm or Decline with zero pressure.',
   },
   {
     question: "What's the difference between the $35 Basic Service and $50 Full Service Package?",
     answer:
-      'Both cover our mobile driveway oil & filter change labor, free mobile dispatch within 5 miles of our local hub ($3.00/mi beyond 5 miles), tire pressure adjustments, battery check, and FREE installation labor on engine air filter and wiper blade replacements (parts quoted separately or customer-supplied). Upgrading to the $50.00 Full Service Package adds fluid top-offs where equipped and accessible: Coolant/Antifreeze (up to 1/2 gal), Transmission fluid (up to 1 qt. if equipped with dipstick), Power steering fluid (if equipped with hydraulic power steering), Wiper fluid (up to 1 gal), and Differential/Transfer Case fluids (up to 1 qt. per if accessible).',
+      'Both cover our mobile driveway oil & filter change labor, Zone 1 Core Valley mobile travel included ($0), tire pressure adjustments, battery check, and FREE installation labor on engine air filter and wiper blade replacements (parts quoted separately or customer-supplied). Upgrading to the $50.00 Full Service Package adds fluid top-offs where equipped and accessible: Coolant/Antifreeze (up to 1/2 gal), Transmission fluid (up to 1 qt. if equipped with dipstick), Power steering fluid (if equipped with hydraulic power steering), Wiper fluid (up to 1 gal), and Differential/Transfer Case fluids (up to 1 qt. per if accessible).',
   },
   {
     question: 'What hourly appointment times are available?',
@@ -307,7 +257,7 @@ export const FAQ_ITEMS = [
   {
     question: 'Can I provide my own parts, or request specific oil & filter brands (including OEM)?',
     answer:
-      'Yes! You can either provide your own oil, oil filter, air filter, or wiper blades and pay ONLY the flat $35.00 or $50.00 service fee (plus any extended travel beyond 5 miles), OR have our mechanic supply the parts and choose preferred top brands (or OEM parts) during booking. Please note that brand and OEM requests are preferences only and are not guaranteed—final availability depends on local parts supply for your vehicle and will be confirmed in your quote.',
+      'Yes! You can either provide your own oil, oil filter, air filter, or wiper blades and pay ONLY the flat $35.00 or $50.00 service fee (plus any Zone 2 +$20 or Zone 3 custom flat travel fee if outside Zone 1), OR have our mechanic supply the parts and choose preferred top brands (or OEM parts) during booking. Please note that brand and OEM requests are preferences only and are not guaranteed—final availability depends on local parts supply for your vehicle and will be confirmed in your quote.',
   },
   {
     question: 'Are you licensed & insured, and how do you keep my driveway clean?',
@@ -315,9 +265,9 @@ export const FAQ_ITEMS = [
       'Yes! Skip The Shop L.L.C. is licensed and insured. We use protective ground mats, commercial catch containers, and clean up thoroughly after every job to keep your driveway clean, haul away all used oil for proper recycling, and accept cash, cards, Venmo, or Zelle once the service is complete.',
   },
   {
-    question: 'How does mobile dispatch travel pricing work across your 20-mile driving area?',
+    question: 'How does flat-zone mobile travel pricing work?',
     answer:
-      'Mobile dispatch is completely FREE ($0.00) within 5.0 driving miles of our local dispatch hub. Beyond 5.0 miles, extended travel is $3.00 per one-way driving mile across our standard 20-mile driving distance (measured by actual road miles—not a straight-line circle—covering South, Central, and West Salt Lake Valley plus North Utah County). Addresses past a 20-mile drive can still be submitted for custom extended-range review and confirmation with your final quote.',
+      'We keep mobile travel pricing simple with three flat zones based out of Herriman, UT—no mileage math or surprises. Zone 1 (Core Valley: Herriman, Riverton, Bluffdale, South Jordan, Draper, West Jordan, Sandy, Midvale, Copperton, and Lehi) is included at $0 extra travel fee. Zone 2 (Extended Valley: West Valley City, Taylorsville, Murray, Millcreek, Cottonwood Heights, Holladay, Salt Lake City, Saratoga Springs, Eagle Mountain, Highland, Alpine, and American Fork) is a flat +$20 travel fee. Zone 3 (Out-of-Area cities such as Park City, Tooele, Pleasant Grove, Orem, Provo, Ogden, or any city not listed in Zones 1–2) receives a custom flat travel quote for your approval before locking in your slot.',
   },
   {
     question: 'Do you back your mobile oil changes and parts with a workmanship guarantee?',
@@ -402,7 +352,7 @@ export const COMMON_VEHICLE_MAKES = US_VEHICLE_MAKES;
 export const CONTACT_TOPICS = [
   'General Question',
   'Quote or Parts Inquiry',
-  'Extended Driving Distance (>20 mi)',
+  'Out-of-Area / Custom Dispatch Quote',
   'Multi-Vehicle / Family Driveway Service',
   'Workmanship Warranty & Follow-Up',
 ] as const;

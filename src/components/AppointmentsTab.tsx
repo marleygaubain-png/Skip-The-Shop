@@ -399,8 +399,8 @@ export function AppointmentsTab({
                 quoteLineItems: a.quoteLineItems ?? null,
                 finalTravelFee: travel.finalTravelFee,
                 travelFeeWaived: travel.travelFeeWaived,
-                billableTravelMiles: travel.billableTravelMiles,
-                travelRatePerMile: travel.travelRatePerMile,
+                zoneId: travel.zoneId,
+                isCustomQuote: travel.isCustomQuote,
               });
 
               const quoteVersionKey = getQuoteVersionKey(a);
@@ -470,13 +470,12 @@ export function AppointmentsTab({
                           </p>
                         )}
                         <p className="text-sm text-slate-600 mt-1">{a.address}</p>
-                        {travel.distanceMiles !== null && (
-                          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                            Distance from local dispatch area:{' '}
-                            <strong className="text-navy">{travel.distanceMiles.toFixed(1)} mi</strong>
-                            {travel.isOutsideStandardRadius && status === 'Estimate Requested' && (
+                        {travel.zoneId && (
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Service Zone: <strong className="text-navy">{travel.zoneName}</strong>
+                            {travel.isCustomQuote && status === 'Estimate Requested' && (
                               <span className="ml-2 inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
-                                Extended Range Review (&gt;20 mi drive)
+                                Custom Flat Travel Quote Pending
                               </span>
                             )}
                           </p>
@@ -553,9 +552,11 @@ export function AppointmentsTab({
                           </span>
                           <span className="block text-[11px] text-slate-500 tabular-nums">
                             Labor {laborDisplay}
-                            {travel.finalTravelFee > 0
-                              ? ` + Est. Travel $${formatCurrency(travel.finalTravelFee)}`
-                              : ' · Local Dispatch $0.00'}
+                            {travel.isCustomQuote
+                              ? ' + Custom Flat Travel Quote'
+                              : travel.finalTravelFee > 0
+                                ? ` + Flat Travel $${formatCurrency(travel.finalTravelFee)}`
+                                : ' · Zone 1 Travel $0.00'}
                           </span>
                           <span className="block text-[11px] text-slate-500">
                             {!isOilCustomerSupplied
@@ -639,8 +640,8 @@ export function AppointmentsTab({
                                     {formatCustomerTravelLine({
                                       finalTravelFee: travel.finalTravelFee,
                                       travelFeeWaived: travel.travelFeeWaived,
-                                      billableTravelMiles: travel.billableTravelMiles,
-                                      travelRatePerMile: travel.travelRatePerMile,
+                                      zoneId: travel.zoneId,
+                                      isCustomQuote: travel.isCustomQuote,
                                     })}
                                   </span>
                                 ) : (
@@ -837,8 +838,8 @@ export function AppointmentsTab({
                                     {formatCustomerTravelLine({
                                       finalTravelFee: travel.finalTravelFee,
                                       travelFeeWaived: travel.travelFeeWaived,
-                                      billableTravelMiles: travel.billableTravelMiles,
-                                      travelRatePerMile: travel.travelRatePerMile,
+                                      zoneId: travel.zoneId,
+                                      isCustomQuote: travel.isCustomQuote,
                                     })}
                                   </span>
                                 ) : (

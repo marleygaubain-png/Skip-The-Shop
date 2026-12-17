@@ -166,8 +166,8 @@ export function buildAccountingRecord(
     quoteLineItems: appt.quoteLineItems ?? null,
     finalTravelFee: travelTotal,
     travelFeeWaived: travel.travelFeeWaived,
-    billableTravelMiles: travel.billableTravelMiles,
-    travelRatePerMile: travel.travelRatePerMile,
+    zoneId: travel.zoneId,
+    isCustomQuote: travel.isCustomQuote,
   });
 
   const vehicleTitle = [appt.year, appt.make, appt.model].filter(Boolean).join(' ') || 'Vehicle TBD';
@@ -384,7 +384,7 @@ export function buildAccountingCsv(records: AccountingRecord[]): string {
     'Phone',
     'Email',
     'Service Address',
-    'Drive Distance (mi)',
+    'Service Zone',
     'Vehicle',
     'Engine',
     'VIN',
@@ -419,7 +419,7 @@ export function buildAccountingCsv(records: AccountingRecord[]): string {
       a.phone,
       a.email,
       a.address,
-      rec.travel.distanceMiles !== null ? rec.travel.distanceMiles.toFixed(1) : '',
+      rec.travel.zoneName,
       rec.vehicleTitle,
       a.engine,
       a.vin,
@@ -453,15 +453,14 @@ export function buildPrintableReceiptHtml(
 ): string {
   const a = record.appointment;
   const mechanicName = (branding?.mechanicName || '').trim() || DEFAULT_MECHANIC_NAME;
-  const distanceText =
-    record.travel.distanceMiles !== null
-      ? `${record.travel.distanceMiles.toFixed(1)} driving miles from ${SERVICE_BASE_LABEL}`
-      : 'Distance not recorded';
+  const zoneText = record.travel.matchedCity
+    ? `${record.travel.zoneName} (${record.travel.matchedCity})`
+    : record.travel.zoneName;
   const travelSummaryLine = formatCustomerTravelLine({
     finalTravelFee: record.travel.finalTravelFee,
     travelFeeWaived: record.travel.travelFeeWaived,
-    billableTravelMiles: record.travel.billableTravelMiles,
-    travelRatePerMile: record.travel.travelRatePerMile,
+    zoneId: record.travel.zoneId,
+    isCustomQuote: record.travel.isCustomQuote,
   });
 
   const rowsHtml = record.invoiceRows
@@ -742,7 +741,7 @@ export function buildPrintableReceiptHtml(
         <div class="kv"><strong>Phone:</strong> ${escapeHtml(a.phone || '—')}</div>
         <div class="kv"><strong>Email:</strong> ${escapeHtml(a.email || 'Not provided')}</div>
         <div class="kv"><strong>Address:</strong> ${escapeHtml(a.address || '—')}</div>
-        <div class="kv"><strong>Distance:</strong> ${escapeHtml(distanceText)}</div>
+        <div class="kv"><strong>Service Zone:</strong> ${escapeHtml(zoneText)}</div>
         <div class="kv"><strong>Travel Terms:</strong> ${escapeHtml(travelSummaryLine)}</div>
       </div>
 

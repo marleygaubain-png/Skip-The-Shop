@@ -52,8 +52,9 @@ import {
   computeQuoteTotal,
   filterOwnerAppointments,
 } from '../../utils/ownerLogic';
+import type { TravelZoneId } from '../../config/siteConfig';
 import {
-  calculateTravelFeeBreakdown,
+  calculateZoneTravelFee,
   resolveAppointmentTravelFields,
 } from '../../utils/travelFeeLogic';
 import { ItemizedInvoiceBuilder } from './ItemizedInvoiceBuilder';
@@ -83,6 +84,8 @@ interface OwnerDispatchTabProps {
     totalQuote: number;
     quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
+    travelZoneId?: TravelZoneId | null;
+    isCustomQuote?: boolean;
     distanceMiles: number | null;
     freeRadiusMiles: number;
     travelRatePerMile: number;
@@ -166,17 +169,13 @@ function DispatchBookingCard({
   const [laborInput, setLaborInput] = useState<string>(() =>
     String(appt.laborPrice ?? (appt.packageType === 'Basic Service' ? 35 : 50))
   );
-  const [distanceInput, setDistanceInput] = useState<string>(() =>
-    initialTravel.distanceMiles !== null ? String(initialTravel.distanceMiles) : ''
-  );
   const [travelFeeWaived, setTravelFeeWaived] = useState<boolean>(() =>
     initialTravel.travelFeeWaived
   );
-  const [manualTravelFeeInput, setManualTravelFeeInput] = useState<string>(() =>
-    !initialTravel.travelFeeWaived &&
-    initialTravel.finalTravelFee !== initialTravel.calculatedTravelFee
-      ? String(initialTravel.finalTravelFee)
-      : ''
+  const [flatTravelFeeInput, setFlatTravelFeeInput] = useState<string>(() =>
+    initialTravel.travelFeeWaived || initialTravel.isCustomQuote
+      ? ''
+      : String(initialTravel.finalTravelFee)
   );
   const [quoteLineItems, setQuoteLineItems] = useState<QuoteLineItems>(() =>
     createDefaultQuoteLineItems(appt)
@@ -193,23 +192,18 @@ function DispatchBookingCard({
   useEffect(() => {
     const syncedTravel = resolveAppointmentTravelFields(appt);
     setLaborInput(String(appt.laborPrice ?? (appt.packageType === 'Basic Service' ? 35 : 50)));
-    setDistanceInput(
-      syncedTravel.distanceMiles !== null ? String(syncedTravel.distanceMiles) : ''
-    );
     setTravelFeeWaived(syncedTravel.travelFeeWaived);
-    setManualTravelFeeInput(
-      !syncedTravel.travelFeeWaived &&
-        syncedTravel.finalTravelFee !== syncedTravel.calculatedTravelFee
-        ? String(syncedTravel.finalTravelFee)
-        : ''
+    setFlatTravelFeeInput(
+      syncedTravel.travelFeeWaived || syncedTravel.isCustomQuote
+        ? ''
+        : String(syncedTravel.finalTravelFee)
     );
     setQuoteLineItems(createDefaultQuoteLineItems(appt));
     setMechanicNote(appt.mechanicNote || '');
   }, [
     appt.id,
     appt.laborPrice,
-    appt.distanceMiles,
-    appt.distanceFromBaseMiles,
+    appt.travelZoneId,
     appt.finalTravelFee,
     appt.travelFeeWaived,
     appt.quoteUpdatedAt,
@@ -220,24 +214,21 @@ function DispatchBookingCard({
   ]);
 
   const parsedLabor = Math.max(0, Math.min(500, parseFloat(laborInput) || 0));
-  const parsedDistanceRaw = distanceInput.trim() === '' ? null : parseFloat(distanceInput);
-  const parsedDistance =
-    parsedDistanceRaw !== null && Number.isFinite(parsedDistanceRaw) && parsedDistanceRaw >= 0
-      ? parsedDistanceRaw
-      : null;
-  const parsedManualTravelRaw =
-    manualTravelFeeInput.trim() === '' ? null : parseFloat(manualTravelFeeInput);
-  const parsedManualTravel =
+  const parsedFlatTravelRaw =
+    flatTravelFeeInput.trim() === '' ? null : parseFloat(flatTravelFeeInput);
+  const parsedFlatTravel =
     !travelFeeWaived &&
-    parsedManualTravelRaw !== null &&
-    Number.isFinite(parsedManualTravelRaw) &&
-    parsedManualTravelRaw >= 0
-      ? parsedManualTravelRaw
+    parsedFlatTravelRaw !== null &&
+    Number.isFinite(parsedFlatTravelRaw) &&
+    parsedFlatTravelRaw >= 0
+      ? parsedFlatTravelRaw
       : null;
 
-  const travelBreakdown = calculateTravelFeeBreakdown(parsedDistance, {
+  const travelBreakdown = calculateZoneTravelFee({
+    zoneId: initialTravel.zoneId,
+    matchedCity: initialTravel.matchedCity,
     waived: travelFeeWaived,
-    manualFinalFee: parsedManualTravel,
+    manualFinalFee: parsedFlatTravel,
   });
 
   const parsedParts = computeItemizedPartsTotal(quoteLineItems);
@@ -259,8 +250,8 @@ function DispatchBookingCard({
     partsQuote: parsedParts,
     finalTravelFee: travelBreakdown.finalTravelFee,
     travelFeeWaived: travelBreakdown.travelFeeWaived,
-    billableTravelMiles: travelBreakdown.billableTravelMiles,
-    travelRatePerMile: travelBreakdown.travelRatePerMile,
+    zoneId: travelBreakdown.zoneId,
+    isCustomQuote: travelBreakdown.isCustomQuote,
     mechanicNote,
   };
   const smsBody = buildQuoteSmsBody(smsTemplateParams);
@@ -345,10 +336,12 @@ function DispatchBookingCard({
         totalQuote: liveTotal,
         quoteLineItems: sanitizedItems,
         mechanicNote,
-        distanceMiles: travelBreakdown.distanceMiles,
-        freeRadiusMiles: travelBreakdown.freeRadiusMiles,
-        travelRatePerMile: travelBreakdown.travelRatePerMile,
-        billableTravelMiles: travelBreakdown.billableTravelMiles,
+        travelZoneId: travelBreakdown.zoneId,
+        isCustomQuote: travelBreakdown.isCustomQuote,
+        distanceMiles: null,
+        freeRadiusMiles: 0,
+        travelRatePerMile: 0,
+        billableTravelMiles: 0,
         calculatedTravelFee: travelBreakdown.calculatedTravelFee,
         finalTravelFee: travelBreakdown.finalTravelFee,
         travelFeeWaived: travelBreakdown.travelFeeWaived,
@@ -383,7 +376,7 @@ function DispatchBookingCard({
     }
   };
 
-  const distanceOutside = travelBreakdown.isOutsideStandardRadius;
+  const isZone3 = travelBreakdown.zoneId === 'zone-3';
 
   return (
     <article
@@ -406,27 +399,27 @@ function DispatchBookingCard({
             >
               {normStatus}
             </span>
-            {travelBreakdown.distanceMiles !== null && (
+            {travelBreakdown.zoneId && (
               <span
                 className={`text-xs font-bold px-2.5 py-1 rounded-md border tabular-nums ${
-                  distanceOutside
-                    ? 'bg-amber-100 text-amber-950 border-amber-300'
-                    : travelBreakdown.finalTravelFee > 0
-                      ? 'bg-red-50 text-crimson border-red-200'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  travelBreakdown.travelFeeWaived
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : isZone3
+                      ? 'bg-amber-100 text-amber-950 border-amber-300'
+                      : travelBreakdown.finalTravelFee > 0
+                        ? 'bg-red-50 text-crimson border-red-200'
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 }`}
               >
-                {distanceOutside
-                  ? `Outside 20-mi drive (${travelBreakdown.distanceMiles.toFixed(1)} mi · ${
-                      travelBreakdown.travelFeeWaived
-                        ? 'Waived'
-                        : `+$${formatCurrency(travelBreakdown.finalTravelFee)}`
-                    })`
-                  : travelBreakdown.travelFeeWaived
-                    ? `${travelBreakdown.distanceMiles.toFixed(1)} mi · Travel Waived`
-                    : travelBreakdown.finalTravelFee > 0
-                      ? `${travelBreakdown.distanceMiles.toFixed(1)} mi · +$${formatCurrency(travelBreakdown.finalTravelFee)} travel`
-                      : `${travelBreakdown.distanceMiles.toFixed(1)} mi · Local Free Zone`}
+                {travelBreakdown.travelFeeWaived
+                  ? 'Travel Waived ($0)'
+                  : travelBreakdown.isCustomQuote
+                    ? 'Zone 3 · Custom Flat Quote'
+                    : isZone3
+                      ? `Zone 3 · +$${formatCurrency(travelBreakdown.finalTravelFee)} Flat`
+                      : travelBreakdown.finalTravelFee > 0
+                        ? `Zone 2 · +$${formatCurrency(travelBreakdown.finalTravelFee)} Flat`
+                        : 'Zone 1 · $0 Included'}
               </span>
             )}
             {appt.applyLoyaltyReward && (
@@ -699,10 +692,8 @@ function DispatchBookingCard({
             appointment={appt}
             laborInput={laborInput}
             onLaborInputChange={setLaborInput}
-            distanceInput={distanceInput}
-            onDistanceInputChange={setDistanceInput}
-            manualTravelFeeInput={manualTravelFeeInput}
-            onManualTravelFeeChange={setManualTravelFeeInput}
+            flatTravelFeeInput={flatTravelFeeInput}
+            onFlatTravelFeeChange={setFlatTravelFeeInput}
             travelFeeWaived={travelFeeWaived}
             onTravelFeeWaivedChange={setTravelFeeWaived}
             travelBreakdown={travelBreakdown}
@@ -782,9 +773,8 @@ function DispatchBookingCard({
                   partsQuote: parsedParts,
                   quoteLineItems: sanitizeQuoteLineItems(quoteLineItems),
                   mechanicNote,
-                  distanceMiles: travelBreakdown.distanceMiles,
-                  billableTravelMiles: travelBreakdown.billableTravelMiles,
-                  travelRatePerMile: travelBreakdown.travelRatePerMile,
+                  zoneId: travelBreakdown.zoneId,
+                  isCustomQuote: travelBreakdown.isCustomQuote,
                   finalTravelFee: travelBreakdown.finalTravelFee,
                   travelFeeWaived: travelBreakdown.travelFeeWaived,
                   isOutsideStandardRadius: travelBreakdown.isOutsideStandardRadius,

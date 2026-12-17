@@ -227,7 +227,7 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
     assert.ok(built.plainText.includes('Wiper Blade — Right (Passenger Side)'));
   });
 
-  it('includes itemized extended, local included, and waived travel lines in HTML, plain text, and Grand Total', () => {
+  it('includes itemized flat-zone, local included, and waived travel lines in HTML, plain text, and Grand Total', () => {
     const extended = buildBrandedQuoteEmail({
       email: 'morgan@example.com',
       customerName: 'Morgan Reid',
@@ -241,23 +241,15 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
       addons: [],
       laborPrice: 50,
       partsQuote: 40,
-      distanceMiles: 8.5,
-      billableTravelMiles: 3.5,
-      travelRatePerMile: 3,
-      finalTravelFee: 10.5,
+      zoneId: 'zone-2',
+      finalTravelFee: 20,
       travelFeeWaived: false,
-      isOutsideStandardRadius: false,
     });
-    assert.equal(extended.total, 100.5);
-    assert.ok(extended.subject.includes('$100.50'));
-    assert.ok(extended.html.includes('Extended Mobile Travel'));
-    assert.ok(extended.html.includes('3.5 mi beyond 5-mi free zone @ $3.00/mi'));
-    assert.ok(extended.html.includes('$10.50'));
-    assert.ok(
-      extended.plainText.includes(
-        'Extended Mobile Travel: $10.50 (3.5 mi beyond 5-mi free zone @ $3.00/mi)'
-      )
-    );
+    assert.equal(extended.total, 110);
+    assert.ok(extended.subject.includes('$110.00'));
+    assert.ok(extended.html.includes('Extended Area Flat Travel Fee'));
+    assert.ok(extended.html.includes('$20.00'));
+    assert.ok(extended.plainText.includes('Extended Area Flat Travel Fee: +$20'));
 
     const waived = buildBrandedQuoteEmail({
       email: 'morgan@example.com',
@@ -272,12 +264,9 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
       addons: [],
       laborPrice: 50,
       partsQuote: 40,
-      distanceMiles: 8.5,
-      billableTravelMiles: 3.5,
-      travelRatePerMile: 3,
+      zoneId: 'zone-2',
       finalTravelFee: 0,
       travelFeeWaived: true,
-      isOutsideStandardRadius: false,
     });
     assert.equal(waived.total, 90);
     assert.ok(waived.html.includes('Mobile Travel Fee'));
@@ -297,21 +286,14 @@ describe('quoteEmailTemplate — Branded HTML Email & Signature', () => {
       addons: [],
       laborPrice: 35,
       partsQuote: 0,
-      distanceMiles: 4.2,
-      billableTravelMiles: 0,
-      travelRatePerMile: 3,
+      zoneId: 'zone-1',
       finalTravelFee: 0,
       travelFeeWaived: false,
-      isOutsideStandardRadius: false,
     });
     assert.equal(localFree.total, 35);
-    assert.ok(localFree.html.includes('Mobile Dispatch &amp; Travel'));
-    assert.ok(localFree.html.includes('Included — 5-Mile Local Zone'));
-    assert.ok(
-      localFree.plainText.includes(
-        'Mobile Dispatch & Travel: $0.00 (Included — 5-Mile Local Zone)'
-      )
-    );
+    assert.ok(localFree.html.includes('Mobile Travel'));
+    assert.ok(localFree.html.includes('Included ($0)'));
+    assert.ok(localFree.plainText.includes('Mobile Travel: Included ($0)'));
   });
 });
 

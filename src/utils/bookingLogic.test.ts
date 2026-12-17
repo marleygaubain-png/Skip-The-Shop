@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  calculateHaversineMiles,
-  evaluateLocalFallbackRadius,
-} from './serviceRadius';
+import { evaluateServiceZone } from './serviceRadius';
 import {
   applyCustomerOptionalServiceRemovals,
   buildFormattedInvoiceRows,
@@ -46,8 +43,8 @@ import {
 } from './constants';
 import type { Appointment } from '../types/booking';
 
-test('20-mile driving distance accepts verified <=20-mile driving towns and handles shared ZIPs', () => {
-  const coveredQueries = [
+test('Flat Service Zones classify all Zone 1 ($0), Zone 2 (+$20), and Zone 3 (Custom Flat Quote) cities accurately', () => {
+  const zone1Queries = [
     '123 Maple St, Herriman, UT 84096',
     '123 Maple St, Riverton, UT 84065',
     '123 Maple St, Bluffdale, UT 84065',
@@ -58,88 +55,60 @@ test('20-mile driving distance accepts verified <=20-mile driving towns and hand
     'Draper, UT',
     'Midvale, UT',
     'Sandy, UT',
-    'White City, UT',
-    'Murray, UT',
-    'Cottonwood Heights, UT',
-    'Kearns, UT',
-    'West Valley City, UT',
-    'Magna, UT',
-    'Taylorsville, UT',
+    'Lehi, UT',
     '84043',
-    'Saratoga Springs, UT',
-    '100 Main St, Highland, UT 84003',
-    'American Fork, UT',
-    '100 Main St, Cedar Hills, UT 84062',
-    'Eagle Mountain, UT',
   ];
 
-  for (const query of coveredQueries) {
-    const res = evaluateLocalFallbackRadius(query);
+  for (const query of zone1Queries) {
+    const res = evaluateServiceZone(query);
     assert.equal(res.resolved, true, `Expected ${query} to resolve`);
-    assert.equal(res.withinRadius, true, `Expected ${query} (${res.distanceMiles} mi) <= 20 mi drive`);
-    assert.ok(
-      (res.distanceMiles ?? 99) <= 20,
-      `Expected ${query} distance (${res.distanceMiles}) <= 20`
-    );
+    assert.equal(res.zoneId, 'zone-1', `Expected ${query} to be Zone 1`);
+    assert.equal(res.flatFee, 0);
+    assert.equal(res.isOutsideStandardRadius, false);
   }
 
-  // Verify shared ZIP disambiguation (Bluffdale vs Riverton in 84065, Cedar Hills vs Pleasant Grove in 84062)
-  const bluffdale = evaluateLocalFallbackRadius('123 Main St, Bluffdale, UT 84065');
-  assert.equal(bluffdale.distanceMiles, 6.4);
-  const cedarHills = evaluateLocalFallbackRadius('123 Main St, Cedar Hills, UT 84062');
-  assert.equal(cedarHills.withinRadius, true);
-  assert.equal(cedarHills.distanceMiles, 18.8);
-  const pleasantGrove = evaluateLocalFallbackRadius('123 Main St, Pleasant Grove, UT 84062');
-  assert.equal(pleasantGrove.withinRadius, false);
-  assert.equal(pleasantGrove.distanceMiles, 23.0);
-});
-
-test('20-mile driving distance flags >20-mile road drives (including mountain-blocked Tooele Valley) as outside standard area', () => {
-  const outsideQueries = [
-    'Tooele, UT',
-    '100 Main St, Tooele, UT 84074',
-    'Stansbury Park, UT',
-    'Erda, UT',
-    'Grantsville, UT',
-    'Salt Lake City, UT',
-    '100 S Main St, Salt Lake City, UT 84101',
+  const zone2Queries = [
+    'West Valley City, UT',
+    'Taylorsville, UT',
+    'Murray, UT',
     'Millcreek, UT',
+    'Cottonwood Heights, UT',
     'Holladay, UT',
-    'South Salt Lake, UT',
-    'North Salt Lake, UT',
-    'Woods Cross, UT',
+    '100 S Main St, Salt Lake City, UT 84101',
+    'Saratoga Springs, UT',
+    'Eagle Mountain, UT',
+    '100 Main St, Highland, UT 84003',
     'Alpine, UT',
-    'Pleasant Grove, UT',
-    'Lindon, UT',
-    'Vineyard, UT',
+    'American Fork, UT',
+  ];
+
+  for (const query of zone2Queries) {
+    const res = evaluateServiceZone(query);
+    assert.equal(res.resolved, true, `Expected ${query} to resolve`);
+    assert.equal(res.zoneId, 'zone-2', `Expected ${query} to be Zone 2`);
+    assert.equal(res.flatFee, 20);
+    assert.equal(res.isOutsideStandardRadius, false);
+  }
+
+  const zone3Queries = [
+    'Park City, UT',
+    '100 Main St, Tooele, UT 84074',
+    '123 Main St, Pleasant Grove, UT 84062',
     'Orem, UT',
     '450 Center St, Provo, UT 84601',
-    'Park City, UT',
     '84401',
+    'Bountiful, UT',
+    '90210',
   ];
 
-  for (const query of outsideQueries) {
-    const res = evaluateLocalFallbackRadius(query);
+  for (const query of zone3Queries) {
+    const res = evaluateServiceZone(query);
     assert.equal(res.resolved, true, `Expected ${query} to resolve`);
-    assert.equal(res.withinRadius, false, `Expected ${query} (${res.distanceMiles} mi) > 20 mi drive`);
+    assert.equal(res.zoneId, 'zone-3', `Expected ${query} to be Zone 3`);
+    assert.equal(res.flatFee, null);
+    assert.equal(res.isCustomQuote, true);
     assert.equal(res.isOutsideStandardRadius, true);
-    assert.ok(
-      (res.distanceMiles ?? 0) > 20,
-      `Expected ${query} road driving distance (${res.distanceMiles}) > 20`
-    );
   }
-
-  // Specifically verify Tooele is real highway drive (~38.5 mi around Oquirrh Mountains), not ~16 mi straight line
-  const tooele = evaluateLocalFallbackRadius('Tooele');
-  assert.ok((tooele.distanceMiles ?? 0) >= 35, `Tooele drive should be >= 35 mi, got ${tooele.distanceMiles}`);
-
-  const outOfState = evaluateLocalFallbackRadius('90210');
-  assert.equal(outOfState.resolved, true);
-  assert.equal(outOfState.withinRadius, false);
-});
-
-test('Haversine distance returns 0 for identical coordinates', () => {
-  assert.equal(calculateHaversineMiles(40.5349, -112.0294, 40.5349, -112.0294), 0);
 });
 
 test('VIN sanitization removes invalid chars (I, O, Q) and caps at 17 chars', () => {
@@ -872,8 +841,9 @@ test('sanitizeAppointmentInput normalizes addons, unpaired referrals, malformed 
   assert.deepEqual(clean.addons, [ZERO_LABOR_ADDONS[0].value]);
   assert.equal(clean.referralCodeUsed, '');
   assert.equal(clean.referrerUid, '');
-  assert.equal(clean.calculatedTravelFee, 4.2);
-  assert.equal(clean.finalTravelFee, 4.2);
+  assert.equal(clean.isOutsideStandardRadius, false);
+  assert.equal(clean.calculatedTravelFee, 0);
+  assert.equal(clean.finalTravelFee, 0);
 });
 
 test('formatBookingSubmitError returns actionable messages for permission, quota, auth, and offline errors', () => {
@@ -1040,9 +1010,7 @@ test('buildOwnerQuoteCloudPayload emits exact Firestore-allowed keys and clamps 
       },
     },
     mechanicNote: 'A'.repeat(750),
-    distanceMiles: 650,
-    freeRadiusMiles: 150,
-    travelRatePerMile: 200,
+    calculatedTravelFee: 20,
     finalTravelFee: 2500,
     travelFeeWaived: false,
   });
@@ -1052,10 +1020,10 @@ test('buildOwnerQuoteCloudPayload emits exact Firestore-allowed keys and clamps 
   assert.equal(payload.partsQuote, 2000);
   assert.equal(payload.totalQuote, 4500);
   assert.equal(payload.mechanicNote.length, 600);
-  assert.equal(payload.distanceMiles, 500);
-  assert.equal(payload.distanceFromBaseMiles, 500);
-  assert.equal(payload.freeRadiusMiles, 100);
-  assert.equal(payload.travelRatePerMile, 100);
+  assert.equal(payload.distanceMiles, null);
+  assert.equal(payload.distanceFromBaseMiles, null);
+  assert.equal(payload.freeRadiusMiles, 0);
+  assert.equal(payload.travelRatePerMile, 0);
   assert.equal(payload.finalTravelFee, 2000);
   assert.equal(payload.quoteLineItems?.oil.cost, 500);
   assert.equal(payload.quoteLineItems?.oilFilter.cost, 300);

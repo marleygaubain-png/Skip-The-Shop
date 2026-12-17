@@ -13,6 +13,7 @@ import {
 } from './constants';
 import { computeQuoteTotal } from './ownerLogic';
 import { formatCustomerTravelLine } from './travelFeeLogic';
+import type { TravelZoneId } from '../config/siteConfig';
 
 export interface QuoteEmailParams {
   email: string;
@@ -34,10 +35,8 @@ export interface QuoteEmailParams {
   partsQuote: number;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
-  billableTravelMiles?: number;
-  travelRatePerMile?: number;
-  distanceMiles?: number | null;
-  isOutsideStandardRadius?: boolean;
+  zoneId?: TravelZoneId | null;
+  isCustomQuote?: boolean;
   quoteLineItems?: QuoteLineItems | null;
   mechanicNote?: string;
   ownerName?: string;
@@ -178,7 +177,7 @@ function buildPasteSafeSignatureAndFooterHtml(params: {
                       Skip The Shop L.L.C. &middot; Mobile Oil Changes
                     </div>
                     <div style="font-size:12px;color:#475569;margin-top:4px;line-height:1.5;">
-                      Licensed &amp; Insured &middot; Herriman, UT (20-Mile Driving Distance)<br/>
+                      Licensed &amp; Insured &middot; Based in Herriman, UT (Salt Lake Valley &amp; North Utah County)<br/>
                       Call Only: <a href="${BUSINESS_PHONE_HREF}" style="color:#111827;font-weight:700;text-decoration:none;">${params.safePhone}</a>${
                         params.cleanSiteUrl
                           ? ` &middot; <a href="${params.safeSiteUrl}" style="color:#C8102E;font-weight:700;text-decoration:none;">${params.safeSiteDisplay}</a>`
@@ -259,8 +258,8 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     quoteLineItems: params.quoteLineItems ?? null,
     finalTravelFee: travelFee,
     travelFeeWaived: Boolean(params.travelFeeWaived),
-    billableTravelMiles: params.billableTravelMiles ?? 0,
-    travelRatePerMile: params.travelRatePerMile,
+    zoneId: params.zoneId,
+    isCustomQuote: params.isCustomQuote,
   });
 
   const itemizedRowsHtml = invoiceRows
@@ -475,8 +474,8 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
         return `  ${formatCustomerTravelLine({
           finalTravelFee: travelFee,
           travelFeeWaived: Boolean(params.travelFeeWaived),
-          billableTravelMiles: params.billableTravelMiles ?? 0,
-          travelRatePerMile: params.travelRatePerMile,
+          zoneId: params.zoneId,
+          isCustomQuote: params.isCustomQuote,
         })}`;
       }
       const amt = row.isFreeLabor

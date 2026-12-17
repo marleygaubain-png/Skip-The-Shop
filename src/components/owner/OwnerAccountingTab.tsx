@@ -452,11 +452,11 @@ export function OwnerAccountingTab({
                         )}
                         <span className="text-slate-300" aria-hidden="true">·</span>
                         <span className="truncate max-w-md">{a.address}</span>
-                        {rec.travel.distanceMiles !== null && (
+                        {rec.travel.zoneId && (
                           <>
                             <span className="text-slate-300" aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">
-                              {rec.travel.distanceMiles.toFixed(1)} mi
+                            <span className="font-semibold text-slate-700">
+                              {rec.travel.zoneName}
                             </span>
                           </>
                         )}

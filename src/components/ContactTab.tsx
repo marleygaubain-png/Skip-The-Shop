@@ -14,10 +14,6 @@ import {
 import { CONTACT_TOPICS, OTHER_VEHICLE_MAKE } from '../utils/constants';
 import { isValidVin, sanitizeVin } from '../utils/bookingLogic';
 import {
-  FREE_TRAVEL_RADIUS_MILES,
-  MAX_STANDARD_RADIUS_MILES,
-} from '../utils/travelFeeLogic';
-import {
   validateContactMessageInput,
   type ContactDraftInput,
 } from '../utils/reviewsContactLogic';
@@ -450,10 +446,10 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
               <div className="flex items-start gap-3">
                 <MapPin className="w-4 h-4 text-crimson-light mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
-                  <p className="font-bold text-white">Mobile Service Range</p>
+                  <p className="font-bold text-white">Flat Service Zones</p>
                   <p className="text-xs text-slate-400">
-                    Free dispatch within {FREE_TRAVEL_RADIUS_MILES} miles · Standard service up to{' '}
-                    {MAX_STANDARD_RADIUS_MILES} driving miles across Northern Utah.
+                    Zone 1 Core Valley ($0 included) · Zone 2 Extended Valley (+$20 flat) · Zone 3
+                    Out-of-Area (Custom Flat Quote).
                   </p>
                 </div>
               </div>

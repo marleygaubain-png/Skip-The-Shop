@@ -14,6 +14,7 @@ import {
   normalizeStatus,
 } from './bookingLogic';
 import { formatCustomerTravelLine } from './travelFeeLogic';
+import type { TravelZoneId } from '../config/siteConfig';
 
 export interface OwnerKpiSummary {
   needsQuoteCount: number;
@@ -119,8 +120,8 @@ export function buildQuoteSmsBody(params: {
   partsQuote: number;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
-  billableTravelMiles?: number;
-  travelRatePerMile?: number;
+  zoneId?: TravelZoneId | null;
+  isCustomQuote?: boolean;
   mechanicNote?: string;
 }): string {
   const travelFee = params.finalTravelFee ?? 0;
@@ -129,8 +130,8 @@ export function buildQuoteSmsBody(params: {
   const travelLine = formatCustomerTravelLine({
     finalTravelFee: travelFee,
     travelFeeWaived: params.travelFeeWaived,
-    billableTravelMiles: params.billableTravelMiles,
-    travelRatePerMile: params.travelRatePerMile,
+    zoneId: params.zoneId,
+    isCustomQuote: params.isCustomQuote,
   });
   const noteLine = params.mechanicNote?.trim()
     ? ` Note: ${params.mechanicNote.trim()}`
@@ -149,8 +150,8 @@ export function buildQuoteSmsHref(params: {
   partsQuote: number;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
-  billableTravelMiles?: number;
-  travelRatePerMile?: number;
+  zoneId?: TravelZoneId | null;
+  isCustomQuote?: boolean;
   mechanicNote?: string;
 }): string {
   const digits = normalizePhone(params.phone);
@@ -169,8 +170,8 @@ export function buildQuoteEmailHref(params: {
   partsQuote: number;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
-  billableTravelMiles?: number;
-  travelRatePerMile?: number;
+  zoneId?: TravelZoneId | null;
+  isCustomQuote?: boolean;
   mechanicNote?: string;
   ownerName?: string;
 }): string {
@@ -181,8 +182,8 @@ export function buildQuoteEmailHref(params: {
   const travelLine = formatCustomerTravelLine({
     finalTravelFee: travelFee,
     travelFeeWaived: params.travelFeeWaived,
-    billableTravelMiles: params.billableTravelMiles,
-    travelRatePerMile: params.travelRatePerMile,
+    zoneId: params.zoneId,
+    isCustomQuote: params.isCustomQuote,
   });
   const noteBlock = params.mechanicNote?.trim()
     ? `\nMechanic Note: ${params.mechanicNote.trim()}\n`

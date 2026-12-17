@@ -1,13 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, MapPin } from 'lucide-react';
 import type { ServiceRadiusResult } from '../types/booking';
-import { SERVICE_AREA_REGIONS } from '../utils/constants';
+import { TRAVEL_ZONES } from '../config/siteConfig';
 import { verifyServiceRadius } from '../utils/serviceRadius';
-import {
-  FREE_TRAVEL_RADIUS_MILES,
-  getInitialEstimateTravelDisplay,
-  TRAVEL_RATE_PER_MILE,
-} from '../utils/travelFeeLogic';
 
 interface ServiceAreaTabProps {
   onBookWithAddress: (address: string) => void;
@@ -24,7 +19,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
     if (!trimmed) {
       setResult({
         resolved: false,
-        error: 'Enter an address, city, or 5-digit ZIP code above to check our 20-mile driving distance.',
+        error: 'Enter your city name or 5-digit Utah ZIP code above to see your flat service zone.',
       });
       return;
     }
@@ -36,37 +31,35 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
 
   return (
     <section
-      aria-label="20-Mile Mobile Driving Area"
+      aria-label="Flat Service Zones and Coverage Cities"
       className="tab-panel-active py-10 sm:py-14 px-4 sm:px-6 lg:px-8 hero-bg text-white min-h-[calc(100vh-14rem)]"
     >
       <div className="max-w-7xl mx-auto">
         <div className="text-center max-w-3xl mx-auto mb-10">
           <p className="font-condensed uppercase tracking-[0.16em] inline-flex items-center gap-1.5 text-crimson-light text-xs sm:text-sm font-bold">
             <MapPin className="w-4 h-4" aria-hidden="true" />
-            <span>20-Mile One-Way Driving Distance (Not a Straight-Line Circle)</span>
+            <span>Simple City-Based Flat Service Zones · Based in Herriman, UT</span>
           </p>
           <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-white mt-2 text-balance">
-            Where We Roll: Towns Within a 20-Mile Drive
+            Where We Roll: Transparent Flat Service Zones
           </h2>
           <p className="text-chrome-light mt-3 text-sm sm:text-base leading-relaxed">
-            We provide driveway &amp; workplace mobile oil changes across{' '}
-            <strong className="text-white">
-              South, Central &amp; West Salt Lake Valley and North Utah County
-            </strong>
-            . Dispatch is <strong className="text-emerald-300">FREE within {FREE_TRAVEL_RADIUS_MILES} driving miles</strong>{' '}
-            of our local hub and <strong className="text-white">${TRAVEL_RATE_PER_MILE.toFixed(2)}/mile</strong>{' '}
-            beyond {FREE_TRAVEL_RADIUS_MILES} miles within our standard 20-mile road driving area.
+            No confusing per-mile math or surprise surcharges. We group mobile oil changes into
+            three clean service zones across the Salt Lake Valley and Utah County:{' '}
+            <strong className="text-emerald-300">Zone 1 Core Valley ($0 included)</strong>,{' '}
+            <strong className="text-white">Zone 2 Extended Valley (+$20 flat)</strong>, and{' '}
+            <strong className="text-amber-300">Zone 3 Out-of-Area (Custom Flat Quote)</strong>.
           </p>
         </div>
 
-        {/* Instant ZIP / City / Address Checker */}
+        {/* Instant City / ZIP Service Zone Checker */}
         <div className="max-w-3xl mx-auto card-chrome-enamel text-slate-800 rounded-2xl p-5 sm:p-6 mb-10">
           <form onSubmit={handleCheck}>
             <label
               htmlFor="quickRadiusInput"
               className="block font-slab font-bold text-navy text-sm sm:text-base mb-2.5"
             >
-              Check My ZIP / City (5-Mi Free Local Zone · 20-Mi Standard Drive)
+              Check Your City or ZIP Code
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
@@ -74,7 +67,7 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Enter street address, city, or 5-digit Utah ZIP (e.g. Sandy, UT or 84095)"
+                placeholder="Enter your city or 5-digit ZIP (e.g. Herriman, Salt Lake City, Park City, or 84095)"
                 className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
               />
               <button
@@ -82,140 +75,185 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
                 disabled={checking}
                 className="btn-enamel-red disabled:opacity-60 font-bold text-sm px-6 py-3 rounded-xl whitespace-nowrap"
               >
-                {checking ? 'Checking...' : 'Check My ZIP / City'}
+                {checking ? 'Checking...' : 'Check My Service Zone'}
               </button>
             </div>
             <p className="text-[11px] text-slate-500 mt-2">
-              Distances shown are estimated one-way road miles from our local dispatch area; final
-              mileage and availability are confirmed with your quote.
+              Your exact flat travel tier is matched automatically by city or ZIP—and always shown
+              upfront before you confirm your quote.
             </p>
           </form>
 
-          {result && (() => {
-            const travelDisplay = getInitialEstimateTravelDisplay(
-              result.resolved ? (result.distanceMiles ?? null) : null
-            );
-            return (
-              <div className="mt-4" role="status" aria-live="polite">
-                {!result.resolved ? (
-                  <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-amber-50 border border-amber-300 text-amber-950 font-medium">
-                    {result.error}
-                  </div>
-                ) : result.withinRadius ? (
-                  <div className="rounded-xl p-4 text-xs sm:text-sm bg-emerald-50 border border-emerald-400 text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <CheckCircle2
-                        className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <div>
-                        <p className="font-bold text-emerald-900">
-                          You&apos;re Inside Our Standard 20-Mile Driving Area!
-                          {travelDisplay.distanceMiles !== null
-                            ? ` (Driving distance from local dispatch area: ${travelDisplay.distanceMiles.toFixed(1)} mi)`
-                            : ''}
-                        </p>
-                        <p className="text-xs text-emerald-800 mt-0.5">
-                          Matched: <strong>{result.matchedLabel}</strong> —{' '}
-                          {travelDisplay.tier === 'local'
-                            ? 'Mobile Dispatch & Travel: $0.00 (Included — Within 5-Mile Local Zone).'
-                            : `Estimated Travel: ${travelDisplay.amountText} (${travelDisplay.subtext}).`}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
-                      className="inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors"
-                    >
-                      <span>Book This Area</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : result.distanceMiles !== null && result.distanceMiles !== undefined ? (
-                  <div className="rounded-xl p-4 text-xs sm:text-sm bg-amber-50 border border-amber-400 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle
-                        className="w-5 h-5 text-amber-700 shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <div className="space-y-1">
-                        <p className="font-slab font-extrabold text-amber-950 text-sm sm:text-base">
-                          Outside Standard 20-Mile Driving Distance (Est. drive from local dispatch
-                          area: {result.distanceMiles.toFixed(1)} mi)
-                        </p>
-                        <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
-                          {travelDisplay.outsideNotice} Estimated extended travel:{' '}
-                          <strong>{travelDisplay.amountText}</strong> ({travelDisplay.subtext}).
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
-                      className="inline-flex items-center justify-center gap-1.5 bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors shrink-0"
-                    >
-                      <span>Request Extended Quote</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="rounded-xl p-4 text-xs sm:text-sm bg-red-50 border border-crimson text-slate-800 flex items-start gap-3">
-                    <AlertCircle
-                      className="w-5 h-5 text-crimson shrink-0 mt-0.5"
+          {result && (
+            <div className="mt-4" role="status" aria-live="polite" data-testid="service-zone-check-result">
+              {!result.resolved ? (
+                <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-amber-50 border border-amber-300 text-amber-950 font-medium">
+                  {result.error}
+                </div>
+              ) : result.zoneId === 'zone-1' ? (
+                <div className="rounded-xl p-4 text-xs sm:text-sm bg-emerald-50 border border-emerald-400 text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2
+                      className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
-                    <div className="space-y-1">
-                      <p className="font-slab font-extrabold text-crimson text-sm sm:text-base">
-                        Outside Our Utah Service Territory
+                    <div>
+                      <p className="font-bold text-emerald-900">
+                        {result.zoneName}
                       </p>
-                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                        Your location ({result.matchedLabel}) is outside our current service
-                        territory. Commute into South/Central/West Salt Lake Valley or North Utah
-                        County? We can service your vehicle right at your workplace — reach out via
-                        our Contact Form in the footer or use our Call Only line in the Services
-                        &amp; Pricing menu.
+                      <p className="text-xs text-emerald-800 mt-0.5">
+                        Matched: <strong>{result.matchedLabel}</strong> —{' '}
+                        <strong>{result.estimateLineText}</strong>.
                       </p>
                     </div>
                   </div>
-                )}
-              </div>
-            );
-          })()}
-        </div>
-
-        {/* Serviceable City Regions */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {SERVICE_AREA_REGIONS.map((region) => (
-            <div
-              key={region.title}
-              className="card-navy-enamel rounded-2xl p-5 flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-baseline justify-between gap-2 mb-3 pb-2.5 border-b border-slate-700">
-                  <h3 className="font-slab font-extrabold text-base text-white">{region.title}</h3>
-                  <span className="text-xs font-semibold text-emerald-300 tabular-nums">
-                    {region.rangeLabel}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
+                    className="inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors shrink-0"
+                  >
+                    <span>Book This Area</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
                 </div>
-                <ul className="space-y-1.5 text-sm text-chrome-light">
-                  {region.cities.map((city) => (
-                    <li key={city} className="leading-snug">
-                      {city}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {'outsideNote' in region && region.outsideNote && (
-                <div className="mt-4 pt-3 border-t border-slate-700/80 text-xs text-chrome leading-relaxed">
-                  <strong className="text-crimson-light block mb-0.5">
-                    Outside Standard 20-Mi Drive:
-                  </strong>
-                  {region.outsideNote}
+              ) : result.zoneId === 'zone-2' ? (
+                <div className="rounded-xl p-4 text-xs sm:text-sm bg-blue-50 border border-navy/30 text-navy flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <MapPin className="w-5 h-5 text-navy shrink-0 mt-0.5" aria-hidden="true" />
+                    <div>
+                      <p className="font-bold text-navy">{result.zoneName}</p>
+                      <p className="text-xs text-slate-700 mt-0.5">
+                        Matched: <strong>{result.matchedLabel}</strong> —{' '}
+                        <strong className="text-crimson">{result.estimateLineText}</strong>.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
+                    className="inline-flex items-center justify-center gap-1.5 bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors shrink-0"
+                  >
+                    <span>Book This Area</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-xl p-4 text-xs sm:text-sm bg-amber-50 border border-amber-400 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle
+                      className="w-5 h-5 text-amber-700 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div className="space-y-0.5">
+                      <p className="font-slab font-extrabold text-amber-950 text-sm">
+                        {result.zoneName}
+                      </p>
+                      <p className="text-xs text-amber-900 leading-relaxed">
+                        Matched: <strong>{result.matchedLabel}</strong> —{' '}
+                        <strong>{result.estimateLineText}</strong>.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onBookWithAddress(query.trim() || result.matchedLabel || '')}
+                    className="inline-flex items-center justify-center gap-1.5 bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow whitespace-nowrap transition-colors shrink-0"
+                  >
+                    <span>Request Custom Quote</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               )}
             </div>
-          ))}
+          )}
+        </div>
+
+        {/* 3 Clean Flat Service Zone Cards */}
+        <div className="grid md:grid-cols-3 gap-6" data-testid="service-zones-grid">
+          {TRAVEL_ZONES.map((zone) => {
+            const isZone1 = zone.id === 'zone-1';
+            const isZone2 = zone.id === 'zone-2';
+            return (
+              <article
+                key={zone.id}
+                data-testid={`service-zone-card-${zone.id}`}
+                className={`card-navy-enamel rounded-2xl p-6 flex flex-col justify-between ${
+                  isZone1 ? 'ring-1 ring-emerald-400/50' : ''
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3 mb-3 pb-3 border-b border-slate-700">
+                    <div>
+                      <p
+                        className={`font-condensed uppercase tracking-[0.14em] text-xs font-bold ${
+                          isZone1
+                            ? 'text-emerald-300'
+                            : isZone2
+                              ? 'text-crimson-light'
+                              : 'text-amber-300'
+                        }`}
+                      >
+                        Tier {zone.tierNumber} · {zone.badgeLabel}
+                      </p>
+                      <h3 className="font-slab font-extrabold text-lg text-white mt-1 leading-snug">
+                        {zone.name}
+                      </h3>
+                    </div>
+                  </div>
+
+                  <p className="text-xs font-bold text-chrome-light bg-white/5 border border-white/10 rounded-xl px-3 py-2 mb-4">
+                    {zone.feeLabel}
+                  </p>
+
+                  <ul className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm text-chrome-light">
+                    {zone.cities.map((city) => (
+                      <li key={city} className="leading-snug flex items-center gap-1.5">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isZone1
+                              ? 'bg-emerald-400'
+                              : isZone2
+                                ? 'bg-crimson-light'
+                                : 'bg-amber-300'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{city}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {zone.extraCitiesNote && (
+                    <p className="mt-4 pt-3 border-t border-slate-700/80 text-xs text-chrome leading-relaxed">
+                      <strong className="text-amber-300 block mb-0.5">Additional Areas:</strong>
+                      {zone.extraCitiesNote}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-slate-700/70">
+                  <button
+                    type="button"
+                    onClick={() => onBookWithAddress(zone.cities[0] || '')}
+                    className={`w-full inline-flex items-center justify-center gap-1.5 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors ${
+                      isZone1
+                        ? 'btn-enamel-red'
+                        : 'btn-chrome-outline'
+                    }`}
+                  >
+                    <span>
+                      {isZone1
+                        ? 'Book Zone 1 ($0 Travel)'
+                        : isZone2
+                          ? 'Book Zone 2 (+$20 Flat)'
+                          : 'Request Zone 3 Quote'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

@@ -106,6 +106,7 @@ import {
   type ContactDraftInput,
   type ReviewDraftInput,
 } from './utils/reviewsContactLogic';
+import { matchTravelZone, type TravelZoneId } from './config/siteConfig';
 import {
   formatCustomerTravelLine,
   resolveAppointmentTravelFields,
@@ -1708,6 +1709,8 @@ export default function App() {
       totalQuote: number;
       quoteLineItems: QuoteLineItems | null;
       mechanicNote: string;
+      travelZoneId?: TravelZoneId | null;
+      isCustomQuote?: boolean;
       distanceMiles?: number | null;
       freeRadiusMiles?: number;
       travelRatePerMile?: number;
@@ -1721,12 +1724,9 @@ export default function App() {
         params;
       const sanitizedItems = sanitizeQuoteLineItems(quoteLineItems);
       const fallbackTravel = resolveAppointmentTravelFields(appointment);
-      const distanceMiles =
-        params.distanceMiles !== undefined ? params.distanceMiles : fallbackTravel.distanceMiles;
-      const freeRadiusMiles = params.freeRadiusMiles ?? fallbackTravel.freeRadiusMiles;
-      const travelRatePerMile = params.travelRatePerMile ?? fallbackTravel.travelRatePerMile;
-      const billableTravelMiles =
-        params.billableTravelMiles ?? fallbackTravel.billableTravelMiles;
+      const travelZoneId =
+        params.travelZoneId !== undefined ? params.travelZoneId : fallbackTravel.zoneId;
+      const isCustomQuote = params.isCustomQuote ?? fallbackTravel.isCustomQuote;
       const calculatedTravelFee =
         params.calculatedTravelFee ?? fallbackTravel.calculatedTravelFee;
       const finalTravelFee = params.finalTravelFee ?? fallbackTravel.finalTravelFee;
@@ -1746,10 +1746,7 @@ export default function App() {
           totalQuote,
           quoteLineItems: sanitizedItems,
           mechanicNote,
-          distanceMiles,
-          freeRadiusMiles,
-          travelRatePerMile,
-          billableTravelMiles,
+          address: appointment.address,
           calculatedTravelFee,
           finalTravelFee,
           travelFeeWaived,
@@ -1770,11 +1767,12 @@ export default function App() {
                 totalQuote,
                 quoteLineItems: sanitizedItems,
                 mechanicNote: mechanicNote.trim(),
-                distanceFromBaseMiles: distanceMiles,
-                distanceMiles,
-                freeRadiusMiles,
-                travelRatePerMile,
-                billableTravelMiles,
+                travelZoneId,
+                distanceFromBaseMiles: null,
+                distanceMiles: null,
+                freeRadiusMiles: 0,
+                travelRatePerMile: 0,
+                billableTravelMiles: 0,
                 calculatedTravelFee,
                 finalTravelFee,
                 travelFeeWaived,
@@ -1793,8 +1791,8 @@ export default function App() {
       const travelSummary = formatCustomerTravelLine({
         finalTravelFee,
         travelFeeWaived,
-        billableTravelMiles,
-        travelRatePerMile,
+        zoneId: travelZoneId,
+        isCustomQuote,
       });
       const notif: CustomerNotification = {
         id: `notif-${now}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2436,7 +2434,18 @@ export default function App() {
         {activeTab === 'service-area' && (
           <ServiceAreaTab
             onBookWithAddress={(addr) => {
-              handleUpdateBookingDraft({ address: addr });
+              const split = splitServiceAddress(addr);
+              const matched = matchTravelZone({
+                address: addr,
+                city: split.city,
+                zipCode: split.zipCode,
+              });
+              handleUpdateBookingDraft({
+                address: split.streetAddress || '',
+                zipCode: split.zipCode || '',
+                inferredCity: matched?.matchedCity || split.city || '',
+                selectedZoneOption: matched?.matchedCity || '',
+              });
               handleSwitchTab('book-now');
             }}
           />

@@ -1,3 +1,5 @@
+import type { TravelZoneId } from '../config/siteConfig';
+
 export type TabKey =
   | 'home'
   | 'account'
@@ -194,6 +196,7 @@ export interface Appointment {
   phone: string;
   email: string;
   address: string;
+  travelZoneId?: TravelZoneId | null;
   distanceFromBaseMiles: number | null;
   distanceMiles?: number | null;
   freeRadiusMiles?: number;
@@ -274,7 +277,12 @@ export interface ServiceRadiusResult {
   resolved: boolean;
   withinRadius?: boolean;
   isOutsideStandardRadius?: boolean;
-  distanceMiles?: number | null;
+  zoneId?: TravelZoneId;
+  zoneName?: string;
+  matchedCity?: string;
+  flatFee?: number | null;
+  isCustomQuote?: boolean;
+  estimateLineText?: string;
   matchedLabel?: string;
   error?: string;
 }
@@ -373,6 +381,7 @@ export interface BookingFormDraft {
   zipCode: string;
   inferredCity?: string;
   inferredState?: string;
+  selectedZoneOption?: string;
   selectedAddressCoords?: { lat: number; lon: number } | null;
   address: string;
   notes: string;

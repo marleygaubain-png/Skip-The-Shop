@@ -32,6 +32,7 @@ import {
   resolveAppointmentTravelFields,
 } from './travelFeeLogic';
 import { composeServiceAddress, splitServiceAddress } from './serviceRadius';
+import type { TravelZoneId } from '../config/siteConfig';
 
 export function normalizePhone(phone: string): string {
   return String(phone || '').replace(/\D/g, '');
@@ -593,8 +594,8 @@ export function buildFormattedInvoiceRows(params: {
   quoteLineItems?: QuoteLineItems | null;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
-  billableTravelMiles?: number;
-  travelRatePerMile?: number;
+  zoneId?: TravelZoneId | null;
+  isCustomQuote?: boolean;
   includeTravelRow?: boolean;
 }): FormattedInvoiceRow[] {
   const rows: FormattedInvoiceRow[] = [
@@ -760,8 +761,8 @@ export function buildFormattedInvoiceRows(params: {
     const travelParts = getTravelInvoiceRowParts({
       finalTravelFee: params.finalTravelFee ?? 0,
       travelFeeWaived: Boolean(params.travelFeeWaived),
-      billableTravelMiles: params.billableTravelMiles ?? 0,
-      travelRatePerMile: params.travelRatePerMile,
+      zoneId: params.zoneId,
+      isCustomQuote: params.isCustomQuote,
     });
     rows.push({
       id: 'mobile-travel',
@@ -1126,11 +1127,11 @@ export function sanitizeAppointmentInput(input: Omit<Appointment, 'id'>): Omit<A
     phone: String(input.phone ?? '').trim().slice(0, BLUEPRINT_LIMITS.phoneMax),
     email: String(input.email ?? '').trim().slice(0, BLUEPRINT_LIMITS.emailMax),
     address: String(input.address ?? '').trim().slice(0, BLUEPRINT_LIMITS.addressMax),
-    distanceFromBaseMiles: travel.distanceMiles,
-    distanceMiles: travel.distanceMiles,
-    freeRadiusMiles: travel.freeRadiusMiles,
-    travelRatePerMile: travel.travelRatePerMile,
-    billableTravelMiles: travel.billableTravelMiles,
+    distanceFromBaseMiles: null,
+    distanceMiles: null,
+    freeRadiusMiles: 0,
+    travelRatePerMile: 0,
+    billableTravelMiles: 0,
     calculatedTravelFee: travel.calculatedTravelFee,
     finalTravelFee: travel.finalTravelFee,
     travelFeeWaived: travel.travelFeeWaived,
@@ -1402,6 +1403,7 @@ export function createEmptyBookingDraft(prefillAddress = ''): BookingFormDraft {
     zipCode: split.zipCode,
     inferredCity: split.city,
     inferredState: split.state,
+    selectedZoneOption: '',
     selectedAddressCoords: null,
     address: prefillAddress,
     notes: '',
@@ -1522,6 +1524,8 @@ export function sanitizeBookingDraft(
         Number.isFinite(rawCoords.lon)
           ? { lat: rawCoords.lat, lon: rawCoords.lon }
           : null;
+      const selectedZoneOption =
+        typeof src.selectedZoneOption === 'string' ? src.selectedZoneOption : '';
       const composed = composeServiceAddress({
         streetAddress,
         zipCode,
@@ -1533,6 +1537,7 @@ export function sanitizeBookingDraft(
         zipCode,
         inferredCity,
         inferredState,
+        selectedZoneOption,
         selectedAddressCoords,
         address: composed || legacyAddr,
       };
@@ -1616,10 +1621,8 @@ export interface OwnerQuoteCloudInput {
   totalQuote: number;
   quoteLineItems: QuoteLineItems | null;
   mechanicNote: string;
-  distanceMiles?: number | null;
-  freeRadiusMiles?: number;
-  travelRatePerMile?: number;
-  billableTravelMiles?: number;
+  address?: string;
+  zoneId?: TravelZoneId | null;
   calculatedTravelFee?: number;
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
@@ -1648,24 +1651,19 @@ export function buildOwnerQuoteCloudPayload(
   params: OwnerQuoteCloudInput
 ): OwnerQuoteCloudPayload {
   const travel = resolveAppointmentTravelFields({
-    distanceMiles: params.distanceMiles ?? null,
-    freeRadiusMiles: params.freeRadiusMiles,
-    travelRatePerMile: params.travelRatePerMile,
+    address: params.address,
+    travelZoneId: params.zoneId,
     finalTravelFee: params.finalTravelFee,
     travelFeeWaived: Boolean(params.travelFeeWaived),
+    isOutsideStandardRadius: params.isOutsideStandardRadius,
   });
 
-  const safeDistance =
-    travel.distanceMiles === null
-      ? null
-      : Math.max(0, Math.min(500, Math.round(travel.distanceMiles * 10) / 10));
-  const safeFreeRadius = Math.max(0, Math.min(100, Math.round(travel.freeRadiusMiles * 10) / 10));
-  const safeTravelRate = Math.max(0, Math.min(100, Math.round(travel.travelRatePerMile * 100) / 100));
-  const safeBillableMiles = Math.max(
-    0,
-    Math.min(500, Math.round(travel.billableTravelMiles * 10) / 10)
+  const safeCalculatedTravelFee = clampMoney(
+    typeof params.calculatedTravelFee === 'number' && Number.isFinite(params.calculatedTravelFee)
+      ? params.calculatedTravelFee
+      : travel.calculatedTravelFee,
+    2000
   );
-  const safeCalculatedTravelFee = clampMoney(travel.calculatedTravelFee, 2000);
   const safeFinalTravelFee = clampMoney(travel.finalTravelFee, 2000);
   const safeLabor = clampMoney(params.laborPrice, 500);
   const safeParts = clampMoney(params.partsQuote, 2000);
@@ -1680,15 +1678,17 @@ export function buildOwnerQuoteCloudPayload(
     totalQuote: safeTotal,
     quoteLineItems: sanitizeQuoteLineItems(params.quoteLineItems),
     mechanicNote: String(params.mechanicNote ?? '').trim().slice(0, 600),
-    distanceFromBaseMiles: safeDistance,
-    distanceMiles: safeDistance,
-    freeRadiusMiles: safeFreeRadius,
-    travelRatePerMile: safeTravelRate,
-    billableTravelMiles: safeBillableMiles,
+    distanceFromBaseMiles: null,
+    distanceMiles: null,
+    freeRadiusMiles: 0,
+    travelRatePerMile: 0,
+    billableTravelMiles: 0,
     calculatedTravelFee: safeCalculatedTravelFee,
     finalTravelFee: safeFinalTravelFee,
     travelFeeWaived: Boolean(travel.travelFeeWaived),
-    isOutsideStandardRadius: Boolean(travel.isOutsideStandardRadius),
+    isOutsideStandardRadius: Boolean(
+      params.isOutsideStandardRadius ?? travel.isOutsideStandardRadius
+    ),
     status: 'Quoted',
   };
 }

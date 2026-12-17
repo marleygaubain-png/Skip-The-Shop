@@ -126,15 +126,11 @@ describe('ownerLogic — KPIs, Filters & Dispatch', () => {
     });
     assert.ok(email.startsWith('mailto:taylor%40example.com?subject='));
     assert.ok(decodeURIComponent(email).includes('$35.00'));
-    assert.ok(
-      decodeURIComponent(email).includes(
-        'Mobile Dispatch & Travel: $0.00 (Included — 5-Mile Local Zone)'
-      )
-    );
+    assert.ok(decodeURIComponent(email).includes('Mobile Travel: Included ($0)'));
   });
 
-  it('includes extended and waived travel fee lines and Grand Total in SMS and email quote templates', () => {
-    assert.equal(computeQuoteTotal(50, 35, 10.5), 95.5);
+  it('includes flat-zone and waived travel fee lines and Grand Total in SMS and email quote templates', () => {
+    assert.equal(computeQuoteTotal(50, 35, 20), 105);
 
     const extendedSms = buildQuoteSmsBody({
       customerName: 'Jordan Vance',
@@ -144,17 +140,12 @@ describe('ownerLogic — KPIs, Filters & Dispatch', () => {
       timeFrame: '11:00 AM',
       laborPrice: 50,
       partsQuote: 35,
-      finalTravelFee: 10.5,
+      finalTravelFee: 20,
       travelFeeWaived: false,
-      billableTravelMiles: 3.5,
-      travelRatePerMile: 3,
+      zoneId: 'zone-2',
     });
-    assert.ok(
-      extendedSms.includes(
-        'Extended Mobile Travel: $10.50 (3.5 mi beyond 5-mi free zone @ $3.00/mi)'
-      )
-    );
-    assert.ok(extendedSms.includes('Total $95.50'));
+    assert.ok(extendedSms.includes('Extended Area Flat Travel Fee: +$20'));
+    assert.ok(extendedSms.includes('Total $105.00'));
 
     const waivedSms = buildQuoteSmsBody({
       customerName: 'Jordan Vance',
@@ -166,8 +157,7 @@ describe('ownerLogic — KPIs, Filters & Dispatch', () => {
       partsQuote: 35,
       finalTravelFee: 0,
       travelFeeWaived: true,
-      billableTravelMiles: 3.5,
-      travelRatePerMile: 3,
+      zoneId: 'zone-2',
     });
     assert.ok(waivedSms.includes('Mobile Travel Fee: $0.00 (Waived)'));
     assert.ok(waivedSms.includes('Total $85.00'));
@@ -182,18 +172,13 @@ describe('ownerLogic — KPIs, Filters & Dispatch', () => {
         timeFrame: '11:00 AM',
         laborPrice: 50,
         partsQuote: 35,
-        finalTravelFee: 10.5,
+        finalTravelFee: 20,
         travelFeeWaived: false,
-        billableTravelMiles: 3.5,
-        travelRatePerMile: 3,
+        zoneId: 'zone-2',
       })
     );
-    assert.ok(
-      extendedEmail.includes(
-        'Extended Mobile Travel: $10.50 (3.5 mi beyond 5-mi free zone @ $3.00/mi)'
-      )
-    );
-    assert.ok(extendedEmail.includes('Estimated Total: $95.50'));
+    assert.ok(extendedEmail.includes('Extended Area Flat Travel Fee: +$20'));
+    assert.ok(extendedEmail.includes('Estimated Total: $105.00'));
   });
 });
 

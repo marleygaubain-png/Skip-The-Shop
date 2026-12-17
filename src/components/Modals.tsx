@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertCircle } from 'lucide-react';
 import type { Appointment, BookedSlot, ServiceRadiusResult } from '../types/booking';
+import { ZONE_1_CITIES, ZONE_2_CITIES } from '../config/siteConfig';
 import {
   getAvailableSlotsForDate,
   getDefaultTomorrowDate,
@@ -30,35 +31,29 @@ export function OutsideRadiusModal({
       <div className="bg-white rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border-2 border-crimson">
         <p className="inline-flex items-center gap-1.5 text-crimson text-xs font-extrabold uppercase tracking-wider mb-2">
           <AlertCircle className="w-4 h-4" aria-hidden="true" />
-          <span>Outside 20-Mile Driving Distance</span>
+          <span>Zone 3 — Out-of-Area Dispatch</span>
         </p>
         <h3
           id="outside-radius-title"
           className="font-slab text-xl sm:text-2xl font-extrabold text-navy"
         >
-          We&apos;re So Sorry — You&apos;re Outside Our Standard Driving Area
+          Out-of-Area Custom Dispatch Quote
         </h3>
         <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">
-          We truly appreciate you considering <strong>Skip The Shop L.L.C.</strong> Unfortunately,
-          the address entered
-          {result.matchedLabel ? ` (${result.matchedLabel})` : ''}{' '}
-          {result.distanceMiles !== null && result.distanceMiles !== undefined ? (
-            <>
-              is approximately a <strong>{result.distanceMiles}-mile drive</strong> away
-            </>
-          ) : (
-            'falls outside our current service territory'
-          )}
-          , which is outside our standard <strong>20-mile one-way driving distance</strong>.
+          We truly appreciate you considering <strong>Skip The Shop L.L.C.</strong> The location
+          entered{result.matchedLabel ? ` (${result.matchedLabel})` : ''} is outside our standard
+          Zone 1 &amp; Zone 2 cities and qualifies for a custom flat travel quote reviewed before
+          confirming your slot.
         </p>
-        <div className="mt-4 bg-offwhite rounded-xl p-3.5 border border-slate-200 text-xs text-slate-700 space-y-1.5">
-          <p className="font-bold text-navy">Towns Within Our 20-Mile Driving Distance Include:</p>
-          <p>
-            Herriman, Riverton, South Jordan, Daybreak, Bluffdale, Copperton, West Jordan, Draper,
-            Midvale, Sandy, White City, Murray, Cottonwood Heights, Kearns, West Valley City,
-            Magna, Taylorsville, Lehi / Silicon Slopes, Saratoga Springs, Highland, American Fork,
-            Cedar Hills &amp; Eagle Mountain.
-          </p>
+        <div className="mt-4 bg-offwhite rounded-xl p-3.5 border border-slate-200 text-xs text-slate-700 space-y-2">
+          <div>
+            <p className="font-bold text-emerald-800">Zone 1 — Core Valley ($0 Included):</p>
+            <p>{ZONE_1_CITIES.join(', ')}</p>
+          </div>
+          <div>
+            <p className="font-bold text-navy">Zone 2 — Extended Valley (+$20 Flat):</p>
+            <p>{ZONE_2_CITIES.join(', ')}</p>
+          </div>
         </div>
         <p className="text-xs text-slate-500 mt-3">
           Work inside one of the cities above? You can book an oil change right at your workplace

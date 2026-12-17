@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   composeServiceAddress,
+  evaluateServiceZone,
   splitServiceAddress,
   verifyServiceAddress,
 } from './serviceRadius';
@@ -34,7 +35,7 @@ test('splitServiceAddress handles standalone 5-digit ZIP code', () => {
   assert.equal(res.state, 'UT');
 });
 
-test('composeServiceAddress formats clean address from street + Utah ZIP without city/state', () => {
+test('composeServiceAddress formats clean address from street + Utah ZIP or city', () => {
   assert.equal(
     composeServiceAddress({ streetAddress: '13400 S 5600 W', zipCode: '84096' }),
     '13400 S 5600 W, Herriman, UT 84096'
@@ -52,70 +53,81 @@ test('composeServiceAddress handles non-listed ZIP cleanly without city/state', 
   );
 });
 
-test('verifyServiceAddress resolves instantly from street + 5-digit Utah ZIP with NO city or state', async () => {
-  // Local 5-mile free zone (Herriman 84096)
-  const local = await verifyServiceAddress({
+test('verifyServiceAddress resolves Zone 1, Zone 2, and Zone 3 instantly without mileage math', async () => {
+  // Zone 1: Herriman 84096 ($0 included)
+  const z1 = await verifyServiceAddress({
     streetAddress: '13400 S 5600 W',
     zipCode: '84096',
   });
-  assert.equal(local.resolved, true);
-  assert.equal(local.withinRadius, true);
-  assert.equal(local.isOutsideStandardRadius, false);
-  assert.equal(local.distanceMiles, 2.2);
+  assert.equal(z1.resolved, true);
+  assert.equal(z1.zoneId, 'zone-1');
+  assert.equal(z1.flatFee, 0);
+  assert.equal(z1.isCustomQuote, false);
+  assert.equal(z1.isOutsideStandardRadius, false);
+  assert.equal(z1.estimateLineText, 'Mobile Travel: Included ($0)');
 
-  // Extended travel within 20-mile driving distance (Lehi 84043)
+  // Zone 1: Lehi 84043 ($0 included)
   const lehi = await verifyServiceAddress({
     streetAddress: '1200 E Main St',
     zipCode: '84043',
   });
   assert.equal(lehi.resolved, true);
-  assert.equal(lehi.withinRadius, true);
-  assert.equal(lehi.isOutsideStandardRadius, false);
-  assert.equal(lehi.distanceMiles, 15.4);
+  assert.equal(lehi.zoneId, 'zone-1');
+  assert.equal(lehi.flatFee, 0);
 
-  // Outside standard 20-mile driving distance (Salt Lake City 84101)
+  // Zone 2: Salt Lake City 84101 (+$20 flat)
   const slc = await verifyServiceAddress({
     streetAddress: '200 S Main St',
     zipCode: '84101',
   });
   assert.equal(slc.resolved, true);
-  assert.equal(slc.withinRadius, false);
-  assert.equal(slc.isOutsideStandardRadius, true);
-  assert.equal(slc.distanceMiles, 24.2);
+  assert.equal(slc.zoneId, 'zone-2');
+  assert.equal(slc.flatFee, 20);
+  assert.equal(slc.isCustomQuote, false);
+  assert.equal(slc.isOutsideStandardRadius, false);
+  assert.equal(slc.estimateLineText, 'Extended Area Flat Travel Fee: +$20');
 
-  // Outside Utah territory
+  // Zone 3: Park City 84060 (Custom Flat Quote)
+  const parkCity = await verifyServiceAddress({
+    streetAddress: '500 Main St',
+    zipCode: '84060',
+  });
+  assert.equal(parkCity.resolved, true);
+  assert.equal(parkCity.zoneId, 'zone-3');
+  assert.equal(parkCity.flatFee, null);
+  assert.equal(parkCity.isCustomQuote, true);
+  assert.equal(parkCity.isOutsideStandardRadius, true);
+  assert.equal(
+    parkCity.estimateLineText,
+    'Out-of-Area Travel: Custom Flat Quote (Sent for your approval before locking slot)'
+  );
+
+  // Zone 3: Unlisted ZIP 90210 (Custom Flat Quote)
   const oos = await verifyServiceAddress({
     streetAddress: '123 Rodeo Dr',
     zipCode: '90210',
   });
   assert.equal(oos.resolved, true);
-  assert.equal(oos.withinRadius, false);
-  assert.equal(oos.distanceMiles, null);
+  assert.equal(oos.zoneId, 'zone-3');
+  assert.equal(oos.isCustomQuote, true);
 });
 
-test('verifyServiceAddress uses exact autocomplete coordinates via OSRM with road-adjusted fallback', async () => {
-  const mockFetch = (async () =>
-    new Response(
-      JSON.stringify({
-        code: 'Ok',
-        routes: [{ distance: 12070.08 }], // 7.5 miles
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    )) as unknown as typeof fetch;
-
-  const res = await verifyServiceAddress(
-    {
-      streetAddress: '10400 S Redwood Rd',
-      zipCode: '84095',
-      city: 'South Jordan',
-      state: 'UT',
-      coords: { lat: 40.5622, lon: -111.9297 },
-    },
-    mockFetch
-  );
-
+test('verifyServiceAddress respects explicit selectedZoneOption over ZIP fallback', async () => {
+  const res = await verifyServiceAddress({
+    streetAddress: '100 Main St',
+    zipCode: '84096',
+    city: 'Salt Lake City',
+    selectedZoneOption: 'Salt Lake City',
+  });
   assert.equal(res.resolved, true);
-  assert.equal(res.withinRadius, true);
-  assert.equal(res.distanceMiles, 7.5);
-  assert.equal(res.matchedLabel, 'South Jordan, UT 84095');
+  assert.equal(res.zoneId, 'zone-2');
+  assert.equal(res.flatFee, 20);
+  assert.equal(res.matchedCity, 'Salt Lake City');
+});
+
+test('evaluateServiceZone resolves standalone city names directly', () => {
+  const res = evaluateServiceZone('Cottonwood Heights');
+  assert.equal(res.resolved, true);
+  assert.equal(res.zoneId, 'zone-2');
+  assert.equal(res.flatFee, 20);
 });

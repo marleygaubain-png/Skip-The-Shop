@@ -18,16 +18,12 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { SiteBranding, TabKey, WebsiteReview } from '../types/booking';
+import { getTravelZoneById } from '../config/siteConfig';
 import {
   DEFAULT_HERO_PHOTO_URL,
   OTHER_VEHICLE_MAKE,
 } from '../utils/constants';
 import { isValidVin, sanitizeVin } from '../utils/bookingLogic';
-import {
-  FREE_TRAVEL_RADIUS_MILES,
-  MAX_STANDARD_RADIUS_MILES,
-  TRAVEL_RATE_PER_MILE,
-} from '../utils/travelFeeLogic';
 import type { ReviewDraftInput } from '../utils/reviewsContactLogic';
 import type { NavigateOptions } from './Header';
 import { BrandLogo } from './BrandLogo';
@@ -57,6 +53,12 @@ interface HomeTabProps {
 }
 
 const VEHICLE_YEARS = Array.from({ length: 68 }, (_, idx) => String(2027 - idx));
+
+const ZONE_1_CITIES = getTravelZoneById('zone-1')?.cities ?? [];
+const ZONE_1_CITIES_TEXT =
+  ZONE_1_CITIES.length > 1
+    ? `${ZONE_1_CITIES.slice(0, -1).join(', ')} & ${ZONE_1_CITIES[ZONE_1_CITIES.length - 1]}`
+    : ZONE_1_CITIES.join(', ');
 
 export function HomeTab({
   siteBranding,
@@ -214,12 +216,29 @@ export function HomeTab({
                 </div>
                 <div>
                   <p className="font-slab text-xl sm:text-2xl font-black text-white tabular-nums">
-                    {FREE_TRAVEL_RADIUS_MILES} Miles
+                    $0 Zone 1
                   </p>
                   <p className="font-condensed text-xs uppercase tracking-wider text-chrome-light mt-0.5">
-                    Free Local Dispatch
+                    Core Valley Travel Included
                   </p>
                 </div>
+              </div>
+
+              {/* Clear Zone 1 Definition directly beneath Hero Proof Strip */}
+              <div className="max-w-xl rounded-xl bg-navy-dark/55 border border-chrome/25 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-chrome-light leading-relaxed">
+                <MapPin className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
+                <p>
+                  <strong className="text-white">What is Zone 1?</strong> $0 extra travel fee
+                  (included in your oil change package) for Core Valley cities:{' '}
+                  <span className="text-white/95 font-medium">{ZONE_1_CITIES_TEXT}</span>.{' '}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('service-area')}
+                    className="inline font-bold text-crimson-light hover:text-white underline underline-offset-2 transition-colors"
+                  >
+                    See Zones 2 &amp; 3 →
+                  </button>
+                </p>
               </div>
             </div>
 
@@ -744,12 +763,12 @@ export function HomeTab({
             <div className="card-navy-enamel p-6 space-y-3">
               <MapPin className="w-7 h-7 text-crimson-light" aria-hidden="true" />
               <h3 className="font-slab text-base font-extrabold text-white">
-                5-Mi Free · 20-Mi Driving Coverage
+                Flat-Zone Mobile Coverage
               </h3>
               <p className="text-xs text-chrome-light leading-relaxed">
-                Mobile dispatch is free within {FREE_TRAVEL_RADIUS_MILES} miles and just $
-                {TRAVEL_RATE_PER_MILE.toFixed(2)}/mi beyond that up to{' '}
-                {MAX_STANDARD_RADIUS_MILES} driving miles.
+                <strong className="text-white">Zone 1 ($0 travel included)</strong> covers Core
+                Valley cities: {ZONE_1_CITIES_TEXT}. Zone 2 Extended Valley is a flat +$20, and
+                out-of-area cities get a custom flat quote upfront.
               </p>
             </div>
 

@@ -72,17 +72,21 @@ import {
 } from '../utils/garageLogic';
 import { VehicleMakeField } from './VehicleMakeField';
 import {
+  ALL_CITY_SELECTOR_GROUPS,
+  matchTravelZone,
+  OTHER_ZONE_3_OPTION,
+  UTAH_ZIP_TO_CITY,
+} from '../config/siteConfig';
+import {
   composeServiceAddress,
   verifyServiceAddress,
 } from '../utils/serviceRadius';
 import {
-  calculateTravelFeeBreakdown,
-  FREE_TRAVEL_RADIUS_MILES,
+  calculateZoneTravelFee,
+  formatCustomerTravelLine,
   getInitialEstimateTravelDisplay,
   INITIAL_ESTIMATE_TRANSPARENCY_NOTE,
-  MAX_STANDARD_RADIUS_MILES,
   resolveAppointmentTravelFields,
-  TRAVEL_RATE_PER_MILE,
 } from '../utils/travelFeeLogic';
 import { BrandLogo } from './BrandLogo';
 
@@ -120,7 +124,7 @@ interface BookNowTabProps {
     draft: Omit<Appointment, 'id'>,
     options?: { saveVehicleToGarage?: boolean }
   ) => Promise<Appointment>;
-  onOutsideRadiusBlocked: (result: ServiceRadiusResult) => void;
+  onOutsideRadiusBlocked?: (result: ServiceRadiusResult) => void;
   onSwitchTab: (tab: TabKey) => void;
   onShowToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -149,7 +153,6 @@ export function BookNowTab({
   browserNotifPermission,
   onRequestBrowserAlerts,
   onCreateAppointment,
-  onOutsideRadiusBlocked,
   onSwitchTab,
   onShowToast,
 }: BookNowTabProps) {
@@ -181,6 +184,7 @@ export function BookNowTab({
     zipCode,
     inferredCity,
     inferredState,
+    selectedZoneOption = '',
     selectedAddressCoords,
     address,
     notes,
@@ -220,10 +224,8 @@ export function BookNowTab({
   } | null>(null);
   const lastAutoDecodedVinRef = useRef(decodedSpecs?.vin || '');
 
-  // Automatic serviceable-area check, live address autocomplete & submission state
-  const [checkingAddress, setCheckingAddress] = useState(false);
+  // Automatic serviceable-zone check, live address autocomplete & submission state
   const [addressCheckResult, setAddressCheckResult] = useState<ServiceRadiusResult | null>(null);
-  const addressCheckSeqRef = useRef(0);
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -480,48 +482,39 @@ export function BookNowTab({
     };
   }, [streetAddress, zipCode]);
 
-  // Automatically verify serviceable area & travel fee as soon as ZIP (5 digits) or autocomplete coords are present
-  useEffect(() => {
-    const cleanZip = zipCode.replace(/\D/g, '').slice(0, 5);
-    const hasCoords = Boolean(
-      selectedAddressCoords &&
-        Number.isFinite(selectedAddressCoords.lat) &&
-        Number.isFinite(selectedAddressCoords.lon)
-    );
-    const hasCityHint = Boolean(inferredCity && inferredCity.trim().length >= 3);
+  const cleanZip = zipCode.replace(/\D/g, '').slice(0, 5);
 
-    if (cleanZip.length < 5 && !hasCoords && !hasCityHint) {
+  const matchedTravelZone = useMemo(
+    () =>
+      matchTravelZone({
+        address: streetAddress,
+        city: inferredCity,
+        zipCode: cleanZip,
+        selectedZoneOption,
+      }),
+    [streetAddress, inferredCity, cleanZip, selectedZoneOption]
+  );
+
+  // Sync flat zone verification result whenever address, ZIP, or city/zone selector changes
+  useEffect(() => {
+    if (!matchedTravelZone) {
       setAddressCheckResult(null);
-      setCheckingAddress(false);
       return;
     }
-
-    const seq = ++addressCheckSeqRef.current;
-    const delayMs = hasCoords || cleanZip.length === 5 ? 120 : 280;
-    const timer = window.setTimeout(async () => {
-      setCheckingAddress(true);
-      try {
-        const res = await verifyServiceAddress({
-          streetAddress,
-          zipCode: cleanZip,
-          city: inferredCity,
-          state: inferredState,
-          coords: selectedAddressCoords,
-        });
-        if (addressCheckSeqRef.current === seq) {
-          setAddressCheckResult(res);
-        }
-      } finally {
-        if (addressCheckSeqRef.current === seq) {
-          setCheckingAddress(false);
-        }
-      }
-    }, delayMs);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [streetAddress, zipCode, inferredCity, inferredState, selectedAddressCoords]);
+    const isZone3 = matchedTravelZone.zoneId === 'zone-3';
+    setAddressCheckResult({
+      resolved: true,
+      withinRadius: !isZone3,
+      isOutsideStandardRadius: isZone3,
+      zoneId: matchedTravelZone.zoneId,
+      zoneName: matchedTravelZone.zone.name,
+      matchedCity: matchedTravelZone.matchedCity,
+      flatFee: matchedTravelZone.zone.flatFee,
+      isCustomQuote: matchedTravelZone.zone.isCustomQuote,
+      estimateLineText: matchedTravelZone.zone.estimateLineText,
+      matchedLabel: matchedTravelZone.matchedLabel,
+    });
+  }, [matchedTravelZone]);
 
   const handleStreetAddressChange = (nextStreet: string) => {
     onUpdateBookingDraft((prev) => ({
@@ -543,19 +536,84 @@ export function BookNowTab({
     }
   };
 
+  const resolveSelectorValueForCity = (cityName: string): string => {
+    const clean = cityName.trim();
+    if (!clean) return '';
+    for (const group of ALL_CITY_SELECTOR_GROUPS) {
+      const found = group.cities.find((c) => c.toLowerCase() === clean.toLowerCase());
+      if (found) return found;
+    }
+    return OTHER_ZONE_3_OPTION;
+  };
+
   const handleZipCodeChange = (rawZip: string) => {
     const digits = rawZip.replace(/\D/g, '').slice(0, 5);
-    onUpdateBookingDraft((prev) => ({
-      ...prev,
-      zipCode: digits,
-      inferredCity: '',
-      inferredState: '',
-      selectedAddressCoords: null,
-      address: composeServiceAddress({
-        streetAddress: prev.streetAddress,
+    const zipEntry = digits.length === 5 ? UTAH_ZIP_TO_CITY[digits] : undefined;
+    onUpdateBookingDraft((prev) => {
+      const nextCity = zipEntry ? zipEntry.city : digits.length < 5 ? '' : prev.inferredCity;
+      const nextState = zipEntry ? 'UT' : digits.length < 5 ? '' : prev.inferredState;
+      const nextZoneOption = zipEntry
+        ? resolveSelectorValueForCity(zipEntry.city)
+        : digits.length === 5
+          ? prev.selectedZoneOption || OTHER_ZONE_3_OPTION
+          : '';
+      return {
+        ...prev,
         zipCode: digits,
-      }),
-    }));
+        inferredCity: nextCity,
+        inferredState: nextState,
+        selectedZoneOption: nextZoneOption,
+        selectedAddressCoords: null,
+        address: composeServiceAddress({
+          streetAddress: prev.streetAddress,
+          zipCode: digits,
+          city: nextCity,
+          state: nextState,
+        }),
+      };
+    });
+  };
+
+  const handleZoneOptionChange = (nextOption: string) => {
+    onUpdateBookingDraft((prev) => {
+      if (!nextOption) {
+        return {
+          ...prev,
+          selectedZoneOption: '',
+        };
+      }
+      if (nextOption === OTHER_ZONE_3_OPTION) {
+        const currentCity = (prev.inferredCity || '').trim();
+        const currentIsZone1Or2 = ALL_CITY_SELECTOR_GROUPS.slice(0, 2).some((g) =>
+          g.cities.some((c) => c.toLowerCase() === currentCity.toLowerCase())
+        );
+        const nextCity = currentIsZone1Or2 ? '' : currentCity;
+        return {
+          ...prev,
+          selectedZoneOption: OTHER_ZONE_3_OPTION,
+          inferredCity: nextCity,
+          inferredState: nextCity ? prev.inferredState || 'UT' : prev.inferredState,
+          address: composeServiceAddress({
+            streetAddress: prev.streetAddress,
+            zipCode: prev.zipCode,
+            city: nextCity,
+            state: nextCity ? prev.inferredState || 'UT' : prev.inferredState,
+          }),
+        };
+      }
+      return {
+        ...prev,
+        selectedZoneOption: nextOption,
+        inferredCity: nextOption,
+        inferredState: 'UT',
+        address: composeServiceAddress({
+          streetAddress: prev.streetAddress,
+          zipCode: prev.zipCode,
+          city: nextOption,
+          state: 'UT',
+        }),
+      };
+    });
   };
 
   const handleSelectAddressSuggestion = (item: AddressSuggestion) => {
@@ -567,13 +625,21 @@ export function BookNowTab({
       city: item.city,
       state: item.state,
     });
+    const autoZone = matchTravelZone({
+      address: composed,
+      city: item.city,
+      zipCode: nextZip,
+    });
 
     onUpdateBookingDraft((prev) => ({
       ...prev,
       streetAddress: item.streetAddress,
       zipCode: nextZip,
-      inferredCity: item.city,
-      inferredState: item.state,
+      inferredCity: item.city || autoZone?.matchedCity || '',
+      inferredState: item.state || 'UT',
+      selectedZoneOption: autoZone
+        ? resolveSelectorValueForCity(autoZone.matchedCity)
+        : prev.selectedZoneOption,
       selectedAddressCoords: { lat: item.lat, lon: item.lon },
       address: composed,
     }));
@@ -582,14 +648,9 @@ export function BookNowTab({
     setActiveSuggestionIndex(-1);
   };
 
-  const resolvedDistanceMiles =
-    addressCheckResult?.resolved && typeof addressCheckResult.distanceMiles === 'number'
-      ? addressCheckResult.distanceMiles
-      : null;
-
   const initialTravelDisplay = useMemo(
-    () => getInitialEstimateTravelDisplay(resolvedDistanceMiles),
-    [resolvedDistanceMiles]
+    () => getInitialEstimateTravelDisplay(matchedTravelZone),
+    [matchedTravelZone]
   );
 
   const estimatedInitialTotal = useMemo(
@@ -975,22 +1036,22 @@ export function BookNowTab({
     }
 
     setSubmitting(true);
-    setSubmittingLabel('Verifying Service Area & Travel...');
+    setSubmittingLabel('Verifying Service Zone...');
 
-    const radiusCheck = await verifyServiceAddress({
+    const zoneCheck = await verifyServiceAddress({
       streetAddress,
       zipCode: cleanZip,
       city: inferredCity,
       state: inferredState,
-      coords: selectedAddressCoords,
+      selectedZoneOption,
     });
-    setAddressCheckResult(radiusCheck);
+    setAddressCheckResult(zoneCheck);
 
-    if (!radiusCheck.resolved) {
+    if (!zoneCheck.resolved) {
       setSubmitting(false);
       setSubmittingLabel('');
       onShowToast(
-        'Please enter a valid 5-digit ZIP code so we can verify your serviceable area and travel fee.',
+        'Please enter a valid 5-digit ZIP code or select your city/service zone so we can confirm your flat mobile travel fee.',
         'error'
       );
       const zipEl = document.getElementById('zipCode');
@@ -1001,19 +1062,12 @@ export function BookNowTab({
       return;
     }
 
-    if (
-      !radiusCheck.withinRadius &&
-      (radiusCheck.distanceMiles === null || radiusCheck.distanceMiles === undefined)
-    ) {
-      setSubmitting(false);
-      setSubmittingLabel('');
-      onOutsideRadiusBlocked(radiusCheck);
-      return;
-    }
-
     setSubmittingLabel('Submitting Request...');
 
-    const travelBreakdown = calculateTravelFeeBreakdown(radiusCheck.distanceMiles ?? null);
+    const travelBreakdown = calculateZoneTravelFee({
+      zoneId: zoneCheck.zoneId,
+      matchedCity: zoneCheck.matchedCity,
+    });
     const now = Date.now();
     const draft: Omit<Appointment, 'id'> = {
       code: generateConfirmationCode(),
@@ -1022,11 +1076,12 @@ export function BookNowTab({
       phone: phone.trim(),
       email: email.trim(),
       address: (composedAddress || address).trim(),
-      distanceFromBaseMiles: travelBreakdown.distanceMiles,
-      distanceMiles: travelBreakdown.distanceMiles,
-      freeRadiusMiles: travelBreakdown.freeRadiusMiles,
-      travelRatePerMile: travelBreakdown.travelRatePerMile,
-      billableTravelMiles: travelBreakdown.billableTravelMiles,
+      travelZoneId: travelBreakdown.zoneId,
+      distanceFromBaseMiles: null,
+      distanceMiles: null,
+      freeRadiusMiles: 0,
+      travelRatePerMile: 0,
+      billableTravelMiles: 0,
       calculatedTravelFee: travelBreakdown.calculatedTravelFee,
       finalTravelFee: travelBreakdown.calculatedTravelFee,
       travelFeeWaived: false,
@@ -1219,22 +1274,22 @@ export function BookNowTab({
               <strong>Service Address:</strong> {confirmedAppt.address}
               {(() => {
                 const t = resolveAppointmentTravelFields(confirmedAppt);
-                if (t.distanceMiles === null) return null;
                 return (
-                  <span className="block text-xs text-slate-500 mt-0.5 tabular-nums">
-                    Distance from local dispatch area: <strong>{t.distanceMiles.toFixed(1)} mi</strong> ·{' '}
-                    {t.calculatedTravelFee === 0
-                      ? 'Mobile Dispatch & Travel: $0.00 (Included — Within 5-Mile Local Zone)'
-                      : `Estimated Extended Travel: $${t.calculatedTravelFee.toFixed(2)} (${t.billableTravelMiles.toFixed(1)} mi past 5-mi free zone @ $${t.travelRatePerMile.toFixed(2)}/mi)`}
+                  <span className="block text-xs text-slate-600 mt-0.5">
+                    <strong>{t.zoneName}</strong> ·{' '}
+                    {formatCustomerTravelLine({
+                      finalTravelFee: t.finalTravelFee,
+                      travelFeeWaived: t.travelFeeWaived,
+                      zoneId: t.zoneId,
+                      isCustomQuote: t.isCustomQuote,
+                    })}
                   </span>
                 );
               })()}
             </div>
             {confirmedAppt.isOutsideStandardRadius && (
               <div className="sm:col-span-2 bg-amber-50 border border-amber-300 text-amber-950 rounded-lg px-3.5 py-2.5 text-xs font-semibold">
-                Outside our standard {MAX_STANDARD_RADIUS_MILES}-mile driving distance — our
-                mechanic will review extended availability and include your confirmed travel fee in
-                your final quote before locking in your time slot.
+                Out-of-Area Travel: Custom Flat Quote (Sent for your approval before locking slot).
               </div>
             )}
             {confirmedAppt.partBrandPreferences && (
@@ -1336,21 +1391,19 @@ export function BookNowTab({
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                Dispatch &amp; Travel:{' '}
+                Travel Zone:{' '}
                 <strong
                   className={
-                    initialTravelDisplay.tier === 'local'
+                    initialTravelDisplay.tier === 'zone-1'
                       ? 'text-emerald-300'
-                      : initialTravelDisplay.tier === 'outside-standard'
+                      : initialTravelDisplay.tier === 'zone-3'
                         ? 'text-amber-300'
                         : 'text-white'
                   }
                 >
                   {initialTravelDisplay.tier === 'unknown'
-                    ? `Free ≤ ${FREE_TRAVEL_RADIUS_MILES} mi · $${TRAVEL_RATE_PER_MILE.toFixed(2)}/mi past`
-                    : initialTravelDisplay.tier === 'local'
-                      ? '$0.00 (5-Mi Local Zone)'
-                      : `+${initialTravelDisplay.amountText} (${initialTravelDisplay.distanceMiles?.toFixed(1)} mi)`}
+                    ? 'Zone 1 $0 · Zone 2 +$20 · Zone 3 Custom Quote'
+                    : initialTravelDisplay.lineItemText}
                 </strong>
               </span>
             </div>
@@ -1381,7 +1434,11 @@ export function BookNowTab({
                 ${estimatedInitialTotal.toFixed(2)}
               </span>
               <span className="text-xs font-bold text-chrome">
-                {initialTravelDisplay.travelFee > 0 ? 'Est. Labor + Travel' : 'Est. Labor & Dispatch'}
+                {initialTravelDisplay.isCustomQuote
+                  ? '+ Custom Travel'
+                  : initialTravelDisplay.travelFee > 0
+                    ? 'Est. Labor + Flat Travel'
+                    : 'Est. Labor & Travel'}
               </span>
             </div>
             <span className="block text-[11px] text-chrome mt-0.5 max-w-xs md:ml-auto">
@@ -2340,13 +2397,13 @@ export function BookNowTab({
                   onClick={() => onSwitchTab('service-area')}
                   className="text-xs font-bold text-crimson hover:underline"
                 >
-                  View 20-Mi Driving List
+                  View Service Zones &amp; Cities
                 </button>
               </div>
 
               <div className="grid sm:grid-cols-12 gap-3 items-start">
                 {/* Street Address with Live Autocomplete Quick-Fill */}
-                <div ref={addressComboRef} className="sm:col-span-8 relative">
+                <div ref={addressComboRef} className="sm:col-span-5 relative">
                   <label
                     htmlFor="streetAddress"
                     className="block text-xs font-semibold text-slate-700 mb-1"
@@ -2395,7 +2452,7 @@ export function BookNowTab({
                           setActiveSuggestionIndex(-1);
                         }
                       }}
-                      placeholder="Start typing street address (e.g. 13400 S 5600 W)"
+                      placeholder="e.g. 13400 S 5600 W"
                       className="w-full rounded-xl border border-slate-300 pl-4 pr-10 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
                     />
                     <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
@@ -2453,8 +2510,38 @@ export function BookNowTab({
                   )}
                 </div>
 
-                {/* Separate 5-Digit ZIP Code (City & State Not Required) */}
+                {/* City / Flat Service Zone Selector */}
                 <div className="sm:col-span-4">
+                  <label
+                    htmlFor="serviceZoneCity"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    City / Service Zone
+                  </label>
+                  <select
+                    id="serviceZoneCity"
+                    value={selectedZoneOption}
+                    onChange={(e) => handleZoneOptionChange(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-navy focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                  >
+                    <option value="">Auto-match from ZIP / Address</option>
+                    {ALL_CITY_SELECTOR_GROUPS.map((group) => (
+                      <optgroup key={group.zoneId} label={group.label}>
+                        {group.cities.map((city) => (
+                          <option key={city} value={city}>
+                            {city}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                    <option value={OTHER_ZONE_3_OPTION}>
+                      Other City (Zone 3 — Custom Flat Quote)
+                    </option>
+                  </select>
+                </div>
+
+                {/* Separate 5-Digit ZIP Code */}
+                <div className="sm:col-span-3">
                   <label
                     htmlFor="zipCode"
                     className="block text-xs font-semibold text-slate-700 mb-1"
@@ -2471,31 +2558,19 @@ export function BookNowTab({
                     value={zipCode}
                     onChange={(e) => handleZipCodeChange(e.target.value)}
                     placeholder="e.g. 84096"
-                    className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold tabular-nums tracking-wide focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold tabular-nums tracking-wide focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
                   />
                 </div>
               </div>
 
               <p className="text-[11px] text-slate-500 mt-1.5">
-                City &amp; state are not required — pick an address from the dropdown or enter your
-                street &amp; 5-digit ZIP to automatically verify serviceable area &amp; travel fee
-                (free within <strong>{FREE_TRAVEL_RADIUS_MILES} mi</strong> ·{' '}
-                <strong>${TRAVEL_RATE_PER_MILE.toFixed(2)}/mi</strong> beyond{' '}
-                {FREE_TRAVEL_RADIUS_MILES} mi).
+                Enter your street &amp; 5-digit ZIP or pick your city above to auto-match your flat
+                service zone: <strong>Zone 1 Core Valley ($0 included)</strong> ·{' '}
+                <strong>Zone 2 Extended Valley (+$20 flat)</strong> ·{' '}
+                <strong>Zone 3 Out-of-Area (Custom Flat Quote)</strong>.
               </p>
             </div>
           </div>
-
-          {checkingAddress && !addressCheckResult && (
-            <div
-              className="mt-3 rounded-xl p-3.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-2"
-              role="status"
-              aria-live="polite"
-            >
-              <Loader2 className="w-4 h-4 animate-spin text-navy shrink-0" aria-hidden="true" />
-              <span>Automatically verifying serviceable area and travel fee...</span>
-            </div>
-          )}
 
           {addressCheckResult && (
             <div className="mt-3" role="status" aria-live="polite" data-testid="address-distance-status">
@@ -2503,70 +2578,42 @@ export function BookNowTab({
                 <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-amber-50 border border-amber-300 text-amber-950 font-medium">
                   {addressCheckResult.error}
                 </div>
-              ) : initialTravelDisplay.tier === 'local' ? (
+              ) : initialTravelDisplay.tier === 'zone-1' ? (
                 <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-emerald-50 border border-emerald-400 text-emerald-950 flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
                   <div>
                     <p className="font-bold text-emerald-900">
-                      Serviceable Area Verified · Distance from local dispatch area:{' '}
-                      <span className="tabular-nums">
-                        {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
-                      </span>{' '}
-                      · <span className="text-emerald-700">Included — Within 5-Mile Local Zone</span>
+                      {initialTravelDisplay.lineItemText}
                     </p>
                     <p className="text-xs text-emerald-800">
-                      Matched: <strong>{addressCheckResult.matchedLabel}</strong> — $0.00 mobile travel fee.
+                      Matched: <strong>{addressCheckResult.matchedLabel}</strong> —{' '}
+                      {initialTravelDisplay.zoneName}.
                     </p>
                   </div>
                 </div>
-              ) : initialTravelDisplay.tier === 'extended' ? (
+              ) : initialTravelDisplay.tier === 'zone-2' ? (
                 <div className="rounded-xl p-3.5 text-xs sm:text-sm bg-blue-50 border border-navy/30 text-navy flex items-center gap-2.5">
                   <MapPin className="w-5 h-5 text-navy shrink-0" aria-hidden="true" />
                   <div>
                     <p className="font-bold text-navy">
-                      Serviceable Area Verified · Distance from local dispatch area:{' '}
-                      <span className="tabular-nums">
-                        {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
-                      </span>{' '}
-                      ·{' '}
-                      <span className="text-crimson tabular-nums">
-                        {initialTravelDisplay.amountText} Extended Travel
-                      </span>
+                      {initialTravelDisplay.lineItemText}
                     </p>
                     <p className="text-xs text-slate-700">
                       Matched: <strong>{addressCheckResult.matchedLabel}</strong> —{' '}
-                      {initialTravelDisplay.subtext}.
-                    </p>
-                  </div>
-                </div>
-              ) : initialTravelDisplay.tier === 'outside-standard' ? (
-                <div className="rounded-xl p-4 text-xs sm:text-sm bg-amber-50 border border-amber-400 text-amber-950 flex items-start gap-2.5">
-                  <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <p className="font-slab font-extrabold text-amber-950">
-                      Outside Standard {MAX_STANDARD_RADIUS_MILES}-Mile Driving Distance · Distance
-                      from local dispatch area:{' '}
-                      <span className="tabular-nums">
-                        {initialTravelDisplay.distanceMiles?.toFixed(1)} mi
-                      </span>
-                    </p>
-                    <p className="text-xs text-amber-900 mt-0.5">
-                      {initialTravelDisplay.outsideNotice} Estimated travel:{' '}
-                      <strong className="tabular-nums">{initialTravelDisplay.amountText}</strong> (
-                      {initialTravelDisplay.subtext}).
+                      {initialTravelDisplay.zoneName}.
                     </p>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl p-4 text-xs sm:text-sm bg-red-50 border border-crimson text-slate-800 flex items-start gap-2.5">
-                  <AlertCircle className="w-5 h-5 text-crimson shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="rounded-xl p-4 text-xs sm:text-sm bg-amber-50 border border-amber-400 text-amber-950 flex items-start gap-2.5">
+                  <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    <p className="font-slab font-extrabold text-crimson">
-                      Outside Our Utah Service Territory
+                    <p className="font-slab font-extrabold text-amber-950">
+                      {initialTravelDisplay.zoneName}
                     </p>
-                    <p className="text-xs text-slate-700 mt-0.5">
-                      {addressCheckResult.matchedLabel} is outside our current service territory.
-                      Try a workplace or residential address in Utah.
+                    <p className="text-xs text-amber-900 mt-0.5">
+                      Matched: <strong>{addressCheckResult.matchedLabel}</strong> —{' '}
+                      {initialTravelDisplay.lineItemText}.
                     </p>
                   </div>
                 </div>
@@ -2628,16 +2675,16 @@ export function BookNowTab({
                 Live itemized preview based on your selected package, add-ons, and service address
               </p>
             </div>
-            {initialTravelDisplay.distanceMiles !== null ? (
+            {initialTravelDisplay.tier !== 'unknown' ? (
               <span
                 data-testid="initial-estimate-distance-label"
-                className="text-xs font-bold bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-chrome-light tabular-nums"
+                className="text-xs font-bold bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-chrome-light"
               >
-                Distance from local dispatch area: {initialTravelDisplay.distanceMiles.toFixed(1)} mi
+                {initialTravelDisplay.zoneName}
               </span>
             ) : (
               <span className="text-xs font-semibold text-chrome">
-                {checkingAddress ? 'Calculating distance...' : 'Enter address above for travel calculation'}
+                Enter ZIP or pick city above for flat service zone
               </span>
             )}
           </div>
@@ -2647,7 +2694,7 @@ export function BookNowTab({
             <div className="flex items-start justify-between gap-4 pb-2.5 border-b border-slate-100">
               <div>
                 <p className="font-bold text-navy">{estimateSummary.pkgName}</p>
-                <p className="text-xs text-slate-500">Base mobile labor &amp; local dispatch</p>
+                <p className="text-xs text-slate-500">Base mobile oil change labor</p>
               </div>
               <span className="font-bold text-navy tabular-nums shrink-0">
                 ${estimateSummary.laborPrice.toFixed(2)}
@@ -2703,7 +2750,7 @@ export function BookNowTab({
               </div>
             )}
 
-            {/* Mobile Dispatch & Travel Line Item */}
+            {/* Flat Zone Mobile Travel Line Item */}
             <div
               data-testid="initial-estimate-travel-row"
               className="flex flex-col gap-2 pb-3 border-b border-slate-200"
@@ -2711,12 +2758,19 @@ export function BookNowTab({
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-navy">Mobile Dispatch &amp; Travel</span>
-                    {initialTravelDisplay.tier === 'local' && initialTravelDisplay.badgeText && (
+                    <span className="font-bold text-navy">
+                      {initialTravelDisplay.lineItemText}
+                    </span>
+                    {initialTravelDisplay.tier === 'zone-1' && initialTravelDisplay.badgeText && (
                       <span
                         data-testid="travel-local-badge"
                         className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 text-[11px] font-extrabold"
                       >
+                        {initialTravelDisplay.badgeText}
+                      </span>
+                    )}
+                    {initialTravelDisplay.tier === 'zone-2' && initialTravelDisplay.badgeText && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-50 border border-navy/25 text-navy text-[11px] font-extrabold">
                         {initialTravelDisplay.badgeText}
                       </span>
                     )}
@@ -2733,27 +2787,28 @@ export function BookNowTab({
                 <span
                   data-testid="initial-estimate-travel-amount"
                   className={`font-extrabold tabular-nums shrink-0 ${
-                    initialTravelDisplay.tier === 'local'
+                    initialTravelDisplay.tier === 'zone-1'
                       ? 'text-emerald-700'
-                      : initialTravelDisplay.travelFee > 0
+                      : initialTravelDisplay.tier === 'zone-2'
                         ? 'text-crimson'
-                        : 'text-slate-500'
+                        : initialTravelDisplay.tier === 'zone-3'
+                          ? 'text-amber-800 text-xs sm:text-sm'
+                          : 'text-slate-500'
                   }`}
                 >
                   {initialTravelDisplay.amountText}
                 </span>
               </div>
 
-              {initialTravelDisplay.tier === 'outside-standard' &&
-                initialTravelDisplay.outsideNotice && (
-                  <div
-                    data-testid="travel-outside-notice"
-                    className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-950 flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{initialTravelDisplay.outsideNotice}</span>
-                  </div>
-                )}
+              {initialTravelDisplay.tier === 'zone-3' && initialTravelDisplay.outsideNotice && (
+                <div
+                  data-testid="travel-outside-notice"
+                  className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-950 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{initialTravelDisplay.outsideNotice}</span>
+                </div>
+              )}
             </div>
 
             {/* Estimated Total */}
@@ -2762,6 +2817,11 @@ export function BookNowTab({
                 <p className="font-slab text-base sm:text-lg font-black text-navy">
                   Estimated Total
                 </p>
+                {initialTravelDisplay.isCustomQuote && (
+                  <p className="text-[11px] font-semibold text-amber-800">
+                    + Custom flat travel quote (sent for your approval before locking slot)
+                  </p>
+                )}
                 {anyMechanicProvidedParts && (
                   <p className="text-[11px] text-slate-500">
                     Plus vehicle-specific oil/filter or requested parts quoted before confirmation
