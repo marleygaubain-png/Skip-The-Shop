@@ -5,7 +5,7 @@ import handler, {
   extractJsonObject,
   formatEngineFromNhtsa,
   sanitizeVin,
-} from './vin-parts-lookup.ts';
+} from '../api/vin-parts-lookup.ts';
 
 test('sanitizeVin strips invalid chars, uppercases, and clamps to 17 chars', () => {
   assert.equal(sanitizeVin(' 2hkrw2h58lh601234-extra '), '2HKRW2H58LH601234');

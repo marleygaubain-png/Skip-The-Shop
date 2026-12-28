@@ -9,18 +9,19 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  ExternalLink,
   Gift,
   History,
-  KeyRound,
   Lock,
+  LogIn,
   LogOut,
   Mail,
   MessageSquare,
   ShieldCheck,
   Sparkles,
-  UserPlus,
   Wrench,
 } from 'lucide-react';
+import { isEmbeddedPreviewIframe } from '../firebase';
 import type { AccountSubTab, LoyaltyMember, TabKey } from '../types/booking';
 import {
   buildReferralEmailCopy,
@@ -36,7 +37,6 @@ interface LoyaltyTabProps {
   authEmail: string | null;
   authDisplayName: string | null;
   isSignedInWithoutProfile: boolean;
-  initialAuthMode?: 'signin' | 'signup';
   bookingDraftPrefill?: {
     firstName: string;
     lastName: string;
@@ -47,23 +47,15 @@ interface LoyaltyTabProps {
   showTutorial: boolean;
   onDismissTutorial: () => void;
   onReturnToBooking: () => void;
-  onSignUp: (params: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    password: string;
-    phone: string;
-  }) => Promise<void>;
   onCompleteProfile: (params: {
     firstName: string;
     lastName: string;
     email: string;
     phone: string;
   }) => Promise<void>;
-  onSignIn: (email: string, password: string) => Promise<void>;
-  onForgotPassword: (email: string) => Promise<void>;
   onSignOut: () => Promise<void>;
-  onSignInWithGoogle?: () => void;
+  onSignInWithGoogle: () => Promise<void> | void;
+  authPopupFallbackNeeded?: boolean;
   onBookWithReward: () => void;
   onSwitchTab: (tab: TabKey) => void;
   onSelectSubTab?: (subTab: AccountSubTab) => void;
@@ -74,25 +66,20 @@ interface LoyaltyTabProps {
   onToggleSaveVehicleOnSignup?: (checked: boolean) => void;
 }
 
-type AuthMode = 'signin' | 'signup' | 'forgot';
-
 export function LoyaltyTab({
   member,
   authEmail,
   authDisplayName,
   isSignedInWithoutProfile,
-  initialAuthMode = 'signin',
   bookingDraftPrefill,
   hasSavedBookingDraft,
   showTutorial,
   onDismissTutorial,
   onReturnToBooking,
-  onSignUp,
   onCompleteProfile,
-  onSignIn,
-  onForgotPassword,
   onSignOut,
   onSignInWithGoogle,
+  authPopupFallbackNeeded = false,
   onBookWithReward,
   onSwitchTab,
   onSelectSubTab,
@@ -102,25 +89,18 @@ export function LoyaltyTab({
   saveVehicleOnSignup = true,
   onToggleSaveVehicleOnSignup,
 }: LoyaltyTabProps) {
-  const [authMode, setAuthMode] = useState<AuthMode>(initialAuthMode);
   const [firstName, setFirstName] = useState(() => bookingDraftPrefill?.firstName || '');
   const [lastName, setLastName] = useState(() => bookingDraftPrefill?.lastName || '');
   const [email, setEmail] = useState(() => bookingDraftPrefill?.email || '');
   const [phone, setPhone] = useState(() => bookingDraftPrefill?.phone || '');
-  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [inlineError, setInlineError] = useState('');
-  const [resetSentMessage, setResetSentMessage] = useState('');
-
-  useEffect(() => {
-    setAuthMode(initialAuthMode);
-    setInlineError('');
-    setResetSentMessage('');
-  }, [initialAuthMode]);
-
   const [copiedState, setCopiedState] = useState<'none' | 'code' | 'sms' | 'email'>('none');
 
-  // Pre-fill profile completion if user is already signed in via Google without a loyalty profile
+  const inIframe = typeof window !== 'undefined' && isEmbeddedPreviewIframe();
+  const standaloneHref =
+    typeof window !== 'undefined' ? window.location.href : 'https://www.skiptheshop.site';
+
   useEffect(() => {
     if (!isSignedInWithoutProfile) return;
     if (authEmail) setEmail((prev) => prev || authEmail);
@@ -158,101 +138,29 @@ export function LoyaltyTab({
     }
   };
 
-  const handleAuthSubmit = async (e: FormEvent) => {
+  const handleProfileSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setInlineError('');
-    setResetSentMessage('');
 
-    if (isSignedInWithoutProfile) {
-      const phoneDigits = phone.replace(/\D/g, '');
-      if (!firstName.trim() || !lastName.trim()) {
-        setInlineError('Please enter both your first and last name.');
-        return;
-      }
-      if (phoneDigits.length < 7) {
-        setInlineError('Please enter a valid phone number so we can generate your referral code.');
-        return;
-      }
-      setSubmitting(true);
-      try {
-        await onCompleteProfile({
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          email: (email || authEmail || '').trim(),
-          phone: phone.trim(),
-        });
-      } catch (err) {
-        setInlineError(err instanceof Error ? err.message : 'Could not activate loyalty card.');
-      } finally {
-        setSubmitting(false);
-      }
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (!firstName.trim() || !lastName.trim()) {
+      setInlineError('Please enter both your first and last name.');
       return;
     }
-
-    if (authMode === 'forgot') {
-      if (!email.trim() || !email.includes('@')) {
-        setInlineError('Please enter the email address associated with your account.');
-        return;
-      }
-      setSubmitting(true);
-      try {
-        await onForgotPassword(email.trim());
-        setResetSentMessage(
-          `Password reset email sent to ${email.trim()}. Check your inbox (and spam folder).`
-        );
-      } catch (err) {
-        setInlineError(err instanceof Error ? err.message : 'Could not send reset email.');
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    if (authMode === 'signup') {
-      const phoneDigits = phone.replace(/\D/g, '');
-      if (!firstName.trim() || !lastName.trim()) {
-        setInlineError('First name and last name are required.');
-        return;
-      }
-      if (!email.trim() || !email.includes('@')) {
-        setInlineError('Please enter a valid email address.');
-        return;
-      }
-      if (phoneDigits.length < 7) {
-        setInlineError('Please enter a valid 10-digit mobile phone number.');
-        return;
-      }
-      if (password.length < 6) {
-        setInlineError('Password must be at least 6 characters.');
-        return;
-      }
-      setSubmitting(true);
-      try {
-        await onSignUp({
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          email: email.trim(),
-          password,
-          phone: phone.trim(),
-        });
-      } catch (err) {
-        setInlineError(err instanceof Error ? err.message : 'Sign-up failed.');
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    // Sign In
-    if (!email.trim() || !password) {
-      setInlineError('Please enter both your email address and password.');
+    if (phoneDigits.length < 7) {
+      setInlineError('Please enter a valid mobile phone number to generate your referral code.');
       return;
     }
     setSubmitting(true);
     try {
-      await onSignIn(email.trim(), password);
+      await onCompleteProfile({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: (email || authEmail || '').trim(),
+        phone: phone.trim(),
+      });
     } catch (err) {
-      setInlineError(err instanceof Error ? err.message : 'Sign-in failed.');
+      setInlineError(err instanceof Error ? err.message : 'Could not activate loyalty card.');
     } finally {
       setSubmitting(false);
     }
@@ -273,7 +181,6 @@ export function LoyaltyTab({
             : 'tab-panel-active max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8'
         }
       >
-        {/* Member Header Bar (standalone mode only) */}
         {!embedded && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
             <div>
@@ -305,7 +212,9 @@ export function LoyaltyTab({
               )}
               <button
                 type="button"
-                onClick={() => (onSelectSubTab ? onSelectSubTab('appointments') : onSwitchTab('account'))}
+                onClick={() =>
+                  onSelectSubTab ? onSelectSubTab('appointments') : onSwitchTab('account')
+                }
                 className="bg-white hover:bg-slate-50 border border-slate-300 text-navy font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
               >
                 My Appointments
@@ -322,7 +231,6 @@ export function LoyaltyTab({
           </div>
         )}
 
-        {/* Quick Rewards Tutorial Card (shown right after signup/sign-in) */}
         {showTutorial && (
           <div
             data-testid="rewards-tutorial-card"
@@ -508,7 +416,6 @@ export function LoyaltyTab({
             </div>
           </div>
 
-          {/* 5-Slot Stamp Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
             {[1, 2, 3, 4].map((slotNum) => {
               const isStamped = filledStamps >= slotNum;
@@ -552,7 +459,6 @@ export function LoyaltyTab({
               );
             })}
 
-            {/* Slot #5: $35 Reward Slot */}
             <div
               data-testid="stamp-slot-5"
               data-unlocked={hasRewardUnlocked ? 'true' : 'false'}
@@ -588,7 +494,6 @@ export function LoyaltyTab({
             </div>
           </div>
 
-          {/* Action CTA Row */}
           <div className="mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <p className="text-xs text-chrome flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
@@ -623,7 +528,6 @@ export function LoyaltyTab({
 
         {/* Referral Share Box + Recent Activity Grid */}
         <div className="grid lg:grid-cols-12 gap-6 items-start">
-          {/* Referral Share Box */}
           <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-7 chrome-border space-y-5">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-crimson">
@@ -638,7 +542,6 @@ export function LoyaltyTab({
               </p>
             </div>
 
-            {/* Code Display + Copy Code */}
             <div className="bg-offwhite border-2 border-navy/15 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -677,7 +580,6 @@ export function LoyaltyTab({
               </button>
             </div>
 
-            {/* 1-Click Share Message Copy Buttons */}
             <div className="grid sm:grid-cols-2 gap-3">
               <button
                 type="button"
@@ -729,7 +631,6 @@ export function LoyaltyTab({
             </div>
           </div>
 
-          {/* Recent Activity History */}
           <div className="lg:col-span-5 bg-white rounded-3xl p-6 chrome-border space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -798,7 +699,7 @@ export function LoyaltyTab({
     );
   }
 
-  // ==================== SIGNED-OUT / PROFILE ACTIVATION VIEW ====================
+  // ==================== SIGNED-OUT OR PROFILE ACTIVATION VIEW ====================
   return (
     <section
       aria-label="My Account Sign In and Registration"
@@ -819,8 +720,8 @@ export function LoyaltyTab({
               Your Appointments, Garage &amp; Rewards in One Place
             </h1>
             <p className="text-sm sm:text-base text-slate-600 mt-3 leading-relaxed">
-              Create your free account once to book appointments, track itemized quotes in real
-              time, save household vehicles in <strong>My Garage</strong>, and earn{' '}
+              Sign in with Google in one click to book appointments, review itemized quotes, pay
+              your slot deposit online, save vehicles in <strong>My Garage</strong>, and earn{' '}
               <strong>Driveway Rewards</strong> stamps automatically.
             </p>
           </div>
@@ -832,11 +733,11 @@ export function LoyaltyTab({
               </div>
               <div>
                 <h2 className="font-slab font-extrabold text-base text-navy">
-                  My Appointments &amp; Live Quotes
+                  My Appointments &amp; Instant Deposit Checkout
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                  Review itemized oil &amp; parts quotes, confirm or decline in one tap, reschedule
-                  hourly slots, and track service status updates.
+                  Review itemized oil &amp; parts quotes, pay your $25 slot deposit via Stripe
+                  (Card, Apple Pay, Google Pay, Cash App Pay), and track dispatch status live.
                 </p>
               </div>
             </div>
@@ -866,15 +767,14 @@ export function LoyaltyTab({
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
                   Earn 1 stamp per completed oil change (stamps never expire) and share your
-                  personal code (<span className="font-mono font-bold text-navy">JD4829</span>) to
-                  give new customers $5 off and earn +1 bonus stamp.
+                  personal referral code to give new customers $5 off and earn +1 bonus stamp.
                 </p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right Column: Sign In / Create Account / Forgot Password Card */}
+        {/* Right Column: Google Sign-In OR 1-Step Rewards Profile Activation */}
         <div className="lg:col-span-6 bg-white rounded-3xl p-6 sm:p-8 chrome-border shadow-xl">
           {hasSavedBookingDraft && (
             <div
@@ -891,8 +791,8 @@ export function LoyaltyTab({
                     Your appointment details are saved!
                   </p>
                   <p className="mt-0.5">
-                    Create your free account or sign in below. We&apos;ll show you a quick rewards
-                    guide and take you right back to your filled-out form to submit.
+                    Sign in with Google below and we&apos;ll take you right back to your filled-out
+                    form to submit.
                   </p>
                 </div>
               </div>
@@ -909,183 +809,85 @@ export function LoyaltyTab({
           )}
 
           {isSignedInWithoutProfile ? (
-            <div className="mb-6">
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 uppercase tracking-wider">
-                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                <span>Signed in as {authEmail}</span>
-              </div>
-              <h2 className="font-slab text-2xl font-black text-navy mt-1">
-                Activate Your Driveway Rewards Card
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                Confirm your name and phone number below to generate your unique referral code and
-                start earning stamps.
-              </p>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 bg-offwhite p-1.5 rounded-xl border border-slate-200 mb-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('signin');
-                  setInlineError('');
-                  setResetSentMessage('');
-                }}
-                className={`flex-1 py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition-colors ${
-                  authMode === 'signin'
-                    ? 'bg-navy text-white shadow-sm'
-                    : 'text-slate-600 hover:text-navy'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('signup');
-                  setInlineError('');
-                  setResetSentMessage('');
-                }}
-                className={`flex-1 py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition-colors ${
-                  authMode === 'signup'
-                    ? 'bg-crimson text-white shadow-sm'
-                    : 'text-slate-600 hover:text-navy'
-                }`}
-              >
-                Create Free Account
-              </button>
-            </div>
-          )}
-
-          <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-4">
-            {(isSignedInWithoutProfile || authMode === 'signup') && (
-              <>
-                <div className="grid sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label
-                      htmlFor="loyaltyFirstName"
-                      className="block text-xs font-bold text-navy mb-1"
-                    >
-                      First Name *
-                    </label>
-                    <input
-                      id="loyaltyFirstName"
-                      type="text"
-                      required
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="John"
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="loyaltyLastName"
-                      className="block text-xs font-bold text-navy mb-1"
-                    >
-                      Last Name *
-                    </label>
-                    <input
-                      id="loyaltyLastName"
-                      type="text"
-                      required
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      placeholder="Doe"
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                    />
-                  </div>
+            <form onSubmit={(e) => void handleProfileSubmit(e)} className="space-y-4">
+              <div className="mb-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 uppercase tracking-wider">
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Signed in as {authEmail}</span>
                 </div>
+                <h2 className="font-slab text-2xl font-black text-navy mt-1">
+                  Activate Your Driveway Rewards Card
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                  Confirm your name and mobile phone number below to generate your unique referral
+                  code and access My Garage.
+                </p>
+              </div>
 
+              <div className="grid sm:grid-cols-2 gap-3.5">
                 <div>
                   <label
-                    htmlFor="loyaltyPhone"
+                    htmlFor="loyaltyFirstName"
                     className="block text-xs font-bold text-navy mb-1"
                   >
-                    Mobile Phone Number *
+                    First Name *
                   </label>
                   <input
-                    id="loyaltyPhone"
-                    type="tel"
+                    id="loyaltyFirstName"
+                    type="text"
                     required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="(385) 555-4829"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="John"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
                   />
-                  {previewReferralCode && (
-                    <p className="text-[11px] text-emerald-800 font-semibold mt-1">
-                      Your personal referral code will be:{' '}
-                      <span className="font-mono font-black tracking-wider">
-                        {previewReferralCode}
-                      </span>
-                    </p>
-                  )}
                 </div>
-              </>
-            )}
+                <div>
+                  <label
+                    htmlFor="loyaltyLastName"
+                    className="block text-xs font-bold text-navy mb-1"
+                  >
+                    Last Name *
+                  </label>
+                  <input
+                    id="loyaltyLastName"
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Doe"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                  />
+                </div>
+              </div>
 
-            {!isSignedInWithoutProfile && (
               <div>
-                <label htmlFor="loyaltyEmail" className="block text-xs font-bold text-navy mb-1">
-                  Email Address *
+                <label
+                  htmlFor="loyaltyPhone"
+                  className="block text-xs font-bold text-navy mb-1"
+                >
+                  Mobile Phone Number *
                 </label>
                 <input
-                  id="loyaltyEmail"
-                  type="email"
+                  id="loyaltyPhone"
+                  type="tel"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="(385) 555-4829"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none tabular-nums"
                 />
-                {authMode === 'signup' && (
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Booking quotes and status updates are sent here automatically by email.
+                {previewReferralCode && (
+                  <p className="text-[11px] text-emerald-800 font-semibold mt-1">
+                    Your personal referral code will be:{' '}
+                    <span className="font-mono font-black tracking-wider">
+                      {previewReferralCode}
+                    </span>
                   </p>
                 )}
               </div>
-            )}
 
-            {!isSignedInWithoutProfile && authMode !== 'forgot' && (
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label
-                    htmlFor="loyaltyPassword"
-                    className="block text-xs font-bold text-navy"
-                  >
-                    Password *
-                  </label>
-                  {authMode === 'signin' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('forgot');
-                        setInlineError('');
-                        setResetSentMessage('');
-                      }}
-                      className="text-xs font-bold text-crimson hover:underline"
-                    >
-                      Forgot Password?
-                    </button>
-                  )}
-                </div>
-                <input
-                  id="loyaltyPassword"
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Enter password'}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-                />
-              </div>
-            )}
-
-            {(isSignedInWithoutProfile || authMode === 'signup') &&
-              draftVehicleSummary &&
-              onToggleSaveVehicleOnSignup && (
+              {draftVehicleSummary && onToggleSaveVehicleOnSignup && (
                 <label
                   data-testid="signup-save-garage-checkbox"
                   className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 cursor-pointer"
@@ -1108,85 +910,85 @@ export function LoyaltyTab({
                 </label>
               )}
 
-            {inlineError && (
-              <div
-                role="alert"
-                className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-crimson"
-              >
-                {inlineError}
-              </div>
-            )}
-
-            {resetSentMessage && (
-              <div
-                role="status"
-                className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-900"
-              >
-                {resetSentMessage}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              data-testid="account-auth-submit-btn"
-              className="w-full bg-crimson hover:bg-crimson-dark disabled:opacity-60 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md transition-colors flex items-center justify-center gap-2"
-            >
-              {isSignedInWithoutProfile ? (
-                <>
-                  <Award className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Activating Account...' : 'Activate My Account'}</span>
-                </>
-              ) : authMode === 'signup' ? (
-                <>
-                  <UserPlus className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Creating Account...' : 'Create Free Account'}</span>
-                </>
-              ) : authMode === 'forgot' ? (
-                <>
-                  <KeyRound className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Sending Reset Link...' : 'Send Password Reset Email'}</span>
-                </>
-              ) : (
-                <>
-                  <Award className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Signing In...' : 'Sign In to My Account'}</span>
-                </>
+              {inlineError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-crimson"
+                >
+                  {inlineError}
+                </div>
               )}
-            </button>
 
-            {!isSignedInWithoutProfile && authMode !== 'forgot' && onSignInWithGoogle && (
+              <button
+                type="submit"
+                disabled={submitting}
+                data-testid="account-auth-submit-btn"
+                className="w-full btn-enamel-red disabled:opacity-60 font-extrabold text-sm py-3.5 rounded-xl flex items-center justify-center gap-2"
+              >
+                <Award className="w-4 h-4" aria-hidden="true" />
+                <span>{submitting ? 'Activating Account...' : 'Activate My Account'}</span>
+              </button>
+
               <button
                 type="button"
-                onClick={onSignInWithGoogle}
-                className="w-full bg-white hover:bg-slate-50 border border-slate-300 text-navy font-bold text-xs sm:text-sm py-3 rounded-xl transition-colors"
+                onClick={() => void onSignOut()}
+                className="w-full text-center text-xs font-bold text-slate-500 hover:text-crimson pt-1"
               >
-                Continue with Google
+                Sign out of {authEmail}
               </button>
-            )}
+            </form>
+          ) : (
+            <div className="space-y-5">
+              <div>
+                <p className="font-condensed text-xs font-bold uppercase tracking-[0.16em] text-crimson">
+                  Instant Secure Sign-In
+                </p>
+                <h2 className="font-slab text-2xl font-black text-navy mt-1">
+                  Sign In or Create Your Free Account
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
+                  Continue with your Google Account—no extra passwords to remember. New customers
+                  automatically unlock a free Driveway Rewards stamp card &amp; My Garage profile.
+                </p>
+              </div>
 
-            {authMode === 'forgot' && (
               <button
                 type="button"
-                onClick={() => {
-                  setAuthMode('signin');
-                  setInlineError('');
-                }}
-                className="w-full text-center text-xs font-bold text-navy hover:text-crimson pt-1"
+                onClick={() => void onSignInWithGoogle()}
+                data-testid="google-signin-primary-btn"
+                className="btn-enamel-red w-full inline-flex items-center justify-center gap-2.5 font-extrabold text-sm sm:text-base py-4 px-5 rounded-xl"
               >
-                ← Back to Sign In
+                <LogIn className="w-5 h-5" aria-hidden="true" />
+                <span>Sign in with Google</span>
               </button>
-            )}
 
-            {/* Legal Privacy & Data Notice Fine Print */}
-            <div
-              data-testid="privacy-account-notice"
-              className="pt-3 border-t border-slate-200 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed"
-            >
-              <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <p>{PRIVACY_ACCOUNT_NOTICE}</p>
+              {(inIframe || authPopupFallbackNeeded) && (
+                <div className="rounded-xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-2">
+                  <p className="font-semibold">
+                    Sign-in popup blocked inside embedded preview? Open the site in a full browser
+                    tab to complete Google Sign-In:
+                  </p>
+                  <a
+                    href={standaloneHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-extrabold text-crimson hover:underline"
+                  >
+                    <span>Open in Browser to Sign In</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+              )}
+
+              <div
+                data-testid="privacy-account-notice"
+                className="pt-4 border-t border-slate-200 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed"
+              >
+                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <p>{PRIVACY_ACCOUNT_NOTICE}</p>
+              </div>
             </div>
-          </form>
+          )}
         </div>
       </div>
     </section>

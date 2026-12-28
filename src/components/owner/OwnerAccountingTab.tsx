@@ -214,13 +214,12 @@ export function OwnerAccountingTab({
         </div>
 
         <div className="p-4">
-          <div className="text-xs font-semibold text-slate-500">Booking Records Shown</div>
-          <div className="mt-1 font-mono font-extrabold text-2xl text-charcoal tabular-nums">
-            {summary.totalRecords}
+          <div className="text-xs font-semibold text-slate-500">Deposits Collected</div>
+          <div className="mt-1 font-mono font-extrabold text-2xl text-emerald-700 tabular-nums">
+            ${formatCurrency(summary.depositsCollected)}
           </div>
-          <div className="mt-1 text-xs text-slate-500">
-            {summary.completedCount} completed · {summary.estimateOnlyCount} pending ·{' '}
-            {summary.declinedOrCancelledCount} closed
+          <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+            Outstanding balance: ${formatCurrency(summary.outstandingBalance)}
           </div>
         </div>
 
@@ -231,8 +230,8 @@ export function OwnerAccountingTab({
           </div>
           <div className="mt-1 text-xs text-slate-500">
             {summary.completedCount > 0
-              ? `Across ${summary.completedCount} completed ${summary.completedCount === 1 ? 'invoice' : 'invoices'}`
-              : 'No completed invoices in filter'}
+              ? `${summary.completedCount} completed · ${summary.totalRecords} total shown`
+              : `${summary.totalRecords} total records shown`}
           </div>
         </div>
       </div>
@@ -522,6 +521,23 @@ export function OwnerAccountingTab({
                           {formatCurrency(rec.travelTotal)}
                           {rec.travel.travelFeeWaived ? ' (Waived)' : ''}
                         </div>
+                        {(rec.depositPaid > 0 || rec.hasFinalizedQuote) && (
+                          <div className="text-[11px] font-mono font-semibold tabular-nums mt-0.5">
+                            {rec.depositPaid > 0 && (
+                              <span className="text-emerald-700">
+                                Deposit Paid ${formatCurrency(rec.depositPaid)}
+                                {rec.depositMethodLabel ? ` (${rec.depositMethodLabel})` : ''} ·{' '}
+                              </span>
+                            )}
+                            <span
+                              className={
+                                rec.remainingBalance === 0 ? 'text-emerald-700' : 'text-slate-600'
+                              }
+                            >
+                              Balance ${formatCurrency(rec.remainingBalance)}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       <div className="inline-flex items-center gap-1.5 text-xs font-bold text-crimson whitespace-nowrap shrink-0">

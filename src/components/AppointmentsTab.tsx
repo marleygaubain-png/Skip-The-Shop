@@ -5,13 +5,20 @@ import {
   Check,
   CheckCircle2,
   Cloud,
+  CreditCard,
+  ExternalLink,
+  Loader2,
+  Lock,
   LogOut,
   Mail,
   RotateCcw,
   Search,
+  ShieldCheck,
+  Wallet,
   X,
 } from 'lucide-react';
-import type { Appointment, TabKey } from '../types/booking';
+import { isEmbeddedPreviewIframe } from '../firebase';
+import type { Appointment, SitePaymentSettings, TabKey } from '../types/booking';
 import { STATUS_STEPS, ZERO_LABOR_ADDONS } from '../utils/constants';
 import {
   applyCustomerOptionalServiceRemovals,
@@ -27,6 +34,8 @@ import {
   type CustomerQuoteRemovalResult,
   type RemovableQuoteServiceKey,
 } from '../utils/bookingLogic';
+import { resolveAppointmentDepositState } from '../utils/depositLogic';
+import type { StripeCheckoutClientStatus } from '../utils/paymentClient';
 import {
   formatCustomerTravelLine,
   resolveAppointmentTravelFields,
@@ -35,9 +44,12 @@ import { BrandLogo } from './BrandLogo';
 
 interface AppointmentsTabProps {
   appointments: Appointment[];
+  paymentSettings: SitePaymentSettings;
+  stripeStatus: StripeCheckoutClientStatus;
   userEmail: string | null;
   isSignedIn: boolean;
   onSignInWithGoogle: () => void;
+  authPopupFallbackNeeded?: boolean;
   onSignOut: () => void;
   browserNotifPermission: NotificationPermission | 'unsupported';
   onRequestBrowserAlerts: () => void;
@@ -45,6 +57,16 @@ interface AppointmentsTabProps {
     appt: Appointment,
     adjustments?: CustomerQuoteRemovalResult
   ) => Promise<void>;
+  onPayStripeDeposit: (
+    appt: Appointment,
+    removedServices: RemovableQuoteServiceKey[]
+  ) => Promise<void>;
+  onSubmitP2pDeposit: (params: {
+    appointment: Appointment;
+    method: 'venmo' | 'zelle' | 'cashapp';
+    reference: string;
+    adjustments?: CustomerQuoteRemovalResult;
+  }) => Promise<void>;
   onOpenDecline: (appt: Appointment) => void;
   onOpenReschedule: (appt: Appointment) => void;
   onOpenCancel: (appt: Appointment) => void;
@@ -105,13 +127,18 @@ function StatusStepper({ status }: { status: Appointment['status'] }) {
 
 export function AppointmentsTab({
   appointments,
+  paymentSettings,
+  stripeStatus,
   userEmail,
   isSignedIn,
   onSignInWithGoogle,
+  authPopupFallbackNeeded = false,
   onSignOut,
   browserNotifPermission,
   onRequestBrowserAlerts,
   onConfirmQuote,
+  onPayStripeDeposit,
+  onSubmitP2pDeposit,
   onOpenDecline,
   onOpenReschedule,
   onOpenCancel,
@@ -124,11 +151,35 @@ export function AppointmentsTab({
   const [lookupInput, setLookupInput] = useState('');
   const [activeLookupQuery, setActiveLookupQuery] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [payingStripeId, setPayingStripeId] = useState<string | null>(null);
+  const [openP2pApptId, setOpenP2pApptId] = useState<string | null>(null);
+  const [selectedP2pMethod, setSelectedP2pMethod] = useState<'venmo' | 'zelle' | 'cashapp'>('venmo');
+  const [p2pReference, setP2pReference] = useState('');
+  const [submittingP2pId, setSubmittingP2pId] = useState<string | null>(null);
   const [removedServicesByAppt, setRemovedServicesByAppt] = useState<
     Record<string, RemovableQuoteServiceKey[]>
   >({});
 
   const filtered = filterAppointmentsByLookup(appointments, activeLookupQuery);
+  const inIframe = typeof window !== 'undefined' && isEmbeddedPreviewIframe();
+  const standaloneHref =
+    typeof window !== 'undefined' ? window.location.href : 'https://www.skiptheshop.site';
+
+  const enabledP2pMethods = [
+    paymentSettings.venmoEnabled && paymentSettings.venmoHandle
+      ? ({ key: 'venmo', label: 'Venmo', handle: paymentSettings.venmoHandle } as const)
+      : null,
+    paymentSettings.zelleEnabled && paymentSettings.zelleHandle
+      ? ({ key: 'zelle', label: 'Zelle', handle: paymentSettings.zelleHandle } as const)
+      : null,
+    paymentSettings.cashAppEnabled && paymentSettings.cashAppHandle
+      ? ({ key: 'cashapp', label: 'Cash App', handle: paymentSettings.cashAppHandle } as const)
+      : null,
+  ].filter(Boolean) as Array<{
+    key: 'venmo' | 'zelle' | 'cashapp';
+    label: string;
+    handle: string;
+  }>;
 
   const getQuoteVersionKey = (appt: Appointment) =>
     `${appt.id}:${appt.quoteUpdatedAt ?? 0}`;
@@ -186,6 +237,39 @@ export function AppointmentsTab({
     }
   };
 
+  const handleStripeDepositClick = async (
+    appt: Appointment,
+    removedKeys: RemovableQuoteServiceKey[]
+  ) => {
+    setPayingStripeId(appt.id);
+    try {
+      await onPayStripeDeposit(appt, removedKeys);
+    } finally {
+      setPayingStripeId(null);
+    }
+  };
+
+  const handleP2pSubmit = async (
+    appt: Appointment,
+    method: 'venmo' | 'zelle' | 'cashapp',
+    adjustments?: CustomerQuoteRemovalResult
+  ) => {
+    setSubmittingP2pId(appt.id);
+    try {
+      await onSubmitP2pDeposit({
+        appointment: appt,
+        method,
+        reference: p2pReference.trim() || `Sent via ${method.toUpperCase()}`,
+        adjustments: adjustments?.hasChanges ? adjustments : undefined,
+      });
+      setOpenP2pApptId(null);
+      setP2pReference('');
+      clearRemovedServices(getQuoteVersionKey(appt));
+    } finally {
+      setSubmittingP2pId(null);
+    }
+  };
+
   const alertBtnLabel =
     browserNotifPermission === 'granted'
       ? 'Browser Notifications Enabled'
@@ -202,15 +286,14 @@ export function AppointmentsTab({
         {!embedded && (
           <div className="text-center max-w-2xl mx-auto mb-8">
             <p className="text-crimson font-bold text-xs tracking-wide">
-              Live Quote Alerts &amp; Appointment Tracker
+              Live Quote Alerts, Deposit Checkout &amp; Appointment Tracker
             </p>
             <h2 className="font-slab text-3xl sm:text-4xl font-extrabold text-navy mt-1.5">
               My Appointments
             </h2>
             <p className="text-slate-600 mt-2 text-sm sm:text-base">
-              Look up your appointment by Phone Number or Confirmation Code (
-              <span className="font-mono text-xs font-bold text-navy">STS-XXXX</span>) to review your
-              itemized quote and <strong>Confirm or Decline</strong> in one tap.
+              Review your itemized quote, pay your slot deposit online to lock in your arrival
+              window, or reschedule anytime.
             </p>
           </div>
         )}
@@ -223,12 +306,12 @@ export function AppointmentsTab({
             </div>
             <div>
               <h3 className="font-slab font-bold text-sm sm:text-base">
-                Real-Time Quote Watcher
+                Real-Time Quote &amp; Dispatch Sync
               </h3>
               <p className="text-xs text-chrome mt-0.5">
                 {isSignedIn
-                  ? `Syncing ${appointments.length} appointment${appointments.length === 1 ? '' : 's'} — quote updates appear right here when ready.`
-                  : 'Sign in to sync your requests to our mechanic queue and receive live quote updates across devices.'}
+                  ? `Syncing ${appointments.length} appointment${appointments.length === 1 ? '' : 's'} — itemized quotes and deposit receipts update here automatically.`
+                  : 'Sign in with Google to view your live appointments, approve quotes, and pay deposits.'}
               </p>
             </div>
           </div>
@@ -255,7 +338,7 @@ export function AppointmentsTab({
                 className="inline-flex items-center gap-1.5 bg-white text-navy hover:bg-offwhite font-bold text-xs px-4 py-2.5 rounded-xl shadow transition-colors whitespace-nowrap"
               >
                 <Cloud className="w-3.5 h-3.5 text-crimson" aria-hidden="true" />
-                <span>Sign In to Sync Live Quotes</span>
+                <span>Sign in with Google</span>
               </button>
             ) : null}
 
@@ -285,40 +368,59 @@ export function AppointmentsTab({
           </div>
         </div>
 
-        {/* Lookup Bar */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 chrome-border mb-8">
-          <form onSubmit={handleLookupSubmit} className="flex flex-col sm:flex-row gap-3">
-            <label htmlFor="lookupInput" className="sr-only">
-              Search by phone number or confirmation code
-            </label>
-            <input
-              id="lookupInput"
-              type="text"
-              value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
-              placeholder="Enter Phone Number (e.g. 385-555-0199) or Code (e.g. STS-4821)"
-              className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
-            />
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light text-white font-semibold text-sm px-6 py-3 rounded-xl shadow transition-colors whitespace-nowrap"
-              >
-                <Search className="w-4 h-4" aria-hidden="true" />
-                <span>Find My Appointment</span>
-              </button>
-              {activeLookupQuery && (
+        {!isSignedIn && (inIframe || authPopupFallbackNeeded) && (
+          <div className="mb-5 rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">
+              Viewing inside an embedded preview? Open in a full browser tab to sign in with Google:
+            </span>
+            <a
+              href={standaloneHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-extrabold text-crimson hover:underline"
+            >
+              <span>Open in Browser to Sign In</span>
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        )}
+
+        {/* Filter Bar */}
+        {appointments.length > 0 && (
+          <div className="bg-white rounded-2xl p-4 sm:p-5 chrome-border mb-8">
+            <form onSubmit={handleLookupSubmit} className="flex flex-col sm:flex-row gap-3">
+              <label htmlFor="lookupInput" className="sr-only">
+                Filter by phone number or confirmation code
+              </label>
+              <input
+                id="lookupInput"
+                type="text"
+                value={lookupInput}
+                onChange={(e) => setLookupInput(e.target.value)}
+                placeholder="Filter by Phone Number or Confirmation Code (e.g. STS-4821)"
+                className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-navy focus:ring-2 focus:ring-navy/20 outline-none"
+              />
+              <div className="flex gap-2">
                 <button
-                  type="button"
-                  onClick={handleClearLookup}
-                  className="bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-sm px-4 py-3 rounded-xl transition-colors whitespace-nowrap"
+                  type="submit"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light text-white font-semibold text-sm px-6 py-3 rounded-xl shadow transition-colors whitespace-nowrap"
                 >
-                  Show All
+                  <Search className="w-4 h-4" aria-hidden="true" />
+                  <span>Filter</span>
                 </button>
-              )}
-            </div>
-          </form>
-        </div>
+                {activeLookupQuery && (
+                  <button
+                    type="button"
+                    onClick={handleClearLookup}
+                    className="bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-sm px-4 py-3 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    Show All
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Appointment Cards List */}
         {filtered.length === 0 ? (
@@ -326,12 +428,14 @@ export function AppointmentsTab({
             <p className="font-slab text-xl font-bold text-navy">
               {activeLookupQuery
                 ? 'No matching appointments found.'
-                : 'No saved appointments on this device yet.'}
+                : isSignedIn
+                  ? 'No appointments booked under this account yet.'
+                  : 'Sign in with Google to view your live appointments & quotes.'}
             </p>
             <p className="text-sm text-slate-600 mt-2 max-w-lg mx-auto">
               {activeLookupQuery
-                ? 'Double-check your phone number or STS-XXXX confirmation code, or reach out via our Contact Form.'
-                : 'Submit an estimate request in Book Online or sign in to view live quotes from our team.'}
+                ? 'Double-check your confirmation code (STS-XXXX), or click Show All above.'
+                : 'Request an upfront itemized estimate online in under 2 minutes — $0 due today.'}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -349,7 +453,7 @@ export function AppointmentsTab({
                   className="inline-flex items-center gap-2 bg-navy hover:bg-navy-light text-white font-semibold text-sm px-5 py-3 rounded-xl transition-colors"
                 >
                   <Cloud className="w-4 h-4 text-crimson-light" aria-hidden="true" />
-                  <span>Sign In with Google</span>
+                  <span>Sign in with Google</span>
                 </button>
               )}
             </div>
@@ -373,8 +477,10 @@ export function AppointmentsTab({
 
               const isQuoted = status === 'Quoted';
               const isConfirmed = status === 'Confirmed';
+              const isEnRoute = status === 'En Route';
+              const isCompleted = status === 'Completed';
               const isDeclined = status === 'Quote Declined';
-              const isTerminal = status === 'Cancelled' || status === 'Completed';
+              const isTerminal = status === 'Cancelled' || isCompleted;
               const isOilCustomerSupplied = !isMechanicProvidingParts(a.partsOption);
               const airSelected = a.addons.includes(ZERO_LABOR_ADDONS[0].value);
               const wipersSelected = a.addons.includes(ZERO_LABOR_ADDONS[1].value);
@@ -418,6 +524,12 @@ export function AppointmentsTab({
                 isQuoted &&
                 invoiceRows.some((row) => getRemovableServiceKeyForRowId(row.id) !== null);
 
+              const depositState = resolveAppointmentDepositState(a, {
+                overrideTotalQuote: effectiveTotalNum,
+                defaultDepositAmount: paymentSettings.defaultDepositAmount,
+                defaultDepositEnabled: paymentSettings.depositEnabled,
+              });
+
               const metaParts = [
                 a.vin ? `VIN: ${a.vin}` : '',
                 a.mileage > 0 ? `${formatNumberWithCommas(a.mileage)} mi` : '',
@@ -441,7 +553,7 @@ export function AppointmentsTab({
                         className="h-12 w-12 hidden sm:flex shrink-0"
                       />
                       <div>
-                        <p className="text-xs font-semibold text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <p className="text-xs font-semibold text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="font-mono font-bold text-navy">{a.code}</span>
                           <span aria-hidden="true">·</span>
                           <span className="text-crimson font-bold">{a.packageType}</span>
@@ -451,11 +563,17 @@ export function AppointmentsTab({
                               <span className="text-crimson font-extrabold">Action Required</span>
                             </>
                           )}
-                          {isConfirmed && (
+                          {(isConfirmed || isEnRoute) && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="text-emerald-700 font-bold">Confirmed</span>
+                              <span className="text-emerald-700 font-bold">{status}</span>
                             </>
+                          )}
+                          {depositState.isPaid && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 text-[11px] font-extrabold">
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                              <span>{depositState.badgeLabel}</span>
+                            </span>
                           )}
                         </p>
 
@@ -531,19 +649,26 @@ export function AppointmentsTab({
                         <div className="mt-2">
                           <span
                             className={`font-slab font-extrabold text-lg tabular-nums ${
-                              isConfirmed ? 'text-emerald-700' : 'text-crimson'
+                              isConfirmed || isEnRoute || isCompleted
+                                ? 'text-emerald-700'
+                                : 'text-crimson'
                             }`}
                           >
                             ${formatCurrency(effectiveTotalNum)}
                           </span>{' '}
                           <span className="text-xs font-bold text-slate-600">
-                            ({isConfirmed ? 'Confirmed' : 'Quoted'})
+                            ({isConfirmed || isEnRoute ? 'Confirmed' : isCompleted ? 'Completed' : 'Quoted'})
                           </span>
                           <span className="block text-[11px] text-slate-500 tabular-nums">
                             Labor: {laborDisplay} + Parts: ${formatCurrency(effectivePartsNum)} + Travel:{' '}
                             ${formatCurrency(travel.finalTravelFee)}
                             {travel.travelFeeWaived && travel.finalTravelFee === 0 ? ' (Waived)' : ''}
                           </span>
+                          {depositState.isPaid && !isCompleted && (
+                            <span className="block text-[11px] font-bold text-emerald-700 tabular-nums mt-0.5">
+                              Deposit Paid: -${formatCurrency(depositState.depositPaidAmount)} · Balance Due After Service: ${formatCurrency(depositState.remainingBalance)}
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <div className="mt-2">
@@ -575,12 +700,12 @@ export function AppointmentsTab({
                     <StatusStepper status={status} />
                   </div>
 
-                  {/* Quote Ready Approval Card */}
+                  {/* Quote Ready Approval & Deposit Checkout Card */}
                   {isQuoted && (
-                    <div className="mt-4 rounded-2xl border-2 border-crimson bg-red-50/40 p-4 sm:p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="mt-4 rounded-2xl border-2 border-crimson bg-red-50/40 p-4 sm:p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-extrabold text-crimson uppercase tracking-wide">
-                          Action Required: Review Your Final Quote
+                          Action Required: Review Quote &amp; Confirm Your Time Slot
                         </p>
                         {a.quoteUpdatedAt && (
                           <span className="text-xs text-slate-500 font-medium">
@@ -590,7 +715,7 @@ export function AppointmentsTab({
                       </div>
 
                       {hasRemovableOptionalServices && (
-                        <p className="text-xs text-slate-600 mb-3">
+                        <p className="text-xs text-slate-600">
                           Need to skip an optional add-on? Click <strong>Remove</strong> next to any
                           optional service below without cancelling your oil change.
                         </p>
@@ -761,17 +886,42 @@ export function AppointmentsTab({
                           </div>
                         )}
 
-                        <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
-                          <span className="font-slab font-extrabold text-navy text-base">
-                            Total Quoted Price
-                          </span>
-                          <span
-                            data-testid={`customer-quote-total-${a.id}`}
-                            className="font-slab font-black text-crimson text-xl tabular-nums"
-                          >
-                            ${formatCurrency(effectiveTotalNum)}
-                          </span>
+                        <div className="pt-2.5 border-t border-slate-200 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="font-slab font-extrabold text-navy text-base">
+                              Total Quoted Price
+                            </span>
+                            <span
+                              data-testid={`customer-quote-total-${a.id}`}
+                              className="font-slab font-black text-navy text-xl tabular-nums"
+                            >
+                              ${formatCurrency(effectiveTotalNum)}
+                            </span>
+                          </div>
+
+                          {depositState.needsPaymentToConfirm && (
+                            <>
+                              <div className="flex items-center justify-between text-emerald-800 font-extrabold text-sm">
+                                <span>Slot Reservation Deposit Due Now (Credited to Total)</span>
+                                <span
+                                  data-testid={`customer-deposit-due-${a.id}`}
+                                  className="font-slab text-lg text-crimson tabular-nums"
+                                >
+                                  ${formatCurrency(depositState.depositAmount)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
+                                <span>Remaining Balance Due After Service</span>
+                                <span className="tabular-nums">
+                                  ${formatCurrency(
+                                    Math.max(0, effectiveTotalNum - depositState.depositAmount)
+                                  )}
+                                </span>
+                              </div>
+                            </>
+                          )}
                         </div>
+
                         {a.mechanicNote && (
                           <div className="mt-2 pt-2 border-t border-slate-100 text-xs text-navy bg-blue-50/70 rounded-lg p-2.5">
                             <strong>Mechanic Note:</strong> {a.mechanicNote}
@@ -779,48 +929,239 @@ export function AppointmentsTab({
                         )}
                       </div>
 
-                      <div className="mt-4 flex flex-col sm:flex-row gap-3">
-                        <button
-                          type="button"
-                          disabled={confirmingId === a.id}
-                          onClick={() =>
-                            void handleConfirmClick(
-                              a,
-                              adjustedQuote?.hasChanges ? adjustedQuote : undefined
-                            )
-                          }
-                          className="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
+                      {/* Deposit Payment Section OR 1-Click $0-Deposit Confirm */}
+                      {depositState.isPendingVerification ? (
+                        <div
+                          role="status"
+                          className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 text-xs sm:text-sm text-amber-950 space-y-1.5"
                         >
-                          <Check className="w-4 h-4" aria-hidden="true" />
-                          <span>
-                            {confirmingId === a.id
-                              ? 'Confirming...'
-                              : `Confirm Appointment ($${formatCurrency(effectiveTotalNum)})`}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenDecline(a)}
-                          className="sm:w-auto inline-flex items-center justify-center bg-white hover:bg-red-50 text-crimson border-2 border-crimson/40 font-bold text-sm px-5 py-3.5 rounded-xl transition-colors"
-                        >
-                          Decline Quote
-                        </button>
-                      </div>
+                          <p className="font-extrabold flex items-center gap-2">
+                            <Wallet className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                            <span>
+                              Deposit Transfer Reported (${formatCurrency(depositState.depositAmount)}{' '}
+                              {depositState.depositMethodLabel
+                                ? `via ${depositState.depositMethodLabel}`
+                                : ''}
+                              )
+                            </span>
+                          </p>
+                          <p className="text-xs text-amber-900 leading-relaxed">
+                            Thank you! Our team has been notified and will mark your slot{' '}
+                            <strong>Confirmed</strong> as soon as your transfer settles. Need to pay
+                            instantly by card instead? Use Stripe Checkout below.
+                          </p>
+                          {stripeStatus.configured && (
+                            <button
+                              type="button"
+                              disabled={payingStripeId === a.id}
+                              onClick={() => void handleStripeDepositClick(a, removedKeys)}
+                              className="mt-2 inline-flex items-center gap-2 bg-navy hover:bg-navy-light text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>
+                                {payingStripeId === a.id
+                                  ? 'Opening Stripe Checkout...'
+                                  : `Pay $${formatCurrency(depositState.depositAmount)} Instantly via Stripe Instead`}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      ) : depositState.needsPaymentToConfirm ? (
+                        <div className="rounded-xl bg-white border border-slate-200 p-4 space-y-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-xs font-extrabold text-navy uppercase tracking-wider">
+                              <Lock className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                              <span>
+                                Lock In {a.date} at {a.timeFrame} — $
+                                {formatCurrency(depositState.depositAmount)} Deposit
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                Cards
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                Apple Pay
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                Google Pay
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                Cash App Pay
+                              </span>
+                            </div>
+                          </div>
+
+                          <p className="text-xs text-slate-600 leading-relaxed flex items-start gap-2">
+                            <ShieldCheck
+                              className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
+                            <span>{paymentSettings.refundPolicyText}</span>
+                          </p>
+
+                          <div className="flex flex-col sm:flex-row gap-3">
+                            <button
+                              type="button"
+                              disabled={payingStripeId === a.id}
+                              data-testid={`pay-stripe-deposit-btn-${a.id}`}
+                              onClick={() => void handleStripeDepositClick(a, removedKeys)}
+                              className="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
+                            >
+                              {payingStripeId === a.id ? (
+                                <>
+                                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                                  <span>Redirecting to Secure Stripe Checkout...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                                  <span>
+                                    Pay ${formatCurrency(depositState.depositAmount)} Deposit &amp;
+                                    Confirm Slot
+                                  </span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onOpenDecline(a)}
+                              className="sm:w-auto inline-flex items-center justify-center bg-white hover:bg-red-50 text-crimson border-2 border-crimson/40 font-bold text-sm px-5 py-3.5 rounded-xl transition-colors"
+                            >
+                              Decline Quote
+                            </button>
+                          </div>
+
+                          {/* Optional Owner-Enabled Direct Transfer Methods (Venmo / Zelle / Cash App) */}
+                          {enabledP2pMethods.length > 0 && (
+                            <div className="pt-2 border-t border-slate-100">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenP2pApptId((cur) => (cur === a.id ? null : a.id));
+                                  setSelectedP2pMethod(enabledP2pMethods[0].key);
+                                }}
+                                className="text-xs font-bold text-navy hover:text-crimson underline"
+                              >
+                                {openP2pApptId === a.id
+                                  ? 'Hide Venmo / Zelle transfer options'
+                                  : `Prefer to send your $${formatCurrency(depositState.depositAmount)} deposit via ${enabledP2pMethods.map((m) => m.label).join(' or ')}?`}
+                              </button>
+
+                              {openP2pApptId === a.id && (
+                                <div className="mt-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3 text-xs">
+                                  <div className="flex flex-wrap gap-2">
+                                    {enabledP2pMethods.map((m) => (
+                                      <button
+                                        key={m.key}
+                                        type="button"
+                                        onClick={() => setSelectedP2pMethod(m.key)}
+                                        className={`px-3 py-1.5 rounded-lg font-extrabold border transition-colors ${
+                                          selectedP2pMethod === m.key
+                                            ? 'bg-navy text-white border-navy'
+                                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {m.label}: <span className="font-mono">{m.handle}</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <p className="text-slate-600">
+                                    1. Send{' '}
+                                    <strong className="text-navy">
+                                      ${formatCurrency(depositState.depositAmount)}
+                                    </strong>{' '}
+                                    with memo <strong className="font-mono">{a.code}</strong> to the
+                                    selected handle above.
+                                    <br />
+                                    2. Enter your sender name/handle below so we can match and lock
+                                    your slot right away:
+                                  </p>
+                                  <div className="flex flex-col sm:flex-row gap-2">
+                                    <input
+                                      type="text"
+                                      maxLength={120}
+                                      value={p2pReference}
+                                      onChange={(e) => setP2pReference(e.target.value)}
+                                      placeholder="Your sender name or @handle"
+                                      className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-navy"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={submittingP2pId === a.id}
+                                      onClick={() =>
+                                        void handleP2pSubmit(
+                                          a,
+                                          selectedP2pMethod,
+                                          adjustedQuote?.hasChanges ? adjustedQuote : undefined
+                                        )
+                                      }
+                                      className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-bold px-4 py-2 rounded-lg whitespace-nowrap"
+                                    >
+                                      {submittingP2pId === a.id
+                                        ? 'Submitting...'
+                                        : 'I Sent My Deposit'}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row gap-3">
+                          <button
+                            type="button"
+                            disabled={confirmingId === a.id}
+                            onClick={() =>
+                              void handleConfirmClick(
+                                a,
+                                adjustedQuote?.hasChanges ? adjustedQuote : undefined
+                              )
+                            }
+                            className="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold text-sm px-5 py-3.5 rounded-xl shadow transition-colors"
+                          >
+                            <Check className="w-4 h-4" aria-hidden="true" />
+                            <span>
+                              {confirmingId === a.id
+                                ? 'Confirming...'
+                                : `Confirm Appointment ($${formatCurrency(effectiveTotalNum)})`}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenDecline(a)}
+                            className="sm:w-auto inline-flex items-center justify-center bg-white hover:bg-red-50 text-crimson border-2 border-crimson/40 font-bold text-sm px-5 py-3.5 rounded-xl transition-colors"
+                          >
+                            Decline Quote
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  {/* Confirmed Callout + Itemized Summary */}
-                  {isConfirmed && (
+                  {/* Confirmed / En Route / Completed Callout + Itemized Summary */}
+                  {(isConfirmed || isEnRoute || isCompleted) && (
                     <div className="mt-4 space-y-3">
-                      <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 flex items-center gap-2.5 text-xs sm:text-sm text-emerald-900 font-bold">
-                        <CheckCircle2
-                          className="w-5 h-5 text-emerald-600 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          Confirmed{hasTotalQuote ? ` at $${formatCurrency(totalNum)}` : ''}!
-                          Scheduled for {a.date} at {a.timeFrame}.
-                        </span>
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-sm text-emerald-900 font-bold">
+                        <div className="flex items-center gap-2.5">
+                          <CheckCircle2
+                            className="w-5 h-5 text-emerald-600 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {isCompleted
+                              ? `Service Completed — Total $${formatCurrency(totalNum)} (Paid in Full)`
+                              : `${status}${hasTotalQuote ? ` at $${formatCurrency(totalNum)}` : ''}! Scheduled for ${a.date} at ${a.timeFrame}.`}
+                          </span>
+                        </div>
+                        {depositState.isPaid && !isCompleted && (
+                          <span className="text-xs font-extrabold bg-white border border-emerald-300 text-emerald-800 px-2.5 py-1 rounded-lg tabular-nums">
+                            Deposit Paid: -${formatCurrency(depositState.depositPaidAmount)} · Due After Service: $
+                            {formatCurrency(depositState.remainingBalance)}
+                          </span>
+                        )}
                       </div>
                       {(a.quoteLineItems || hasTotalQuote) && (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
@@ -895,11 +1236,7 @@ export function AppointmentsTab({
                   {/* Card Footer */}
                   <div className="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                      <span className="font-semibold text-navy">
-                        {a.source === 'cloud'
-                          ? 'Live Sync Active'
-                          : 'Saved on this device'}
-                      </span>
+                      <span className="font-semibold text-navy">Live Cloud Sync Active</span>
                       <span aria-hidden="true">·</span>
                       <button
                         type="button"

@@ -2,7 +2,7 @@
   "entities": {
     "Appointment": {
       "title": "Appointment",
-      "description": "A customer mobile oil change estimate request and scheduled appointment shared between the Customer site and Owner & Dispatch Portal.",
+      "description": "A customer mobile oil change estimate request, finalized quote, slot deposit record, and scheduled appointment shared between the Customer site and Owner & Dispatch Portal.",
       "type": "object",
       "properties": {
         "code": {
@@ -16,7 +16,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "pattern": "^[a-zA-Z0-9_-]+$",
           "description": "Firebase Auth UID of the customer (or owner for manual phone bookings)."
         },
         "customerName": {
@@ -34,7 +34,7 @@
         "email": {
           "type": "string",
           "maxLength": 160,
-          "description": "Optional customer email address."
+          "description": "Customer email address."
         },
         "address": {
           "type": "string",
@@ -44,31 +44,31 @@
         },
         "distanceFromBaseMiles": {
           "type": "number",
-          "description": "Legacy-compatible calculated road distance in miles from local dispatch hub (null if unknown)."
+          "description": "Legacy-compatible calculated road distance in miles (null when using flat service zones)."
         },
         "distanceMiles": {
           "type": "number",
-          "description": "Calculated one-way driving distance in miles from local dispatch hub rounded to 0.1 mi (null if unknown)."
+          "description": "Legacy-compatible one-way driving distance in miles (null when using flat service zones)."
         },
         "freeRadiusMiles": {
           "type": "number",
-          "description": "Free local dispatch radius in miles (default 5)."
+          "description": "Free local dispatch radius in miles."
         },
         "travelRatePerMile": {
           "type": "number",
-          "description": "Extended travel rate in USD per one-way mile beyond the free radius (default 3.00)."
+          "description": "Extended travel rate in USD."
         },
         "billableTravelMiles": {
           "type": "number",
-          "description": "One-way miles past the free local radius rounded to 0.1 mi."
+          "description": "Billable miles past free radius."
         },
         "calculatedTravelFee": {
           "type": "number",
-          "description": "Auto-calculated extended travel fee in USD (billableTravelMiles * travelRatePerMile)."
+          "description": "Auto-calculated flat zone travel fee in USD."
         },
         "finalTravelFee": {
           "type": "number",
-          "description": "Final travel fee in USD included in totalQuote (defaults to calculatedTravelFee; owner-editable or $0 when waived)."
+          "description": "Final travel fee in USD included in totalQuote."
         },
         "travelFeeWaived": {
           "type": "boolean",
@@ -76,7 +76,7 @@
         },
         "isOutsideStandardRadius": {
           "type": "boolean",
-          "description": "Flag indicating distanceMiles exceeds the standard 20-mile driving distance and requires owner extended-range review."
+          "description": "Flag indicating Zone 3 Out-of-Area dispatch requiring custom flat travel quote."
         },
         "date": {
           "type": "string",
@@ -96,7 +96,7 @@
         "vin": {
           "type": "string",
           "maxLength": 17,
-          "description": "Optional 17-character vehicle identification number."
+          "description": "17-character vehicle identification number."
         },
         "year": {
           "type": "string",
@@ -121,7 +121,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
-          "description": "Required vehicle engine specification (e.g. 2.7L V6, 1.5L I4)."
+          "description": "Vehicle engine specification (e.g. 2.7L V6, 1.5L I4)."
         },
         "driveType": {
           "type": "string",
@@ -135,7 +135,7 @@
         },
         "mileage": {
           "type": "number",
-          "description": "Optional vehicle mileage (0 if not provided)."
+          "description": "Vehicle odometer mileage."
         },
         "packageType": {
           "type": "string",
@@ -144,7 +144,7 @@
         },
         "laborPrice": {
           "type": "number",
-          "description": "Labor/travel fee ($35 or $50 for customer bookings; owner-adjustable up to $500)."
+          "description": "Labor fee ($35 or $50 for customer bookings; owner-adjustable up to $500)."
         },
         "oilType": {
           "type": "string",
@@ -161,17 +161,17 @@
         "airFilterSupply": {
           "type": "string",
           "enum": ["", "mechanic", "customer"],
-          "description": "Optional per-add-on supply choice for Engine Air Filter."
+          "description": "Per-add-on supply choice for Engine Air Filter."
         },
         "wiperSupply": {
           "type": "string",
           "enum": ["", "mechanic", "customer"],
-          "description": "Optional per-add-on supply choice for Wiper Blades."
+          "description": "Per-add-on supply choice for Wiper Blades."
         },
         "partBrandPreferences": {
           "type": "string",
           "maxLength": 320,
-          "description": "Optional non-guaranteed customer brand and OEM preferences when mechanic provides parts."
+          "description": "Optional customer brand and OEM preferences when mechanic provides parts."
         },
         "addons": {
           "type": "array",
@@ -200,7 +200,7 @@
         },
         "quoteLineItems": {
           "type": "object",
-          "description": "Optional itemized invoice breakdown (motor oil quarts/weight/brand/cost, oil filter, air filter, and separate left/right wiper blades)."
+          "description": "Itemized invoice breakdown (motor oil, oil filter, air filter, left/right wiper blades)."
         },
         "mechanicNote": {
           "type": "string",
@@ -237,7 +237,6 @@
         "referralCodeUsed": {
           "type": "string",
           "maxLength": 16,
-          "pattern": "^[A-Z0-9]{5,16}$",
           "description": "Optional valid referral code applied for $5 off first service."
         },
         "referrerUid": {
@@ -247,7 +246,7 @@
         },
         "loyaltyStampAwarded": {
           "type": "boolean",
-          "description": "Owner-controlled flag preventing double-awarding a loyalty stamp for this booking."
+          "description": "Owner-controlled flag preventing double-awarding a loyalty stamp."
         },
         "referrerStampAwarded": {
           "type": "boolean",
@@ -256,6 +255,58 @@
         "loyaltyRewardRedeemed": {
           "type": "boolean",
           "description": "Owner-controlled flag confirming the $35 loyalty reward was deducted."
+        },
+        "depositRequired": {
+          "type": "boolean",
+          "description": "Whether a slot deposit is required to confirm this finalized quote."
+        },
+        "depositAmount": {
+          "type": "number",
+          "description": "Flat deposit amount in USD required to lock the hourly slot (default $25.00, capped at totalQuote)."
+        },
+        "depositStatus": {
+          "type": "string",
+          "enum": ["not_required", "unpaid", "pending_verification", "paid", "waived", "refunded"],
+          "description": "Deposit payment lifecycle status. Only server (firebase-admin) or verified admin can set 'paid' or 'waived'."
+        },
+        "depositPaidAmount": {
+          "type": "number",
+          "description": "Verified deposit amount paid in USD (credited 100% toward totalQuote)."
+        },
+        "depositPaidAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when deposit was verified paid."
+        },
+        "depositPaymentMethod": {
+          "type": "string",
+          "enum": ["", "stripe", "venmo", "zelle", "cashapp", "manual_owner"],
+          "description": "Payment method used for the slot deposit."
+        },
+        "stripeCheckoutSessionId": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Verified Stripe Checkout Session ID (written server-side only)."
+        },
+        "stripePaymentIntentId": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Verified Stripe PaymentIntent ID (written server-side only)."
+        },
+        "customerPaymentReference": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Customer-provided transfer handle/note when reporting a Venmo, Zelle, or Cash App deposit for owner verification."
+        },
+        "finalPaymentStatus": {
+          "type": "string",
+          "enum": ["unpaid", "paid"],
+          "description": "Remaining driveway balance collection status."
+        },
+        "finalPaymentMethod": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Method used for remaining driveway balance payment."
         },
         "createdAt": {
           "type": "string",
@@ -275,7 +326,6 @@
         "phone",
         "email",
         "address",
-        "distanceFromBaseMiles",
         "date",
         "timeFrame",
         "vin",
@@ -283,8 +333,6 @@
         "make",
         "model",
         "engine",
-        "driveType",
-        "fuelType",
         "mileage",
         "packageType",
         "laborPrice",
@@ -292,14 +340,7 @@
         "partsOption",
         "addons",
         "notes",
-        "notifySms",
-        "notifyEmail",
-        "partsQuote",
-        "totalQuote",
-        "mechanicNote",
-        "customerDeclineNote",
         "status",
-        "quoteUpdatedAt",
         "createdAt",
         "updatedAt"
       ]
@@ -328,7 +369,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "pattern": "^[a-zA-Z0-9_-]+$",
           "description": "ID of the confirmed appointment holding this slot, or OWNER_BLOCK for manual owner blocks."
         },
         "status": {
@@ -346,132 +387,82 @@
     },
     "SiteBranding": {
       "title": "SiteBranding",
-      "description": "Public customer-site branding and mechanic profile overrides (compressed hero banner, custom logo, headline, subheadline, mechanic portrait, name, and bio) published from the Owner Portal.",
+      "description": "Public customer-site branding and mechanic profile overrides (document ID: branding).",
       "type": "object",
       "properties": {
-        "logoDataUrl": {
-          "type": "string",
-          "maxLength": 200000,
-          "description": "Optional compressed custom logo data URL (empty string for default shield logo)."
-        },
-        "bannerDataUrl": {
-          "type": "string",
-          "maxLength": 400000,
-          "description": "Optional compressed wide hero banner JPEG data URL (empty string for default navy hero)."
-        },
-        "heroHeadline": {
-          "type": "string",
-          "maxLength": 110,
-          "description": "Optional custom hero headline override."
-        },
-        "heroSubheadline": {
-          "type": "string",
-          "maxLength": 180,
-          "description": "Optional custom hero subheadline override."
-        },
-        "mechanicPhotoDataUrl": {
-          "type": "string",
-          "maxLength": 240000,
-          "description": "Optional compressed mechanic portrait JPEG data URL (empty string for default stock portrait)."
-        },
-        "mechanicName": {
-          "type": "string",
-          "maxLength": 80,
-          "description": "Optional mechanic display name override (empty string for default Ryan Greaux)."
-        },
-        "mechanicBio": {
-          "type": "string",
-          "maxLength": 5000,
-          "description": "Optional mechanic biography text override (empty string for default bio)."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the latest branding publish."
-        }
+        "logoDataUrl": { "type": "string", "maxLength": 200000 },
+        "bannerDataUrl": { "type": "string", "maxLength": 400000 },
+        "heroHeadline": { "type": "string", "maxLength": 110 },
+        "heroSubheadline": { "type": "string", "maxLength": 180 },
+        "mechanicPhotoDataUrl": { "type": "string", "maxLength": 240000 },
+        "mechanicName": { "type": "string", "maxLength": 80 },
+        "mechanicBio": { "type": "string", "maxLength": 5000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["logoDataUrl", "bannerDataUrl", "heroHeadline", "heroSubheadline", "updatedAt"]
     },
-    "LoyaltyMember": {
-      "title": "LoyaltyMember",
-      "description": "Private Driveway Rewards customer loyalty profile tracking digital stamps (0-4), banked $35 labor rewards, referral code, and bounded stamp/redemption history.",
+    "SitePaymentSettings": {
+      "title": "SitePaymentSettings",
+      "description": "Public non-PII slot deposit configuration and optional shop P2P handles (document ID: payments); writable only by verified shop owner/admin.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the loyalty member."
-        },
-        "firstName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60,
-          "description": "Member first name."
-        },
-        "lastName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60,
-          "description": "Member last name."
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120,
-          "description": "Member full display name."
-        },
-        "email": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 160,
-          "description": "Member email address."
-        },
-        "phone": {
-          "type": "string",
-          "minLength": 7,
-          "maxLength": 30,
-          "description": "Member mobile phone number used for referral code generation."
-        },
-        "stamps": {
-          "type": "integer",
-          "description": "Active stamp count (0-4; rolls over to 0 and adds +1 availableReward at 4)."
-        },
-        "availableRewards": {
-          "type": "integer",
-          "description": "Number of unlocked $35 Labor Credit rewards available to redeem."
-        },
-        "lifetimeServices": {
-          "type": "integer",
-          "description": "Lifetime completed paid oil changes stamped on this account."
-        },
-        "referralCode": {
-          "type": "string",
-          "minLength": 5,
-          "maxLength": 16,
-          "pattern": "^[A-Z0-9]{5,16}$",
-          "description": "Unique referral code (FirstInitial + LastInitial + last 4 phone digits, optional collision suffix)."
-        },
-        "referredBy": {
-          "type": "string",
-          "maxLength": 16,
-          "description": "Optional referral code used when this member joined."
-        },
-        "history": {
-          "type": "array",
-          "description": "Bounded recent stamp and reward redemption activity (max 60 items)."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server last-updated timestamp."
-        }
+        "depositEnabled": { "type": "boolean" },
+        "defaultDepositAmount": { "type": "number" },
+        "refundPolicyText": { "type": "string", "maxLength": 300 },
+        "venmoEnabled": { "type": "boolean" },
+        "venmoHandle": { "type": "string", "maxLength": 80 },
+        "zelleEnabled": { "type": "boolean" },
+        "zelleHandle": { "type": "string", "maxLength": 120 },
+        "cashAppEnabled": { "type": "boolean" },
+        "cashAppHandle": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "depositEnabled",
+        "defaultDepositAmount",
+        "refundPolicyText",
+        "venmoEnabled",
+        "venmoHandle",
+        "zelleEnabled",
+        "zelleHandle",
+        "cashAppEnabled",
+        "cashAppHandle",
+        "updatedAt"
+      ]
+    },
+    "AuthorizedAdminEmail": {
+      "title": "AuthorizedAdminEmail",
+      "description": "Authorized co-owner or staff Google email granted Owner & Dispatch Portal access by the primary bootstrapped owner.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "roleTitle": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "receiveAlerts": { "type": "boolean" },
+        "addedByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "roleTitle", "receiveAlerts", "addedByEmail", "createdAt"]
+    },
+    "LoyaltyMember": {
+      "title": "LoyaltyMember",
+      "description": "Private Driveway Rewards customer loyalty profile tracking digital stamps (0-4), banked $35 labor rewards, referral code, and bounded activity history.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "stamps": { "type": "integer" },
+        "availableRewards": { "type": "integer" },
+        "lifetimeServices": { "type": "integer" },
+        "referralCode": { "type": "string", "minLength": 5, "maxLength": 16 },
+        "referredBy": { "type": "string", "maxLength": 16 },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "uid",
@@ -492,121 +483,31 @@
     },
     "GarageVehicle": {
       "title": "GarageVehicle",
-      "description": "A saved customer vehicle stored in My Garage under a loyalty member profile for 1-tap autofill on future mobile oil change bookings.",
+      "description": "A saved customer vehicle stored in My Garage under a loyalty member profile.",
       "type": "object",
       "properties": {
-        "nickname": {
-          "type": "string",
-          "maxLength": 50,
-          "description": "Optional friendly vehicle nickname (e.g. Family CR-V)."
-        },
-        "vin": {
-          "type": "string",
-          "maxLength": 17,
-          "description": "Optional 17-character VIN."
-        },
-        "year": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 4,
-          "pattern": "^[0-9]{4}$",
-          "description": "Vehicle model year."
-        },
-        "make": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60,
-          "description": "Vehicle make."
-        },
-        "model": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "description": "Vehicle model and trim."
-        },
-        "engine": {
-          "type": "string",
-          "maxLength": 80,
-          "description": "Vehicle engine size and configuration."
-        },
-        "driveType": {
-          "type": "string",
-          "maxLength": 60,
-          "description": "Optional drivetrain."
-        },
-        "fuelType": {
-          "type": "string",
-          "maxLength": 40,
-          "description": "Optional fuel type."
-        },
-        "lastMileage": {
-          "type": "number",
-          "description": "Last recorded odometer mileage."
-        },
-        "preferredOilType": {
-          "type": "string",
-          "maxLength": 80,
-          "description": "Preferred oil type for this vehicle."
-        },
-        "preferredPartsOption": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Preferred oil/filter supply option."
-        },
-        "preferredPackage": {
-          "type": "string",
-          "enum": ["Full Service Package", "Basic Service"],
-          "description": "Preferred labor package."
-        },
-        "airFilterSupply": {
-          "type": "string",
-          "enum": ["", "mechanic", "customer"],
-          "description": "Preferred air filter supply source."
-        },
-        "wiperSupply": {
-          "type": "string",
-          "enum": ["", "mechanic", "customer"],
-          "description": "Preferred wiper blade supply source."
-        },
-        "preferOemParts": {
-          "type": "boolean",
-          "description": "Whether customer prefers OEM factory parts."
-        },
-        "oilBrandPref": {
-          "type": "string",
-          "maxLength": 60,
-          "description": "Preferred motor oil brand."
-        },
-        "oilFilterBrandPref": {
-          "type": "string",
-          "maxLength": 60,
-          "description": "Preferred oil filter brand."
-        },
-        "airFilterBrandPref": {
-          "type": "string",
-          "maxLength": 60,
-          "description": "Preferred air filter brand."
-        },
-        "wiperBrandPref": {
-          "type": "string",
-          "maxLength": 60,
-          "description": "Preferred wiper blade brand."
-        },
-        "savedAddress": {
-          "type": "string",
-          "maxLength": 240,
-          "description": "Optional default driveway or workplace address."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server last-updated timestamp."
-        }
+        "nickname": { "type": "string", "maxLength": 50 },
+        "vin": { "type": "string", "maxLength": 17 },
+        "year": { "type": "string", "minLength": 4, "maxLength": 4 },
+        "make": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "engine": { "type": "string", "maxLength": 80 },
+        "driveType": { "type": "string", "maxLength": 60 },
+        "fuelType": { "type": "string", "maxLength": 40 },
+        "lastMileage": { "type": "number" },
+        "preferredOilType": { "type": "string", "maxLength": 80 },
+        "preferredPartsOption": { "type": "string", "maxLength": 120 },
+        "preferredPackage": { "type": "string", "enum": ["Full Service Package", "Basic Service"] },
+        "airFilterSupply": { "type": "string", "enum": ["", "mechanic", "customer"] },
+        "wiperSupply": { "type": "string", "enum": ["", "mechanic", "customer"] },
+        "preferOemParts": { "type": "boolean" },
+        "oilBrandPref": { "type": "string", "maxLength": 60 },
+        "oilFilterBrandPref": { "type": "string", "maxLength": 60 },
+        "airFilterBrandPref": { "type": "string", "maxLength": 60 },
+        "wiperBrandPref": { "type": "string", "maxLength": 60 },
+        "savedAddress": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "nickname",
@@ -635,163 +536,54 @@
     },
     "ReferralCode": {
       "title": "ReferralCode",
-      "description": "Non-PII single-document lookup index mapping uppercase referral codes to their owner UID so guests can validate referral codes during booking without exposing customer PII.",
+      "description": "Non-PII single-document lookup index mapping uppercase referral codes to their owner UID.",
       "type": "object",
       "properties": {
-        "code": {
-          "type": "string",
-          "minLength": 5,
-          "maxLength": 16,
-          "pattern": "^[A-Z0-9]{5,16}$",
-          "description": "Uppercase referral code matching document ID."
-        },
-        "ownerUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the member who owns this code."
-        },
-        "active": {
-          "type": "boolean",
-          "description": "Whether this referral code is currently active."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        }
+        "code": { "type": "string", "minLength": 5, "maxLength": 16 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["code", "ownerUid", "active", "createdAt"]
     },
-    "AdminUser": {
-      "title": "AdminUser",
-      "description": "Owner/admin role record granting full access to the Owner & Dispatch Portal.",
-      "type": "object",
-      "properties": {
-        "email": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 160,
-          "description": "Verified owner email address."
-        },
-        "role": {
-          "type": "string",
-          "enum": ["owner", "mechanic"],
-          "description": "Administrative role level."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        }
-      },
-      "required": ["email", "role", "createdAt"]
-    },
     "WebsiteReview": {
       "title": "WebsiteReview",
-      "description": "Public non-PII on-site customer testimonial submitted by customers without requiring a Google account.",
+      "description": "Public non-PII on-site customer testimonial authored by a signed-in Google user.",
       "type": "object",
       "properties": {
-        "reviewerName": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 60,
-          "description": "Public display name of the reviewer (e.g. First Name + Last Initial)."
-        },
-        "city": {
-          "type": "string",
-          "maxLength": 60,
-          "description": "Optional Utah city or town."
-        },
-        "vehicle": {
-          "type": "string",
-          "maxLength": 80,
-          "description": "Optional vehicle year, make, and model."
-        },
-        "serviceType": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "description": "Service package received."
-        },
-        "rating": {
-          "type": "integer",
-          "description": "Star rating from 1 to 5."
-        },
-        "comment": {
-          "type": "string",
-          "minLength": 10,
-          "maxLength": 800,
-          "description": "Customer testimonial text."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        }
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reviewerName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 60 },
+        "vehicle": { "type": "string", "maxLength": 80 },
+        "serviceType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string", "minLength": 10, "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["reviewerName", "city", "vehicle", "serviceType", "rating", "comment", "createdAt"]
+      "required": ["authorUid", "reviewerName", "city", "vehicle", "serviceType", "rating", "comment", "createdAt"]
     },
     "ContactMessage": {
       "title": "ContactMessage",
-      "description": "Private customer inquiry submitted via the footer Contact Form; readable only by verified shop owner/admin.",
+      "description": "Private customer inquiry submitted via the Contact Form by a signed-in Google user; readable by the sender or verified shop owner/admin.",
       "type": "object",
       "properties": {
-        "name": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 80,
-          "description": "Sender full name."
-        },
-        "email": {
-          "type": "string",
-          "minLength": 5,
-          "maxLength": 160,
-          "description": "Sender email address for reply."
-        },
-        "topic": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "description": "Selected inquiry topic."
-        },
-        "vehicle": {
-          "type": "string",
-          "maxLength": 80,
-          "description": "Optional vehicle details."
-        },
-        "message": {
-          "type": "string",
-          "minLength": 10,
-          "maxLength": 1500,
-          "description": "Customer message or question."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
-        }
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "vehicle": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["name", "email", "topic", "vehicle", "message", "createdAt"]
+      "required": ["senderUid", "name", "email", "topic", "vehicle", "message", "createdAt"]
     },
     "DeactivatedAccount": {
       "title": "DeactivatedAccount",
-      "description": "Tombstone marker created when the shop owner permanently deletes a loyalty customer, ensuring their session and invite codes stay deactivated until they explicitly sign up again.",
+      "description": "Tombstone marker created when the shop owner permanently deletes a loyalty customer.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the deactivated customer account."
-        },
-        "deactivatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when the account was deactivated."
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deactivatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "deactivatedAt"]
     }
@@ -799,7 +591,7 @@
   "firestore": {
     "/appointments/{appointmentId}": {
       "schema": { "$ref": "#/entities/Appointment" },
-      "description": "Private customer mobile oil change appointments containing PII; readable only by the owning customer or verified shop owner/admin."
+      "description": "Private customer mobile oil change appointments containing PII and deposit state; readable only by the owning customer or verified shop owner/admin."
     },
     "/bookedSlots/{slotId}": {
       "schema": { "$ref": "#/entities/BookedSlot" },
@@ -811,31 +603,31 @@
     },
     "/loyaltyMembers/{memberId}/garage/{vehicleId}": {
       "schema": { "$ref": "#/entities/GarageVehicle" },
-      "description": "Private My Garage saved vehicles subcollection owned by the member for 1-tap future booking autofill."
+      "description": "Private My Garage saved vehicles subcollection owned by the member."
     },
     "/referralCodes/{codeId}": {
       "schema": { "$ref": "#/entities/ReferralCode" },
-      "description": "Non-PII exact-lookup referral code index (single-doc get allowed for validation; list restricted to verified owner)."
+      "description": "Non-PII exact-lookup referral code index (authenticated single-doc get; list restricted to verified owner)."
     },
     "/siteSettings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteBranding" },
-      "description": "Public customer-site branding configuration (document ID: branding); writable only by verified shop owner/admin."
+      "description": "Public non-PII shop configuration singletons (document IDs: branding, payments); writable only by verified shop owner/admin."
     },
-    "/admins/{adminId}": {
-      "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Owner and mechanic RBAC directory."
+    "/adminEmails/{emailId}": {
+      "schema": { "$ref": "#/entities/AuthorizedAdminEmail" },
+      "description": "Multi-admin staff and co-owner Google email allowlist managed by verified shop admins; users can only single-doc get their own verified email."
     },
     "/websiteReviews/{reviewId}": {
       "schema": { "$ref": "#/entities/WebsiteReview" },
-      "description": "Public non-PII on-site customer reviews (public create/read, owner delete)."
+      "description": "Public non-PII on-site customer testimonials (bounded public read, authenticated author create, author or owner delete)."
     },
     "/contactMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },
-      "description": "Private customer inquiries submitted through the footer Contact Form (public create, owner-only read/delete)."
+      "description": "Private customer inquiries submitted through the Contact Form (authenticated sender create/get, owner read/list/delete)."
     },
     "/deactivatedAccounts/{accountId}": {
       "schema": { "$ref": "#/entities/DeactivatedAccount" },
-      "description": "Owner-written deactivation tombstones preventing deleted loyalty customers from remaining signed in until they explicitly create a new account."
+      "description": "Owner-written deactivation tombstones."
     }
   }
 }

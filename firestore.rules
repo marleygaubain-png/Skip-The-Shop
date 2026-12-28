@@ -1,20 +1,66 @@
 rules_version = '2';
 
+// Assumed Data Model:
+// - /appointments/{appointmentId}: code (string, immutable, ^STS-[0-9]{4,6}$), customerUid (string, immutable, <=128),
+//   customerName (string, 1..100), phone (string, 7..30), email (string, <=160), address (string, 5..240),
+//   travel fees (numbers 0..2000, bools), date (YYYY-MM-DD), timeFrame (enum 8AM-5PM), vehicle specs (vin<=17, year 4d, make<=60, model<=80, engine<=80, mileage 0..2M),
+//   packageType ('Full Service Package'|'Basic Service'), laborPrice (0..500), oilType (<=80), partsOption (<=120),
+//   addons (list<=5), notes (<=500), quote fields (partsQuote, totalQuote, quoteLineItems, mechanicNote<=600, customerDeclineNote<=400, status, quoteUpdatedAt),
+//   loyalty flags (bools, referralCodeUsed<=16, referrerUid<=128), deposit/payment fields (depositRequired bool, depositAmount 0..500,
+//   depositStatus enum, depositPaidAmount 0..4500, depositPaidAt timestamp|null, depositPaymentMethod enum, stripe IDs <=200,
+//   customerPaymentReference <=160, finalPaymentStatus 'unpaid'|'paid', finalPaymentMethod <=40), createdAt/updatedAt (timestamps).
+// - /bookedSlots/{slotId}: non-PII public schedule lock -> date (YYYY-MM-DD), timeFrame (enum), appointmentId (<=128), status, updatedAt (timestamp).
+// - /loyaltyMembers/{memberId}: private loyalty profile -> uid (immutable), firstName/lastName (<=60), name (<=120), email (<=160, immutable),
+//   phone (7..30), stamps (int 0..4), availableRewards (int 0..100), lifetimeServices (int 0..1000), referralCode (immutable), referredBy (<=16, immutable), history (list<=60), createdAt/updatedAt.
+// - /loyaltyMembers/{memberId}/garage/{vehicleId}: private saved vehicle -> nickname (<=50), vin (<=17), year/make/model/engine/driveType/fuelType, lastMileage, preferences, savedAddress (<=240), createdAt/updatedAt.
+// - /referralCodes/{codeId}: non-PII lookup index -> code (^[A-Z0-9]{5,16}$), ownerUid (immutable), active (bool), createdAt (timestamp).
+// - /siteSettings/{settingId}: public non-PII singletons ('branding' -> SiteBranding; 'payments' -> SitePaymentSettings).
+// - /adminEmails/{emailId}: multi-admin staff allowlist (ID: lowercase email) -> email, name (<=80), roleTitle (<=60), receiveAlerts (bool), addedByEmail (<=160), createdAt (timestamp).
+// - /websiteReviews/{reviewId}: public non-PII testimonials -> authorUid (immutable), reviewerName (2..60), city (<=60), vehicle (<=80), serviceType (1..80), rating (int 1..5), comment (10..800), createdAt.
+// - /contactMessages/{messageId}: private inquiries -> senderUid (immutable), name (2..80), email (5..160), topic (1..80), vehicle (<=80), message (10..1500), createdAt.
+// - /deactivatedAccounts/{accountId}: deactivation tombstones -> uid (==accountId), deactivatedAt (timestamp).
+//
+// Access Matrix:
+// - /appointments/{appointmentId}: get/list: owning customer (customerUid == auth.uid) or isAdmin(); create: customer (Estimate Requested, $0 unpaid deposit defaults) or isAdmin();
+//   update: isAdmin() (quote/status/deposit/loyalty fields) or owning customer (decline, reschedule, cancel, P2P pending_verification report, or confirm ONLY when no unpaid deposit is required); delete: isAdmin().
+// - /bookedSlots/{slotId}: get: public valid slotId; list: bounded query (limit<=250) or isAdmin(); create/update: isAdmin() or owning customer atomically locking their own confirmed appointment without overwriting another appointment/block; delete: isAdmin() or owning customer.
+// - /loyaltyMembers/{memberId}: get: owner (uid==memberId) or isAdmin(); list/delete: isAdmin(); create: owner (0 stamps/rewards); update: owner (contact fields only) or isAdmin() (stamps/rewards/contact).
+// - /loyaltyMembers/{memberId}/garage/{vehicleId}: get/list/create/update/delete: owner (uid==memberId) or isAdmin().
+// - /referralCodes/{codeId}: get: authenticated user (active codes) or isAdmin(); list/update/delete: isAdmin(); create: authenticated owner paired with /loyaltyMembers/{uid}.
+// - /siteSettings/{settingId}: get: public for 'branding' and 'payments' only; list: none; create/update/delete: isAdmin().
+// - /adminEmails/{emailId}: get: verified user for own emailId or isAdmin(); list/create/update/delete: isAdmin() (cannot delete primary bootstrapped owner).
+// - /websiteReviews/{reviewId}: get/bounded list (limit<=50): public; create: authenticated user (authorUid==auth.uid); update: none; delete: author or isAdmin().
+// - /contactMessages/{messageId}: get: sender or isAdmin(); list/delete: isAdmin(); create: authenticated user (senderUid==auth.uid); update: none.
+// - /deactivatedAccounts/{accountId}: get: target user or isAdmin(); list/create/update: isAdmin(); delete: isAdmin() or target user atomically re-creating loyalty profile.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Safety Net (Default Deny)
-    match /{document=**} {
-      allow read, write: if false;
+    // ==================== CORE AUTH & SCHEMA HELPERS ====================
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    // ==================== GLOBAL PRIMITIVES ====================
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    function isSignedIn() {
+      return isAuthenticated();
     }
 
-    function isValidReferralCodeId(id) {
-      return id is string && id.size() >= 5 && id.size() <= 16 && id.matches('^[A-Z0-9]{5,16}$');
+    function isVerifiedUser() {
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string;
+    }
+
+    // Primary bootstrapped owner + verified staff/co-owner allowlist in /adminEmails/{emailLower}
+    function isBootstrappedOwner() {
+      return isVerifiedUser() &&
+        request.auth.token.email.lower() == 'marleygaubain@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() ||
+        (isVerifiedUser() &&
+          exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower())));
     }
 
     function incoming() {
@@ -25,26 +71,32 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
-    function isBootstrappedOwner() {
-      return isVerifiedUser() &&
-        request.auth.token.email is string &&
-        request.auth.token.email.lower() == 'marleygaubain@gmail.com';
+    function isValidReferralCodeId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 16 && id.matches('^[A-Z0-9]{5,16}$');
     }
 
-    function isAdmin() {
-      return isBootstrappedOwner() ||
-        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    function isValidEmailDocId(emailId) {
+      return emailId is string &&
+        emailId.size() >= 5 &&
+        emailId.size() <= 160 &&
+        emailId.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+[.][a-z]{2,}$');
     }
 
-    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidEmailOrEmpty(email) {
+      return email is string &&
+        email.size() <= 160 &&
+        (email == '' || email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$'));
+    }
+
+    // ==================== DOMAIN VALIDATORS ====================
     function isValidTimeFrame(val) {
       return val in [
         '8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM',
@@ -64,9 +116,25 @@ service cloud.firestore {
       ];
     }
 
+    function isValidDepositStatus(val) {
+      return val in [
+        'not_required',
+        'unpaid',
+        'pending_verification',
+        'paid',
+        'waived',
+        'refunded'
+      ];
+    }
+
+    function isValidDepositMethod(val) {
+      return val in ['', 'stripe', 'venmo', 'zelle', 'cashapp', 'manual_owner'];
+    }
+
     function isValidAddonsList(listVal) {
       return listVal is list &&
         listVal.size() <= 5 &&
+        listVal.toSet().size() == listVal.size() &&
         (listVal.size() == 0 || listVal.hasOnly([
           'Engine Air Filter Replacement ($0 FREE Labor)',
           'Wiper Blade Replacement ($0 FREE Labor)'
@@ -79,8 +147,8 @@ service cloud.firestore {
 
     function isValidQuoteOilLine(item) {
       return item is map &&
+        item.keys().hasAll(['included', 'quarts', 'viscosity', 'brand', 'customBrand', 'cost']) &&
         item.keys().hasOnly(['included', 'quarts', 'viscosity', 'brand', 'customBrand', 'cost']) &&
-        item.size() == 6 &&
         item.included is bool &&
         item.quarts is string && item.quarts.size() <= 16 &&
         item.viscosity is string && item.viscosity.size() <= 24 &&
@@ -91,8 +159,8 @@ service cloud.firestore {
 
     function isValidQuotePartLine(item) {
       return item is map &&
+        item.keys().hasAll(['included', 'brand', 'customBrand', 'partNumber', 'cost']) &&
         item.keys().hasOnly(['included', 'brand', 'customBrand', 'partNumber', 'cost']) &&
-        item.size() == 5 &&
         item.included is bool &&
         item.brand is string && item.brand.size() <= 60 &&
         item.customBrand is string && item.customBrand.size() <= 60 &&
@@ -102,8 +170,8 @@ service cloud.firestore {
 
     function isValidQuoteWiperLine(item) {
       return item is map &&
+        item.keys().hasAll(['included', 'size', 'brand', 'customBrand', 'partNumber', 'cost']) &&
         item.keys().hasOnly(['included', 'size', 'brand', 'customBrand', 'partNumber', 'cost']) &&
-        item.size() == 6 &&
         item.included is bool &&
         item.size is string && item.size.size() <= 16 &&
         item.brand is string && item.brand.size() <= 60 &&
@@ -115,8 +183,8 @@ service cloud.firestore {
     function isValidQuoteLineItems(q) {
       return q == null || (
         q is map &&
+        q.keys().hasAll(['oil', 'oilFilter', 'airFilter', 'wiperLeft', 'wiperRight']) &&
         q.keys().hasOnly(['oil', 'oilFilter', 'airFilter', 'wiperLeft', 'wiperRight']) &&
-        q.size() == 5 &&
         isValidQuoteOilLine(q.oil) &&
         isValidQuotePartLine(q.oilFilter) &&
         isValidQuotePartLine(q.airFilter) &&
@@ -125,11 +193,29 @@ service cloud.firestore {
       );
     }
 
-    // Strict, expression-lean full-document validator used on appointment CREATE
-    // (stays well under Firestore's 1,000-expression evaluation cap)
+    function isValidOptionalDepositFields(data) {
+      return (!('depositRequired' in data) || data.depositRequired is bool) &&
+        (!('depositAmount' in data) || (data.depositAmount is number && data.depositAmount >= 0 && data.depositAmount <= 500)) &&
+        (!('depositStatus' in data) || isValidDepositStatus(data.depositStatus)) &&
+        (!('depositPaidAmount' in data) || (data.depositPaidAmount is number && data.depositPaidAmount >= 0 && data.depositPaidAmount <= 4500)) &&
+        (!('depositPaidAt' in data) || data.depositPaidAt == null || data.depositPaidAt is timestamp) &&
+        (!('depositPaymentMethod' in data) || isValidDepositMethod(data.depositPaymentMethod)) &&
+        (!('stripeCheckoutSessionId' in data) || (data.stripeCheckoutSessionId is string && data.stripeCheckoutSessionId.size() <= 200)) &&
+        (!('stripePaymentIntentId' in data) || (data.stripePaymentIntentId is string && data.stripePaymentIntentId.size() <= 200)) &&
+        (!('customerPaymentReference' in data) || (data.customerPaymentReference is string && data.customerPaymentReference.size() <= 160)) &&
+        (!('finalPaymentStatus' in data) || data.finalPaymentStatus in ['unpaid', 'paid']) &&
+        (!('finalPaymentMethod' in data) || (data.finalPaymentMethod is string && data.finalPaymentMethod.size() <= 40));
+    }
+
+    // Complete schema validator called on BOTH appointment CREATE and UPDATE
     function isValidAppointment(data) {
       return data.keys().hasAll([
-          'code', 'customerUid', 'status', 'createdAt', 'updatedAt'
+          'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
+          'calculatedTravelFee', 'finalTravelFee', 'travelFeeWaived', 'isOutsideStandardRadius',
+          'date', 'timeFrame', 'vin', 'year', 'make', 'model', 'engine', 'mileage',
+          'packageType', 'laborPrice', 'oilType', 'partsOption', 'addons', 'notes',
+          'notifySms', 'notifyEmail', 'partsQuote', 'totalQuote', 'mechanicNote',
+          'customerDeclineNote', 'status', 'quoteUpdatedAt', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
           'code', 'customerUid', 'customerName', 'phone', 'email', 'address',
@@ -143,15 +229,23 @@ service cloud.firestore {
           'customerDeclineNote', 'status', 'quoteUpdatedAt',
           'applyLoyaltyReward', 'referralCodeUsed', 'referrerUid',
           'loyaltyStampAwarded', 'referrerStampAwarded', 'loyaltyRewardRedeemed',
+          'depositRequired', 'depositAmount', 'depositStatus', 'depositPaidAmount',
+          'depositPaidAt', 'depositPaymentMethod', 'stripeCheckoutSessionId',
+          'stripePaymentIntentId', 'customerPaymentReference',
+          'finalPaymentStatus', 'finalPaymentMethod',
           'createdAt', 'updatedAt'
         ]) &&
         data.code is string && data.code.matches('^STS-[0-9]{4,6}$') &&
-        data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
+        isValidId(data.customerUid) &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
         data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30 &&
-        data.email is string && data.email.size() <= 160 &&
+        isValidEmailOrEmpty(data.email) &&
         data.address is string && data.address.size() >= 5 && data.address.size() <= 240 &&
-        (data.distanceFromBaseMiles == null || (data.distanceFromBaseMiles is number && data.distanceFromBaseMiles >= 0 && data.distanceFromBaseMiles <= 500)) &&
+        (!('distanceFromBaseMiles' in data) || data.distanceFromBaseMiles == null || (data.distanceFromBaseMiles is number && data.distanceFromBaseMiles >= 0 && data.distanceFromBaseMiles <= 500)) &&
+        (!('distanceMiles' in data) || data.distanceMiles == null || (data.distanceMiles is number && data.distanceMiles >= 0 && data.distanceMiles <= 500)) &&
+        (!('freeRadiusMiles' in data) || (data.freeRadiusMiles is number && data.freeRadiusMiles >= 0 && data.freeRadiusMiles <= 100)) &&
+        (!('travelRatePerMile' in data) || (data.travelRatePerMile is number && data.travelRatePerMile >= 0 && data.travelRatePerMile <= 100)) &&
+        (!('billableTravelMiles' in data) || (data.billableTravelMiles is number && data.billableTravelMiles >= 0 && data.billableTravelMiles <= 500)) &&
         data.calculatedTravelFee is number && data.calculatedTravelFee >= 0 && data.calculatedTravelFee <= 2000 &&
         data.finalTravelFee is number && data.finalTravelFee >= 0 && data.finalTravelFee <= 2000 &&
         data.travelFeeWaived is bool &&
@@ -163,54 +257,36 @@ service cloud.firestore {
         data.make is string && data.make.size() >= 1 && data.make.size() <= 60 &&
         data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
         data.engine is string && data.engine.size() <= 80 &&
+        (!('driveType' in data) || (data.driveType is string && data.driveType.size() <= 60)) &&
+        (!('fuelType' in data) || (data.fuelType is string && data.fuelType.size() <= 40)) &&
         data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000 &&
         data.packageType in ['Full Service Package', 'Basic Service'] &&
         data.laborPrice is number && data.laborPrice >= 0 && data.laborPrice <= 500 &&
-        data.oilType is string && data.oilType.size() <= 80 &&
-        data.partsOption is string && data.partsOption.size() <= 120 &&
-        isValidSupplySource(data.airFilterSupply) &&
-        isValidSupplySource(data.wiperSupply) &&
-        data.partBrandPreferences is string && data.partBrandPreferences.size() <= 320 &&
+        data.oilType is string && data.oilType.size() >= 1 && data.oilType.size() <= 80 &&
+        data.partsOption is string && data.partsOption.size() >= 1 && data.partsOption.size() <= 120 &&
+        (!('airFilterSupply' in data) || isValidSupplySource(data.airFilterSupply)) &&
+        (!('wiperSupply' in data) || isValidSupplySource(data.wiperSupply)) &&
+        (!('partBrandPreferences' in data) || (data.partBrandPreferences is string && data.partBrandPreferences.size() <= 320)) &&
         isValidAddonsList(data.addons) &&
         data.notes is string && data.notes.size() <= 500 &&
+        data.notifySms is bool &&
+        data.notifyEmail is bool &&
         (data.partsQuote == null || (data.partsQuote is number && data.partsQuote >= 0 && data.partsQuote <= 2000)) &&
         (data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 4500)) &&
-        isValidQuoteLineItems(data.quoteLineItems) &&
+        (!('quoteLineItems' in data) || isValidQuoteLineItems(data.quoteLineItems)) &&
         data.mechanicNote is string && data.mechanicNote.size() <= 600 &&
         data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400 &&
         isValidStatus(data.status) &&
-        (data.quoteUpdatedAt == null || data.quoteUpdatedAt is timestamp);
-    }
-
-    // Strict, expression-lean mutable-field validator used on appointment UPDATE
-    function isValidAppointmentUpdate(data) {
-      let changed = data.diff(existing()).affectedKeys();
-      return isValidStatus(data.status) &&
-        data.updatedAt == request.time &&
-        (!('laborPrice' in changed) || (data.laborPrice is number && data.laborPrice >= 0 && data.laborPrice <= 500)) &&
-        (!('partsQuote' in changed) || data.partsQuote == null || (data.partsQuote is number && data.partsQuote >= 0 && data.partsQuote <= 2000)) &&
-        (!('totalQuote' in changed) || data.totalQuote == null || (data.totalQuote is number && data.totalQuote >= 0 && data.totalQuote <= 4500)) &&
-        (!('quoteLineItems' in changed) || isValidQuoteLineItems(data.quoteLineItems)) &&
-        (!('distanceFromBaseMiles' in changed) || data.distanceFromBaseMiles == null || (data.distanceFromBaseMiles is number && data.distanceFromBaseMiles >= 0 && data.distanceFromBaseMiles <= 500)) &&
-        (!('distanceMiles' in changed) || data.distanceMiles == null || (data.distanceMiles is number && data.distanceMiles >= 0 && data.distanceMiles <= 500)) &&
-        (!('freeRadiusMiles' in changed) || (data.freeRadiusMiles is number && data.freeRadiusMiles >= 0 && data.freeRadiusMiles <= 100)) &&
-        (!('travelRatePerMile' in changed) || (data.travelRatePerMile is number && data.travelRatePerMile >= 0 && data.travelRatePerMile <= 100)) &&
-        (!('billableTravelMiles' in changed) || (data.billableTravelMiles is number && data.billableTravelMiles >= 0 && data.billableTravelMiles <= 500)) &&
-        (!('calculatedTravelFee' in changed) || (data.calculatedTravelFee is number && data.calculatedTravelFee >= 0 && data.calculatedTravelFee <= 2000)) &&
-        (!('finalTravelFee' in changed) || (data.finalTravelFee is number && data.finalTravelFee >= 0 && data.finalTravelFee <= 2000)) &&
-        (!('travelFeeWaived' in changed) || data.travelFeeWaived is bool) &&
-        (!('isOutsideStandardRadius' in changed) || data.isOutsideStandardRadius is bool) &&
-        (!('mechanicNote' in changed) || (data.mechanicNote is string && data.mechanicNote.size() <= 600)) &&
-        (!('customerDeclineNote' in changed) || (data.customerDeclineNote is string && data.customerDeclineNote.size() <= 400)) &&
-        (!('quoteUpdatedAt' in changed) || data.quoteUpdatedAt == null || data.quoteUpdatedAt is timestamp) &&
-        (!('airFilterSupply' in changed) || isValidSupplySource(data.airFilterSupply)) &&
-        (!('wiperSupply' in changed) || isValidSupplySource(data.wiperSupply)) &&
-        (!('loyaltyStampAwarded' in changed) || data.loyaltyStampAwarded is bool) &&
-        (!('referrerStampAwarded' in changed) || data.referrerStampAwarded is bool) &&
-        (!('loyaltyRewardRedeemed' in changed) || data.loyaltyRewardRedeemed is bool) &&
-        (!('date' in changed) || (data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
-        (!('timeFrame' in changed) || isValidTimeFrame(data.timeFrame)) &&
-        (!('addons' in changed) || isValidAddonsList(data.addons));
+        (data.quoteUpdatedAt == null || data.quoteUpdatedAt is timestamp) &&
+        (!('applyLoyaltyReward' in data) || data.applyLoyaltyReward is bool) &&
+        (!('referralCodeUsed' in data) || (data.referralCodeUsed is string && data.referralCodeUsed.size() <= 16)) &&
+        (!('referrerUid' in data) || (data.referrerUid is string && data.referrerUid.size() <= 128)) &&
+        (!('loyaltyStampAwarded' in data) || data.loyaltyStampAwarded is bool) &&
+        (!('referrerStampAwarded' in data) || data.referrerStampAwarded is bool) &&
+        (!('loyaltyRewardRedeemed' in data) || data.loyaltyRewardRedeemed is bool) &&
+        isValidOptionalDepositFields(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     function isValidCustomerInitialAppointment(data) {
@@ -219,36 +295,51 @@ service cloud.firestore {
         data.engine.size() >= 1 &&
         ((data.packageType == 'Full Service Package' && data.laborPrice == 50) ||
          (data.packageType == 'Basic Service' && data.laborPrice == 35)) &&
-        (!('travelFeeWaived' in data) || data.travelFeeWaived == false) &&
+        data.travelFeeWaived == false &&
         data.finalTravelFee == data.calculatedTravelFee &&
         data.partsQuote == null &&
         data.totalQuote == null &&
-        (!('quoteLineItems' in data) || data.quoteLineItems == null) &&
+        data.get('quoteLineItems', null) == null &&
         data.mechanicNote == '' &&
         data.customerDeclineNote == '' &&
         data.quoteUpdatedAt == null &&
-        data.loyaltyStampAwarded == false &&
-        data.referrerStampAwarded == false &&
-        data.loyaltyRewardRedeemed == false &&
+        data.get('loyaltyStampAwarded', false) == false &&
+        data.get('referrerStampAwarded', false) == false &&
+        data.get('loyaltyRewardRedeemed', false) == false &&
+        data.get('depositRequired', false) == false &&
+        data.get('depositAmount', 0) == 0 &&
+        data.get('depositStatus', 'not_required') == 'not_required' &&
+        data.get('depositPaidAmount', 0) == 0 &&
+        data.get('depositPaidAt', null) == null &&
+        data.get('depositPaymentMethod', '') == '' &&
+        data.get('stripeCheckoutSessionId', '') == '' &&
+        data.get('stripePaymentIntentId', '') == '' &&
+        data.get('customerPaymentReference', '') == '' &&
+        data.get('finalPaymentStatus', 'unpaid') == 'unpaid' &&
+        data.get('finalPaymentMethod', '') == '' &&
         (
-          data.referralCodeUsed == '' || (
-            data.referralCodeUsed.matches('^[A-Z0-9]{5,16}$') &&
-            data.referrerUid != '' &&
-            data.referrerUid != request.auth.uid &&
+          (data.get('referralCodeUsed', '') == '' && data.get('referrerUid', '') == '') || (
+            data.get('referralCodeUsed', '').matches('^[A-Z0-9]{5,16}$') &&
+            data.get('referrerUid', '') != '' &&
+            data.get('referrerUid', '') != request.auth.uid &&
             exists(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)) &&
             get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.active == true &&
             get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.ownerUid == data.referrerUid &&
-            get(/databases/$(database)/documents/referralCodes/$(data.referralCodeUsed)).data.ownerUid != request.auth.uid &&
             exists(/databases/$(database)/documents/loyaltyMembers/$(data.referrerUid))
           )
         );
     }
 
-    function isValidBookedSlot(data) {
+    function slotDocId(dateStr, tf) {
+      return dateStr + '_' + tf.replace(':00 ', '-00-');
+    }
+
+    function isValidBookedSlot(data, slotId) {
       return data.keys().hasAll(['date', 'timeFrame', 'appointmentId', 'status', 'updatedAt']) &&
         data.keys().hasOnly(['date', 'timeFrame', 'appointmentId', 'status', 'updatedAt']) &&
         data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
         isValidTimeFrame(data.timeFrame) &&
+        slotId == slotDocId(data.date, data.timeFrame) &&
         isValidId(data.appointmentId) &&
         data.status in ['Confirmed', 'En Route', 'Completed', 'Blocked'] &&
         data.updatedAt == request.time;
@@ -345,17 +436,49 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
-    function isValidAdminUser(data) {
-      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
-        data.role in ['owner', 'mechanic'] &&
+    function isValidSitePaymentSettings(data) {
+      return data.keys().hasAll([
+          'depositEnabled', 'defaultDepositAmount', 'refundPolicyText',
+          'venmoEnabled', 'venmoHandle', 'zelleEnabled', 'zelleHandle',
+          'cashAppEnabled', 'cashAppHandle', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'depositEnabled', 'defaultDepositAmount', 'refundPolicyText',
+          'venmoEnabled', 'venmoHandle', 'zelleEnabled', 'zelleHandle',
+          'cashAppEnabled', 'cashAppHandle', 'updatedAt'
+        ]) &&
+        data.depositEnabled is bool &&
+        data.defaultDepositAmount is number && data.defaultDepositAmount >= 0 && data.defaultDepositAmount <= 500 &&
+        data.refundPolicyText is string && data.refundPolicyText.size() >= 1 && data.refundPolicyText.size() <= 300 &&
+        data.venmoEnabled is bool &&
+        data.venmoHandle is string && data.venmoHandle.size() <= 80 &&
+        data.zelleEnabled is bool &&
+        data.zelleHandle is string && data.zelleHandle.size() <= 120 &&
+        data.cashAppEnabled is bool &&
+        data.cashAppHandle is string && data.cashAppHandle.size() <= 80 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminEmailDoc(data, emailId) {
+      return data.keys().hasAll(['email', 'name', 'roleTitle', 'receiveAlerts', 'addedByEmail', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'roleTitle', 'receiveAlerts', 'addedByEmail', 'createdAt']) &&
+        data.email == emailId &&
+        isValidEmailDocId(data.email) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 60 &&
+        data.receiveAlerts is bool &&
+        isValidEmailDocId(data.addedByEmail) &&
         data.createdAt is timestamp;
     }
 
     function isValidWebsiteReview(data) {
-      return data.keys().hasAll(['reviewerName', 'city', 'vehicle', 'serviceType', 'rating', 'comment', 'createdAt']) &&
-        data.keys().hasOnly(['reviewerName', 'city', 'vehicle', 'serviceType', 'rating', 'comment', 'createdAt']) &&
+      return data.keys().hasAll([
+          'authorUid', 'reviewerName', 'city', 'vehicle', 'serviceType', 'rating', 'comment', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorUid', 'reviewerName', 'city', 'vehicle', 'serviceType', 'rating', 'comment', 'createdAt'
+        ]) &&
+        isValidId(data.authorUid) &&
         data.reviewerName is string && data.reviewerName.size() >= 2 && data.reviewerName.size() <= 60 &&
         data.city is string && data.city.size() <= 60 &&
         data.vehicle is string && data.vehicle.size() <= 80 &&
@@ -366,10 +489,11 @@ service cloud.firestore {
     }
 
     function isValidContactMessage(data) {
-      return data.keys().hasAll(['name', 'email', 'topic', 'vehicle', 'message', 'createdAt']) &&
-        data.keys().hasOnly(['name', 'email', 'topic', 'vehicle', 'message', 'createdAt']) &&
+      return data.keys().hasAll(['senderUid', 'name', 'email', 'topic', 'vehicle', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['senderUid', 'name', 'email', 'topic', 'vehicle', 'message', 'createdAt']) &&
+        isValidId(data.senderUid) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
-        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        isValidEmailOrEmpty(data.email) && data.email.size() >= 5 &&
         data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 80 &&
         data.vehicle is string && data.vehicle.size() <= 80 &&
         data.message is string && data.message.size() >= 10 && data.message.size() <= 1500 &&
@@ -384,21 +508,16 @@ service cloud.firestore {
         data.deactivatedAt is timestamp;
     }
 
+    // ==================== APPOINTMENT STATE & DEPOSIT HELPERS ====================
     function isNonTerminalAppointment() {
       return !(existing().status in ['Completed', 'Cancelled']);
     }
 
-    function isAppointmentImmutablePreserved() {
-      return (!('customerUid' in existing()) || incoming().customerUid == existing().customerUid) &&
-        (!('code' in existing()) || incoming().code == existing().code) &&
-        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
-        incoming().updatedAt == request.time;
-    }
-
-    function existingTravelFee() {
-      return ('finalTravelFee' in existing() && existing().finalTravelFee is number)
-        ? existing().finalTravelFee
-        : 0;
+    // Customers may confirm directly from the client SDK ONLY when no unpaid deposit is required
+    function canCustomerConfirmDirectly() {
+      return existing().get('depositRequired', false) == false ||
+        existing().get('depositAmount', 0) <= 0 ||
+        existing().get('depositStatus', 'not_required') in ['paid', 'waived'];
     }
 
     function isUnchangedOptionalLineOrRemoved(oldLine, newLine) {
@@ -424,59 +543,162 @@ service cloud.firestore {
       );
     }
 
-    function sumQuoteLineItems(q) {
-      return (q.oil.included ? q.oil.cost : 0) +
-        (q.oilFilter.included ? q.oilFilter.cost : 0) +
-        (q.airFilter.included ? q.airFilter.cost : 0) +
-        (q.wiperLeft.included ? q.wiperLeft.cost : 0) +
-        (q.wiperRight.included ? q.wiperRight.cost : 0);
+    // Pure boolean delta verifier (zero ternary operators) checking exact removed optional add-on savings
+    function matchesExpectedRemovedCost(oldQ, airRem, leftRem, rightRem, delta) {
+      return (!airRem && !leftRem && !rightRem && delta >= -0.02 && delta <= 0.02) ||
+        (airRem && !leftRem && !rightRem && delta >= oldQ.airFilter.cost - 0.02 && delta <= oldQ.airFilter.cost + 0.02) ||
+        (!airRem && leftRem && !rightRem && delta >= oldQ.wiperLeft.cost - 0.02 && delta <= oldQ.wiperLeft.cost + 0.02) ||
+        (!airRem && !leftRem && rightRem && delta >= oldQ.wiperRight.cost - 0.02 && delta <= oldQ.wiperRight.cost + 0.02) ||
+        (airRem && leftRem && !rightRem && delta >= oldQ.airFilter.cost + oldQ.wiperLeft.cost - 0.02 && delta <= oldQ.airFilter.cost + oldQ.wiperLeft.cost + 0.02) ||
+        (airRem && !leftRem && rightRem && delta >= oldQ.airFilter.cost + oldQ.wiperRight.cost - 0.02 && delta <= oldQ.airFilter.cost + oldQ.wiperRight.cost + 0.02) ||
+        (!airRem && leftRem && rightRem && delta >= oldQ.wiperLeft.cost + oldQ.wiperRight.cost - 0.02 && delta <= oldQ.wiperLeft.cost + oldQ.wiperRight.cost + 0.02) ||
+        (airRem && leftRem && rightRem && delta >= oldQ.airFilter.cost + oldQ.wiperLeft.cost + oldQ.wiperRight.cost - 0.02 && delta <= oldQ.airFilter.cost + oldQ.wiperLeft.cost + oldQ.wiperRight.cost + 0.02);
     }
 
-    function isValidCustomerQuoteConfirmWithRemovals() {
+    function hasAtomicAppointmentSlotLock(appointmentId, dateStr, tf, expectedStatus) {
+      let sid = slotDocId(dateStr, tf);
+      return existsAfter(/databases/$(database)/documents/bookedSlots/$(sid)) &&
+        getAfter(/databases/$(database)/documents/bookedSlots/$(sid)).data.appointmentId == appointmentId &&
+        getAfter(/databases/$(database)/documents/bookedSlots/$(sid)).data.date == dateStr &&
+        getAfter(/databases/$(database)/documents/bookedSlots/$(sid)).data.timeFrame == tf &&
+        getAfter(/databases/$(database)/documents/bookedSlots/$(sid)).data.status == expectedStatus;
+    }
+
+    function isAppointmentSlotReleasedAfter(appointmentId, dateStr, tf) {
+      let sid = slotDocId(dateStr, tf);
+      return !existsAfter(/databases/$(database)/documents/bookedSlots/$(sid)) ||
+        getAfter(/databases/$(database)/documents/bookedSlots/$(sid)).data.appointmentId != appointmentId;
+    }
+
+    function isValidMapOptionalRemovalMath(oldQ, newQ, oldParts, newParts, oldTotal, newTotal) {
+      let airRem = oldQ.airFilter.included == true && newQ.airFilter.included == false;
+      let leftRem = oldQ.wiperLeft.included == true && newQ.wiperLeft.included == false;
+      let rightRem = oldQ.wiperRight.included == true && newQ.wiperRight.included == false;
+      let pDelta = oldParts - newParts;
+      let tDelta = oldTotal - newTotal;
+      return newQ.oil == oldQ.oil &&
+        newQ.oilFilter == oldQ.oilFilter &&
+        isUnchangedOptionalLineOrRemoved(oldQ.airFilter, newQ.airFilter) &&
+        isUnchangedWiperLineOrRemoved(oldQ.wiperLeft, newQ.wiperLeft) &&
+        isUnchangedWiperLineOrRemoved(oldQ.wiperRight, newQ.wiperRight) &&
+        (
+          (
+            !airRem && !leftRem && !rightRem &&
+            newParts == oldParts &&
+            newTotal == oldTotal &&
+            incoming().addons.size() < existing().addons.size()
+          ) || (
+            (airRem || leftRem || rightRem) &&
+            matchesExpectedRemovedCost(oldQ, airRem, leftRem, rightRem, pDelta) &&
+            (
+              (oldTotal >= pDelta && tDelta >= pDelta - 0.02 && tDelta <= pDelta + 0.02) ||
+              (oldTotal < pDelta && newTotal == 0)
+            )
+          )
+        );
+    }
+
+    function isValidCustomerOptionalRemovalMath() {
+      let oldQ = existing().get('quoteLineItems', null);
+      let newQ = incoming().get('quoteLineItems', null);
+      return incoming().addons.size() <= existing().addons.size() &&
+        existing().addons.hasAll(incoming().addons) &&
+        (incoming().get('airFilterSupply', '') == '' || incoming().get('airFilterSupply', '') == existing().get('airFilterSupply', '')) &&
+        (incoming().get('wiperSupply', '') == '' || incoming().get('wiperSupply', '') == existing().get('wiperSupply', '')) &&
+        (
+          (
+            oldQ == null &&
+            newQ == null &&
+            incoming().partsQuote == existing().partsQuote &&
+            incoming().totalQuote == existing().totalQuote &&
+            incoming().addons.size() < existing().addons.size()
+          ) || (
+            oldQ is map &&
+            newQ is map &&
+            existing().partsQuote is number &&
+            existing().totalQuote is number &&
+            incoming().partsQuote is number &&
+            incoming().totalQuote is number &&
+            isValidMapOptionalRemovalMath(
+              oldQ,
+              newQ,
+              existing().partsQuote,
+              incoming().partsQuote,
+              existing().totalQuote,
+              incoming().totalQuote
+            )
+          )
+        );
+    }
+
+    function isValidCustomerQuoteConfirmWithRemovals(appointmentId) {
       return existing().status == 'Quoted' &&
         incoming().status == 'Confirmed' &&
+        canCustomerConfirmDirectly() &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'addons', 'airFilterSupply', 'wiperSupply',
           'quoteLineItems', 'partsQuote', 'totalQuote', 'updatedAt'
         ]) &&
-        incoming().addons.size() <= existing().addons.size() &&
-        existing().addons.hasAll(incoming().addons) &&
-        (!('airFilterSupply' in incoming()) || incoming().airFilterSupply == '' || ('airFilterSupply' in existing() && incoming().airFilterSupply == existing().airFilterSupply)) &&
-        (!('wiperSupply' in incoming()) || incoming().wiperSupply == '' || ('wiperSupply' in existing() && incoming().wiperSupply == existing().wiperSupply)) &&
+        isValidCustomerOptionalRemovalMath() &&
+        hasAtomicAppointmentSlotLock(appointmentId, incoming().date, incoming().timeFrame, 'Confirmed');
+    }
+
+    function isValidCustomerReschedule(appointmentId) {
+      let oldSid = slotDocId(existing().date, existing().timeFrame);
+      let newSid = slotDocId(incoming().date, incoming().timeFrame);
+      return incoming().diff(existing()).affectedKeys().hasOnly(['date', 'timeFrame', 'updatedAt']) && (
+        !(existing().status in ['Confirmed', 'En Route']) || (
+          hasAtomicAppointmentSlotLock(appointmentId, incoming().date, incoming().timeFrame, incoming().status) &&
+          (oldSid == newSid || isAppointmentSlotReleasedAfter(appointmentId, existing().date, existing().timeFrame))
+        )
+      );
+    }
+
+    function isValidCustomerCancel(appointmentId) {
+      return incoming().status == 'Cancelled' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && (
+          !(existing().status in ['Confirmed', 'En Route']) ||
+          isAppointmentSlotReleasedAfter(appointmentId, existing().date, existing().timeFrame)
+        );
+    }
+
+    function isValidCustomerP2pDepositSubmission() {
+      let changed = incoming().diff(existing()).affectedKeys();
+      return existing().status == 'Quoted' &&
+        incoming().status == 'Quoted' &&
+        existing().get('depositRequired', false) == true &&
+        existing().get('depositAmount', 0) > 0 &&
+        existing().get('depositStatus', 'unpaid') in ['unpaid', 'pending_verification'] &&
+        incoming().get('depositStatus', '') == 'pending_verification' &&
+        incoming().get('depositPaymentMethod', '') in ['venmo', 'zelle', 'cashapp'] &&
+        incoming().get('customerPaymentReference', '').size() >= 2 &&
+        incoming().get('customerPaymentReference', '').size() <= 160 &&
         (
+          changed.hasOnly([
+            'depositStatus', 'depositPaymentMethod', 'customerPaymentReference', 'updatedAt'
+          ]) ||
           (
-            (!('quoteLineItems' in existing()) || existing().quoteLineItems == null) &&
-            (!('quoteLineItems' in incoming()) || incoming().quoteLineItems == null) &&
-            incoming().partsQuote == existing().partsQuote &&
-            incoming().totalQuote == existing().totalQuote
-          ) || (
-            'quoteLineItems' in existing() && existing().quoteLineItems is map &&
-            'quoteLineItems' in incoming() && incoming().quoteLineItems is map &&
-            incoming().quoteLineItems.oil == existing().quoteLineItems.oil &&
-            incoming().quoteLineItems.oilFilter == existing().quoteLineItems.oilFilter &&
-            isUnchangedOptionalLineOrRemoved(existing().quoteLineItems.airFilter, incoming().quoteLineItems.airFilter) &&
-            isUnchangedWiperLineOrRemoved(existing().quoteLineItems.wiperLeft, incoming().quoteLineItems.wiperLeft) &&
-            isUnchangedWiperLineOrRemoved(existing().quoteLineItems.wiperRight, incoming().quoteLineItems.wiperRight) &&
-            incoming().partsQuote is number &&
-            incoming().partsQuote >= sumQuoteLineItems(incoming().quoteLineItems) - 0.02 &&
-            incoming().partsQuote <= sumQuoteLineItems(incoming().quoteLineItems) + 0.02 &&
-            incoming().totalQuote is number &&
-            incoming().totalQuote >= existing().laborPrice + incoming().partsQuote + existingTravelFee() - 0.02 &&
-            incoming().totalQuote <= existing().laborPrice + incoming().partsQuote + existingTravelFee() + 0.02
+            changed.hasOnly([
+              'depositStatus', 'depositPaymentMethod', 'customerPaymentReference',
+              'addons', 'airFilterSupply', 'wiperSupply', 'quoteLineItems',
+              'partsQuote', 'totalQuote', 'updatedAt'
+            ]) &&
+            isValidCustomerOptionalRemovalMath()
           )
         );
     }
 
     // ==================== COLLECTIONS ====================
 
-    // 1. Appointments (Contains Customer PII — Owner or Owning Customer Only)
+    // 1. Appointments (Contains Customer PII — Owning Customer or Verified Admin Only)
     match /appointments/{appointmentId} {
       allow get: if isValidId(appointmentId) && isSignedIn() && (
-        existing().customerUid == request.auth.uid || isAdmin()
+        isAdmin() ||
+        (resource != null && existing().customerUid == request.auth.uid)
       );
 
       allow list: if isSignedIn() && (
-        resource.data.customerUid == request.auth.uid || isAdmin()
+        isAdmin() || resource.data.customerUid == request.auth.uid
       );
 
       allow create: if isValidId(appointmentId) &&
@@ -488,40 +710,53 @@ service cloud.firestore {
           (isAdmin() &&
             incoming().customerUid == request.auth.uid &&
             incoming().status in ['Estimate Requested', 'Quoted', 'Confirmed'] &&
-            (incoming().quoteUpdatedAt == null || incoming().quoteUpdatedAt == request.time))
+            (incoming().quoteUpdatedAt == null || incoming().quoteUpdatedAt == request.time) &&
+            (incoming().status != 'Confirmed' ||
+              hasAtomicAppointmentSlotLock(appointmentId, incoming().date, incoming().timeFrame, 'Confirmed')))
         );
 
       allow update: if isValidId(appointmentId) &&
         isSignedIn() &&
-        isValidAppointmentUpdate(incoming()) &&
-        isAppointmentImmutablePreserved() && (
-          // Tier 1: Owner / Admin can quote, edit labor & travel fee fields, update itemized quoteLineItems, update status, reschedule, or fulfill loyalty flags
+        isValidAppointment(incoming()) &&
+        areImmutableFieldsUnchanged([
+          'code', 'customerUid', 'createdAt',
+          'stripeCheckoutSessionId', 'stripePaymentIntentId'
+        ]) &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Verified Owner / Staff Admin
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'laborPrice', 'partsQuote', 'totalQuote', 'quoteLineItems',
               'distanceFromBaseMiles', 'distanceMiles', 'freeRadiusMiles', 'travelRatePerMile',
               'billableTravelMiles', 'calculatedTravelFee', 'finalTravelFee',
               'travelFeeWaived', 'isOutsideStandardRadius',
-              'mechanicNote', 'quoteUpdatedAt', 'date', 'timeFrame', 'loyaltyStampAwarded',
-              'referrerStampAwarded', 'loyaltyRewardRedeemed', 'updatedAt'
+              'mechanicNote', 'quoteUpdatedAt', 'date', 'timeFrame',
+              'loyaltyStampAwarded', 'referrerStampAwarded', 'loyaltyRewardRedeemed',
+              'depositRequired', 'depositAmount', 'depositStatus', 'depositPaidAmount',
+              'depositPaidAt', 'depositPaymentMethod',
+              'finalPaymentStatus', 'finalPaymentMethod',
+              'updatedAt'
             ])
           ) ||
           // Tier 2: Owning Customer Action-Based Transitions (Non-terminal only)
           (existing().customerUid == request.auth.uid && isNonTerminalAppointment() && (
-            // Action: Confirm Quote (Quoted -> Confirmed, optionally removing optional add-on services)
+            // Action A: Confirm Quote directly ONLY when no unpaid deposit is required (paired with atomic bookedSlots lock)
             (existing().status == 'Quoted' &&
               incoming().status == 'Confirmed' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-            isValidCustomerQuoteConfirmWithRemovals() ||
-            // Action: Decline Quote (Quoted -> Quote Declined)
+              canCustomerConfirmDirectly() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+              hasAtomicAppointmentSlotLock(appointmentId, incoming().date, incoming().timeFrame, 'Confirmed')) ||
+            isValidCustomerQuoteConfirmWithRemovals(appointmentId) ||
+            // Action B: Report P2P Deposit Transfer for Owner Verification (keeps status == 'Quoted')
+            isValidCustomerP2pDepositSubmission() ||
+            // Action C: Decline Quote (Quoted -> Quote Declined)
             (existing().status == 'Quoted' &&
               incoming().status == 'Quote Declined' &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'customerDeclineNote', 'updatedAt'])) ||
-            // Action: Reschedule Date / Hourly Time Frame
-            (incoming().diff(existing()).affectedKeys().hasOnly(['date', 'timeFrame', 'updatedAt'])) ||
-            // Action: Cancel Appointment
-            (incoming().status == 'Cancelled' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            // Action D: Reschedule Date / Hourly Time Frame (atomically moves bookedSlots lock if active)
+            isValidCustomerReschedule(appointmentId) ||
+            // Action E: Cancel Appointment (atomically releases bookedSlots lock if active)
+            isValidCustomerCancel(appointmentId)
           ))
         );
 
@@ -531,33 +766,58 @@ service cloud.firestore {
     // 2. Booked Slots (Public Non-PII Availability Locks + Owner Manual Blocks)
     match /bookedSlots/{slotId} {
       allow get: if isValidId(slotId);
-      allow list: if true;
+      allow list: if isAdmin() || (request.query.limit != null && request.query.limit <= 250);
 
-      allow create, update: if isValidId(slotId) &&
+      allow create: if isValidId(slotId) &&
         isSignedIn() &&
-        isValidBookedSlot(incoming()) && (
-          // Owner manual hour block (no appointment document required)
+        isValidBookedSlot(incoming(), slotId) && (
           (isAdmin() &&
             incoming().status == 'Blocked' &&
             incoming().appointmentId == 'OWNER_BLOCK') ||
-          // Atomic appointment slot lock
           (incoming().status in ['Confirmed', 'En Route', 'Completed'] &&
             existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)) &&
-            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status in ['Confirmed', 'En Route', 'Completed'] && (
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status in ['Confirmed', 'En Route', 'Completed'] &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.date == incoming().date &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.timeFrame == incoming().timeFrame && (
               isAdmin() ||
               getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.customerUid == request.auth.uid
+            ))
+        );
+
+      allow update: if isValidId(slotId) &&
+        isSignedIn() &&
+        isValidBookedSlot(incoming(), slotId) && (
+          (isAdmin() &&
+            incoming().status == 'Blocked' &&
+            incoming().appointmentId == 'OWNER_BLOCK') ||
+          (incoming().status in ['Confirmed', 'En Route', 'Completed'] &&
+            existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)) &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status in ['Confirmed', 'En Route', 'Completed'] &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.date == incoming().date &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.timeFrame == incoming().timeFrame && (
+              isAdmin() ||
+              (existing().appointmentId == incoming().appointmentId &&
+                getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.customerUid == request.auth.uid)
             ))
         );
 
       allow delete: if isValidId(slotId) &&
         isSignedIn() && (
           isAdmin() ||
-          (exists(/databases/$(database)/documents/appointments/$(existing().appointmentId)) &&
-           get(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.customerUid == request.auth.uid)
+          resource == null ||
+          (resource != null &&
+            existing().appointmentId != 'OWNER_BLOCK' &&
+            existsAfter(/databases/$(database)/documents/appointments/$(existing().appointmentId)) &&
+            getAfter(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.customerUid == request.auth.uid &&
+            (
+              !(getAfter(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.status in ['Confirmed', 'En Route', 'Completed']) ||
+              getAfter(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.date != existing().date ||
+              getAfter(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.timeFrame != existing().timeFrame
+            ))
         );
     }
 
-    // 3. Driveway Rewards Loyalty Members (Private PII — Owner-Only Stamp & Reward Mutations)
+    // 3. Driveway Rewards Loyalty Members (Private PII — Admin-Only Stamp & Reward Mutations)
     match /loyaltyMembers/{memberId} {
       allow get: if isValidId(memberId) && (
         (isSignedIn() && request.auth.uid == memberId) || isAdmin()
@@ -565,7 +825,6 @@ service cloud.firestore {
 
       allow list: if isAdmin();
 
-      // Anti-Abuse: New members MUST start at 0 stamps, 0 rewards, 0 lifetime services, empty history
       allow create: if isValidId(memberId) &&
         isSignedIn() &&
         request.auth.uid == memberId &&
@@ -576,14 +835,15 @@ service cloud.firestore {
         incoming().lifetimeServices == 0 &&
         incoming().history.size() == 0 &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        !existsAfter(/databases/$(database)/documents/deactivatedAccounts/$(memberId)) &&
+        existsAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)) &&
+        getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.ownerUid == memberId &&
+        getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.active == true;
 
-      // Anti-Abuse: Only verified owner can mutate stamps, availableRewards, lifetimeServices, or history
       allow update: if isValidId(memberId) &&
         isValidLoyaltyMember(incoming()) &&
-        incoming().uid == existing().uid &&
-        incoming().referralCode == existing().referralCode &&
-        incoming().createdAt == existing().createdAt &&
+        areImmutableFieldsUnchanged(['uid', 'email', 'referralCode', 'referredBy', 'createdAt']) &&
         incoming().updatedAt == request.time && (
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -601,20 +861,16 @@ service cloud.firestore {
 
       allow delete: if isValidId(memberId) && isAdmin();
 
-      // 3b. My Garage Subcollection (Master-Gated Saved Vehicles for Owning Member or Admin)
+      // 3b. My Garage Subcollection (Saved Vehicles for Owning Customer or Admin — usable before Rewards enrollment)
       match /garage/{vehicleId} {
-        allow get: if isValidId(memberId) && isValidId(vehicleId) && (
-          (isSignedIn() && request.auth.uid == memberId) || isAdmin()
-        );
-
-        allow list: if isValidId(memberId) && (
+        allow get, list: if isValidId(memberId) && (
           (isSignedIn() && request.auth.uid == memberId) || isAdmin()
         );
 
         allow create: if isValidId(memberId) && isValidId(vehicleId) &&
           isSignedIn() &&
           (request.auth.uid == memberId || isAdmin()) &&
-          exists(/databases/$(database)/documents/loyaltyMembers/$(memberId)) &&
+          (isAdmin() || !exists(/databases/$(database)/documents/deactivatedAccounts/$(memberId))) &&
           isValidGarageVehicle(incoming()) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
@@ -622,9 +878,9 @@ service cloud.firestore {
         allow update: if isValidId(memberId) && isValidId(vehicleId) &&
           isSignedIn() &&
           (request.auth.uid == memberId || isAdmin()) &&
-          exists(/databases/$(database)/documents/loyaltyMembers/$(memberId)) &&
+          (isAdmin() || !exists(/databases/$(database)/documents/deactivatedAccounts/$(memberId))) &&
           isValidGarageVehicle(incoming()) &&
-          incoming().createdAt == existing().createdAt &&
+          areImmutableFieldsUnchanged(['createdAt']) &&
           incoming().updatedAt == request.time;
 
         allow delete: if isValidId(memberId) && isValidId(vehicleId) &&
@@ -633,12 +889,13 @@ service cloud.firestore {
       }
     }
 
-    // 4. Referral Codes Index (Authenticated Single-Doc Lookup Only — Prevents Guest Probing, Self-Referrals & Deactivated Codes)
+    // 4. Referral Codes Index (Authenticated Single-Doc Lookup Only — Zero PII)
     match /referralCodes/{codeId} {
       allow get: if isValidReferralCodeId(codeId) && isSignedIn() && (
         isAdmin() ||
         resource == null ||
-        (resource.data.active == true &&
+        (resource != null &&
+          resource.data.active == true &&
           exists(/databases/$(database)/documents/loyaltyMembers/$(resource.data.ownerUid)))
       );
       allow list: if isAdmin();
@@ -655,72 +912,96 @@ service cloud.firestore {
       allow update: if isValidReferralCodeId(codeId) &&
         isAdmin() &&
         isValidReferralCodeDoc(incoming(), codeId) &&
-        incoming().createdAt == existing().createdAt;
+        areImmutableFieldsUnchanged(['code', 'ownerUid', 'createdAt']);
 
       allow delete: if isValidReferralCodeId(codeId) && isAdmin();
     }
 
-    // 5. Site Settings / Live Branding (Public Read for Customer Site, Owner Write Only)
+    // 5. Site Settings (Public Non-PII Singletons 'branding' & 'payments'; Admin Write Only)
     match /siteSettings/{settingId} {
-      allow get: if isValidId(settingId) && settingId == 'branding';
+      allow get: if settingId == 'branding' || settingId == 'payments';
       allow list: if false;
 
-      allow create, update: if isValidId(settingId) &&
-        settingId == 'branding' &&
-        isVerifiedUser() &&
-        isValidSiteBranding(incoming()) &&
-        isAdmin();
+      allow create, update: if isAdmin() && (
+        (settingId == 'branding' && isValidSiteBranding(incoming())) ||
+        (settingId == 'payments' && isValidSitePaymentSettings(incoming()))
+      );
 
-      allow delete: if isValidId(settingId) &&
-        settingId == 'branding' &&
-        isAdmin();
+      allow delete: if isAdmin() && (settingId == 'branding' || settingId == 'payments');
     }
 
-    // 6. Admins Directory (RBAC)
-    match /admins/{adminId} {
-      allow get: if isValidId(adminId) && isVerifiedUser() && (
-        request.auth.uid == adminId || isAdmin()
+    // 6. Authorized Staff & Co-Owner Google Emails (Explicitly Requested Multi-Admin Allowlist)
+    match /adminEmails/{emailId} {
+      allow get: if isValidEmailDocId(emailId) && isVerifiedUser() && (
+        request.auth.token.email.lower() == emailId || isAdmin()
       );
       allow list: if isAdmin();
-      allow create: if isValidId(adminId) && isVerifiedUser() && isValidAdminUser(incoming()) &&
-        incoming().createdAt == request.time && isAdmin();
-      allow update: if isValidId(adminId) && isVerifiedUser() && isValidAdminUser(incoming()) &&
-        incoming().createdAt == existing().createdAt && isAdmin();
-      allow delete: if isValidId(adminId) && isAdmin();
+
+      allow create: if isValidEmailDocId(emailId) &&
+        isAdmin() &&
+        isValidAdminEmailDoc(incoming(), emailId) &&
+        incoming().addedByEmail == request.auth.token.email.lower() &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidEmailDocId(emailId) &&
+        isAdmin() &&
+        isValidAdminEmailDoc(incoming(), emailId) &&
+        areImmutableFieldsUnchanged(['email', 'addedByEmail', 'createdAt']);
+
+      allow delete: if isValidEmailDocId(emailId) &&
+        isAdmin() &&
+        emailId != 'marleygaubain@gmail.com';
     }
 
-    // 7. Website Reviews (Public Non-PII Testimonials — Public Create/Read, Owner Delete)
+    // 7. Website Reviews (Public Non-PII Testimonials — Bounded Read, Authenticated Author Create)
     match /websiteReviews/{reviewId} {
       allow get: if isValidId(reviewId);
-      allow list: if true;
+      allow list: if isAdmin() || (request.query.limit != null && request.query.limit <= 50);
+
       allow create: if isValidId(reviewId) &&
+        isSignedIn() &&
         isValidWebsiteReview(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
         incoming().createdAt == request.time;
+
       allow update: if false;
-      allow delete: if isValidId(reviewId) && isAdmin();
+
+      allow delete: if isValidId(reviewId) && (
+        isAdmin() ||
+        (isSignedIn() && resource != null && existing().get('authorUid', '') == request.auth.uid)
+      );
     }
 
-    // 8. Contact Messages (Private PII Inquiries — Public Create, Owner-Only Read/Delete)
+    // 8. Contact Messages (Private PII Inquiries — Authenticated Sender Create, Admin Read/Delete)
     match /contactMessages/{messageId} {
-      allow get: if isValidId(messageId) && isAdmin();
+      allow get: if isValidId(messageId) && (
+        isAdmin() ||
+        (isSignedIn() && resource != null && existing().get('senderUid', '') == request.auth.uid)
+      );
       allow list: if isAdmin();
+
       allow create: if isValidId(messageId) &&
+        isSignedIn() &&
         isValidContactMessage(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
         incoming().createdAt == request.time;
+
       allow update: if false;
       allow delete: if isValidId(messageId) && isAdmin();
     }
 
-    // 9. Deactivated Accounts Tombstones (Owner-Written, Cleared Atomically Only When Customer Re-Signs Up)
+    // 9. Deactivated Accounts Tombstones (Admin-Written, Cleared Only by Admin or Atomic Re-Signup)
     match /deactivatedAccounts/{accountId} {
       allow get: if isValidId(accountId) && (
         (isSignedIn() && request.auth.uid == accountId) || isAdmin()
       );
       allow list: if isAdmin();
+
       allow create, update: if isValidId(accountId) &&
         isAdmin() &&
         isValidDeactivatedAccount(incoming(), accountId) &&
         incoming().deactivatedAt == request.time;
+
       allow delete: if isValidId(accountId) && (
         isAdmin() ||
         (isSignedIn() &&

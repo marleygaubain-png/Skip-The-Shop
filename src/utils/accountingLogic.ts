@@ -29,6 +29,7 @@ import {
   resolveAppointmentTravelFields,
   type TravelFeeBreakdown,
 } from './travelFeeLogic';
+import { resolveAppointmentDepositState } from './depositLogic';
 
 export type AccountingDateFilter = 'all' | 'this-month' | 'last-30' | 'this-year' | 'custom';
 export type AccountingSortKey = 'newest' | 'oldest' | 'service-date-desc' | 'amount-desc';
@@ -48,6 +49,11 @@ export interface AccountingRecord {
   partsTotal: number;
   travelTotal: number;
   grandTotal: number;
+  depositPaid: number;
+  depositMethodLabel: string;
+  depositBadgeLabel: string;
+  remainingBalance: number;
+  finalPaymentStatus: 'unpaid' | 'paid';
   hasFinalizedQuote: boolean;
   serviceDateLabel: string;
   createdDateLabel: string;
@@ -67,6 +73,8 @@ export interface AccountingSummary {
   completedParts: number;
   completedTravel: number;
   activePipelineRevenue: number;
+  depositsCollected: number;
+  outstandingBalance: number;
   averageCompletedTicket: number;
 }
 
@@ -111,14 +119,19 @@ export function formatServiceDateReadable(dateStr: string): string {
   });
 }
 
-export function getBillingStateLabel(status: AppointmentStatus, hasQuote: boolean): string {
+export function getBillingStateLabel(
+  status: AppointmentStatus,
+  hasQuote: boolean,
+  depositPaid = 0,
+  finalPaymentStatus: 'unpaid' | 'paid' = 'unpaid'
+): string {
   switch (status) {
     case 'Completed':
-      return 'Completed / Paid';
+      return finalPaymentStatus === 'unpaid' ? 'Completed / Balance Due' : 'Completed / Paid';
     case 'En Route':
-      return 'In Progress / En Route';
+      return depositPaid > 0 ? 'En Route / Deposit Paid' : 'In Progress / En Route';
     case 'Confirmed':
-      return 'Confirmed / Scheduled';
+      return depositPaid > 0 ? 'Confirmed / Deposit Paid' : 'Confirmed / Scheduled';
     case 'Quoted':
       return 'Quoted / Pending Approval';
     case 'Estimate Requested':
@@ -153,6 +166,10 @@ export function buildAccountingRecord(
     typeof appt.totalQuote === 'number' && Number.isFinite(appt.totalQuote)
       ? Math.max(0, Number(appt.totalQuote.toFixed(2)))
       : computedTotal;
+
+  const depositState = resolveAppointmentDepositState(appt, {
+    overrideTotalQuote: grandTotal,
+  });
 
   const invoiceRows = buildFormattedInvoiceRows({
     packageType: appt.packageType,
@@ -191,7 +208,12 @@ export function buildAccountingRecord(
     code: cleanCode,
     invoiceNumber: `INV-${cleanCode.replace(/^STS-?/i, '')}`,
     status,
-    billingStateLabel: getBillingStateLabel(status, hasFinalizedQuote),
+    billingStateLabel: getBillingStateLabel(
+      status,
+      hasFinalizedQuote,
+      depositState.depositPaidAmount,
+      depositState.finalPaymentStatus
+    ),
     appointment: appt,
     loyaltyMember,
     vehicleTitle,
@@ -201,6 +223,11 @@ export function buildAccountingRecord(
     partsTotal,
     travelTotal,
     grandTotal,
+    depositPaid: depositState.isPaid ? depositState.depositPaidAmount : 0,
+    depositMethodLabel: depositState.depositMethodLabel,
+    depositBadgeLabel: depositState.badgeLabel,
+    remainingBalance: depositState.remainingBalance,
+    finalPaymentStatus: depositState.finalPaymentStatus,
     hasFinalizedQuote,
     serviceDateLabel: formatServiceDateReadable(appt.date),
     createdDateLabel: formatAccountingDateTime(appt.createdAt),
@@ -227,17 +254,26 @@ export function computeAccountingSummary(records: AccountingRecord[]): Accountin
   let completedParts = 0;
   let completedTravel = 0;
   let activePipelineRevenue = 0;
+  let depositsCollected = 0;
+  let outstandingBalance = 0;
 
   for (const rec of records) {
+    if (rec.depositPaid > 0) {
+      depositsCollected += rec.depositPaid;
+    }
     if (rec.status === 'Completed') {
       completedCount += 1;
       completedRevenue += rec.grandTotal;
       completedLabor += rec.laborTotal;
       completedParts += rec.partsTotal;
       completedTravel += rec.travelTotal;
+      outstandingBalance += rec.remainingBalance;
     } else if (rec.status === 'Quoted' || rec.status === 'Confirmed' || rec.status === 'En Route') {
       activePipelineCount += 1;
       activePipelineRevenue += rec.grandTotal;
+      if (rec.status === 'Confirmed' || rec.status === 'En Route') {
+        outstandingBalance += rec.remainingBalance;
+      }
     } else if (rec.status === 'Estimate Requested') {
       estimateOnlyCount += 1;
     } else if (rec.status === 'Quote Declined' || rec.status === 'Cancelled') {
@@ -256,6 +292,8 @@ export function computeAccountingSummary(records: AccountingRecord[]): Accountin
     completedParts: Number(completedParts.toFixed(2)),
     completedTravel: Number(completedTravel.toFixed(2)),
     activePipelineRevenue: Number(activePipelineRevenue.toFixed(2)),
+    depositsCollected: Number(depositsCollected.toFixed(2)),
+    outstandingBalance: Number(outstandingBalance.toFixed(2)),
     averageCompletedTicket:
       completedCount > 0 ? Number((completedRevenue / completedCount).toFixed(2)) : 0,
   };
@@ -398,6 +436,10 @@ export function buildAccountingCsv(records: AccountingRecord[]): string {
     'Travel Fee ($)',
     'Travel Waived',
     'Grand Total ($)',
+    'Deposit Paid ($)',
+    'Deposit Method',
+    'Remaining Balance ($)',
+    'Final Payment Status',
     'Loyalty Reward Redeemed',
     'Loyalty Stamp Awarded',
     'Referral Code Used',
@@ -433,6 +475,10 @@ export function buildAccountingCsv(records: AccountingRecord[]): string {
       rec.travelTotal.toFixed(2),
       rec.travel.travelFeeWaived ? 'Yes' : 'No',
       rec.grandTotal.toFixed(2),
+      rec.depositPaid.toFixed(2),
+      rec.depositMethodLabel || '',
+      rec.remainingBalance.toFixed(2),
+      rec.finalPaymentStatus,
       a.loyaltyRewardRedeemed ? 'Yes' : 'No',
       a.loyaltyStampAwarded ? 'Yes' : 'No',
       a.referralCodeUsed || '',
@@ -794,6 +840,18 @@ export function buildPrintableReceiptHtml(
           <div class="totals-grand">
             <span>GRAND TOTAL</span>
             <span class="mono">$${formatCurrency(record.grandTotal)}</span>
+          </div>
+          ${
+            record.depositPaid > 0
+              ? `<div class="totals-row">
+                  <span>Slot Deposit Paid${record.depositMethodLabel ? ` (${escapeHtml(record.depositMethodLabel)})` : ''}</span>
+                  <span class="mono">-$${formatCurrency(record.depositPaid)}</span>
+                </div>`
+              : ''
+          }
+          <div class="totals-row" style="font-weight:800;border-bottom:none;">
+            <span>${record.finalPaymentStatus === 'paid' ? 'BALANCE DUE (PAID IN FULL)' : 'REMAINING BALANCE DUE'}</span>
+            <span class="mono">$${formatCurrency(record.remainingBalance)}</span>
           </div>
         </div>
       </div>

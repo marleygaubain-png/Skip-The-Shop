@@ -305,9 +305,10 @@ export function generateReceiptPdf(
   y += 12;
 
   // ==================== TOTALS SUMMARY BOX ====================
-  const totalsWidth = 230;
+  const totalsWidth = 245;
   const totalsX = marginX + contentWidth - totalsWidth;
-  const totalsHeight = 84;
+  const hasDepositRow = record.depositPaid > 0;
+  const totalsHeight = hasDepositRow ? 122 : 104;
   ensureSpace(totalsHeight + 16);
 
   doc.setDrawColor(...SLATE_300);
@@ -315,14 +316,16 @@ export function generateReceiptPdf(
   doc.setFillColor(...WHITE);
   doc.rect(totalsX, y, totalsWidth, totalsHeight, 'FD');
 
-  const drawTotalLine = (label: string, amount: number, lineY: number) => {
+  const drawTotalLine = (label: string, amount: number, lineY: number, prefix = '$') => {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(...SLATE_600);
     doc.text(label, totalsX + 10, lineY);
     doc.setFont('courier', 'bold');
     doc.setTextColor(...SLATE_900);
-    doc.text(`$${formatCurrency(amount)}`, totalsX + totalsWidth - 10, lineY, { align: 'right' });
+    doc.text(`${prefix}${formatCurrency(amount)}`, totalsX + totalsWidth - 10, lineY, {
+      align: 'right',
+    });
     doc.setDrawColor(226, 232, 240);
     doc.line(totalsX, lineY + 6, totalsX + totalsWidth, lineY + 6);
   };
@@ -336,14 +339,46 @@ export function generateReceiptPdf(
   );
 
   doc.setFillColor(...CHARCOAL);
-  doc.rect(totalsX, y + 57, totalsWidth, 27, 'F');
+  doc.rect(totalsX, y + 57, totalsWidth, 25, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(...WHITE);
-  doc.text('GRAND TOTAL', totalsX + 10, y + 74);
+  doc.text('GRAND TOTAL', totalsX + 10, y + 73);
   doc.setFont('courier', 'bold');
   doc.setFontSize(11.5);
-  doc.text(`$${formatCurrency(record.grandTotal)}`, totalsX + totalsWidth - 10, y + 74, {
+  doc.text(`$${formatCurrency(record.grandTotal)}`, totalsX + totalsWidth - 10, y + 73, {
+    align: 'right',
+  });
+
+  let balanceLineY = y + 96;
+  if (hasDepositRow) {
+    const depLabel = record.depositMethodLabel
+      ? `Deposit Paid (${record.depositMethodLabel})`
+      : 'Slot Deposit Paid';
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...EMERALD_700);
+    doc.text(depLabel, totalsX + 10, y + 95);
+    doc.setFont('courier', 'bold');
+    doc.text(`-$${formatCurrency(record.depositPaid)}`, totalsX + totalsWidth - 10, y + 95, {
+      align: 'right',
+    });
+    doc.setDrawColor(226, 232, 240);
+    doc.line(totalsX, y + 101, totalsX + totalsWidth, y + 101);
+    balanceLineY = y + 114;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...SLATE_900);
+  doc.text(
+    record.finalPaymentStatus === 'paid' ? 'BALANCE DUE (PAID)' : 'REMAINING BALANCE DUE',
+    totalsX + 10,
+    balanceLineY
+  );
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(9.5);
+  doc.text(`$${formatCurrency(record.remainingBalance)}`, totalsX + totalsWidth - 10, balanceLineY, {
     align: 'right',
   });
 

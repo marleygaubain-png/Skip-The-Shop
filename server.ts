@@ -1,20 +1,24 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { executeVinPartsLookup } from './api/vin-parts-lookup.ts';
-import {
-  executeOwnerAuthPost,
-  executeOwnerAuthStatus,
-  verifySessionToken,
-} from './api/owner-auth.ts';
 import { executeAddressSuggest } from './api/address-suggest.ts';
+import { executeNotifyBookingPost } from './api/notify-booking.ts';
 import { executeSendEmailPost, executeSendEmailStatus } from './api/send-email.ts';
+import {
+  executeStripeCheckoutPost,
+  executeStripeCheckoutStatus,
+} from './api/stripe-checkout.ts';
+import { executeStripeVerifyPost } from './api/stripe-verify.ts';
+import { executeStripeWebhookPost } from './api/stripe-webhook.ts';
+import { executeVinPartsLookup } from './api/vin-parts-lookup.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD =
+  process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 
 function resolveServerPort(): number {
   const argv = process.argv.slice(2);
@@ -28,11 +32,7 @@ function resolveServerPort(): number {
       if (Number.isFinite(val) && val > 0) return val;
     }
   }
-  // In development, always bind to port 3000 even if the container sets PORT=8080 for nginx.
-  if (!IS_PROD) {
-    return 3000;
-  }
-  return Number(process.env.PORT) || 3000;
+  return Number(process.env.PORT) || 8080;
 }
 
 function resolveServerHost(): string {
@@ -47,7 +47,7 @@ function resolveServerHost(): string {
       if (val) return val;
     }
   }
-  return '0.0.0.0';
+  return process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 }
 
 const PORT = resolveServerPort();
@@ -56,6 +56,28 @@ const HOST = resolveServerHost();
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
+  // Raw-body Stripe webhook route MUST be registered before express.json()
+  app.post(
+    '/api/stripe-webhook',
+    express.raw({ type: 'application/json', limit: '512kb' }),
+    async (req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const rawBody = Buffer.isBuffer(req.body)
+        ? req.body
+        : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));
+      const result = await executeStripeWebhookPost({
+        rawBody,
+        signatureHeader: req.headers['stripe-signature'],
+      });
+      res.status(result.status).json(result.body);
+    }
+  );
+
   app.use(express.json({ limit: '256kb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -77,25 +99,6 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
-  app.get('/api/owner-auth', (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const result = executeOwnerAuthStatus({
-      authorizationHeader: req.headers.authorization,
-    });
-    res.status(result.status).json(result.body);
-  });
-
-  app.post('/api/owner-auth', (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const result = executeOwnerAuthPost({
-      body: req.body,
-      authorizationHeader: req.headers.authorization,
-      clientIp,
-    });
-    res.status(result.status).json(result.body);
-  });
-
   app.post('/api/vin-parts-lookup', async (req: Request, res: Response) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const result = await executeVinPartsLookup({
@@ -110,7 +113,6 @@ async function startServer() {
     const result = await executeSendEmailStatus({
       authorizationHeader: req.headers.authorization,
       firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
-      verifyToken: verifySessionToken,
     });
     res.status(result.status).json(result.body);
   });
@@ -123,12 +125,61 @@ async function startServer() {
       authorizationHeader: req.headers.authorization,
       firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
       clientIp,
-      verifyToken: verifySessionToken,
     });
     res.status(result.status).json(result.body);
   });
 
-  if (!IS_PROD) {
+  app.get('/api/stripe-checkout', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = executeStripeCheckoutStatus();
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/stripe-checkout', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const hostHeader = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+    const requestOrigin =
+      (typeof req.headers.origin === 'string' && req.headers.origin) ||
+      `${Array.isArray(proto) ? proto[0] : proto}://${Array.isArray(hostHeader) ? hostHeader[0] : hostHeader}`;
+
+    const result = await executeStripeCheckoutPost({
+      body: req.body,
+      authorizationHeader: req.headers.authorization,
+      firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
+      requestOrigin,
+      clientIp,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/stripe-verify', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await executeStripeVerifyPost({
+      body: req.body,
+      authorizationHeader: req.headers.authorization,
+      firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/notify-booking', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const result = await executeNotifyBookingPost({
+      body: req.body,
+      authorizationHeader: req.headers.authorization,
+      firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
+      clientIp,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  const distDir = path.resolve(__dirname, 'dist');
+  const hasBuiltDist = fs.existsSync(path.join(distDir, 'index.html'));
+
+  if (!IS_PROD && !hasBuiltDist) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -138,16 +189,27 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+  } else if (IS_PROD || hasBuiltDist) {
+    if (!IS_PROD) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+        },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      app.use(express.static(distDir));
+      app.get('*', (_req: Request, res: Response) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`Skip The Shop server running on http://${HOST}:${PORT}`);
+    console.log(`Skip The Shop server running on http://localhost:${PORT}`);
   });
 }
 

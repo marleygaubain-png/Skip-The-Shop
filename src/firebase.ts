@@ -1,18 +1,12 @@
 import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
-  createUserWithEmailAndPassword,
   getAuth,
-  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
-  sendPasswordResetEmail,
   setPersistence,
-  signInWithEmailAndPassword,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
-  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -39,14 +33,19 @@ import firebaseConfig from '../firebase-applet-config.json';
 import type {
   Appointment,
   AppointmentStatus,
+  AuthorizedAdminEmail,
   BookedSlot,
   ContactMessage,
+  DepositPaymentMethod,
+  DepositStatus,
+  FinalPaymentStatus,
   GarageVehicle,
   LoyaltyHistoryEntry,
   LoyaltyMember,
   QuoteLineItems,
   ReferralCodeLookupResult,
   SiteBranding,
+  SitePaymentSettings,
   WebsiteReview,
 } from './types/booking';
 import {
@@ -57,8 +56,13 @@ import {
   sanitizeQuoteLineItems,
   type CustomerQuoteRemovalResult,
 } from './utils/bookingLogic';
+import {
+  normalizeDepositMethod,
+  normalizeDepositStatus,
+  normalizeFinalPaymentStatus,
+  sanitizePaymentSettingsInput,
+} from './utils/depositLogic';
 import { sanitizeGarageVehicleInput } from './utils/garageLogic';
-import { extractAuthErrorCode } from './utils/authError';
 import { OWNER_BLOCK_APPOINTMENT_ID, OWNER_EMAIL } from './utils/constants';
 import { resolveAppointmentTravelFields } from './utils/travelFeeLogic';
 import {
@@ -75,13 +79,19 @@ import {
   type ReviewDraftInput,
 } from './utils/reviewsContactLogic';
 
+// Normalize numeric 127.0.0.1 loopback to localhost so Firebase Auth popup domains match
+if (typeof window !== 'undefined' && window.location.hostname === '127.0.0.1') {
+  const normalizedUrl = new URL(window.location.href);
+  normalizedUrl.hostname = 'localhost';
+  window.location.replace(normalizedUrl.toString());
+}
+
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Ensure sign-in persists across reloads without blocking the click gesture
 void setPersistence(auth, browserLocalPersistence).catch(() => {
   // Ignore persistence restrictions in private browsing modes
 });
@@ -138,25 +148,23 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
-void testConnection();
-
 export function subscribeToAuth(callback: (user: User | null) => void): Unsubscribe {
-  return onAuthStateChanged(auth, callback);
+  return onAuthStateChanged(auth, (user) => {
+    if (user) {
+      // Authenticated connectivity check on user's own profile path
+      void getDocFromServer(doc(db, 'loyaltyMembers', user.uid)).catch((error) => {
+        if (error instanceof Error && error.message.includes('the client is offline')) {
+          console.error('Please check your Firebase configuration.');
+        }
+      });
+    }
+    callback(user);
+  });
 }
 
 let signInInFlight: Promise<User | null> | null = null;
 
-function isInsideIframe(): boolean {
+export function isEmbeddedPreviewIframe(): boolean {
   try {
     return window.self !== window.top;
   } catch {
@@ -164,34 +172,21 @@ function isInsideIframe(): boolean {
   }
 }
 
-export async function completeGoogleRedirectSignIn(): Promise<User | null> {
-  const result = await getRedirectResult(auth);
-  return result?.user ?? null;
-}
-
 export async function signInWithGoogle(): Promise<User | null> {
+  if (typeof window !== 'undefined' && window.location.hostname === '127.0.0.1') {
+    const standaloneUrl = new URL(window.location.href);
+    standaloneUrl.hostname = 'localhost';
+    window.location.replace(standaloneUrl.toString());
+    return null;
+  }
+
   if (signInInFlight) {
     return signInInFlight;
   }
 
   const run = (async (): Promise<User | null> => {
-    try {
-      const result = await signInWithPopup(auth, googleProvider);
-      return result.user;
-    } catch (error) {
-      const code = extractAuthErrorCode(error);
-      // On standalone hosts (e.g. Vercel on mobile Safari/Chrome), automatically fall back
-      // to full-page redirect if the browser blocks popups. Never redirect inside an iframe.
-      if (
-        !isInsideIframe() &&
-        (code === 'auth/popup-blocked' ||
-          code === 'auth/operation-not-supported-in-this-environment')
-      ) {
-        await signInWithRedirect(auth, googleProvider);
-        return null;
-      }
-      throw error;
-    }
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
   })();
 
   signInInFlight = run.finally(() => {
@@ -203,12 +198,6 @@ export async function signInWithGoogle(): Promise<User | null> {
 
 export async function signOutUser(): Promise<void> {
   await signOut(auth);
-}
-
-function createCodedAuthError(code: string, message: string): Error & { code: string } {
-  const err = new Error(message) as Error & { code: string };
-  err.code = code;
-  return err;
 }
 
 export async function isAccountDeactivatedCloud(uid: string): Promise<boolean> {
@@ -244,35 +233,130 @@ export function subscribeDeactivatedAccount(
   );
 }
 
-export async function signInWithEmailPasswordCloud(
-  email: string,
-  password: string
-): Promise<User> {
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-  const isOwnerAccount =
-    cred.user.emailVerified &&
-    cred.user.email?.toLowerCase() === OWNER_EMAIL.toLowerCase();
-
-  if (!isOwnerAccount) {
-    const [memberSnap, deactivatedSnap] = await Promise.all([
-      getDoc(doc(db, 'loyaltyMembers', cred.user.uid)),
-      getDoc(doc(db, 'deactivatedAccounts', cred.user.uid)).catch(() => null),
-    ]);
-    if (!memberSnap.exists() || Boolean(deactivatedSnap?.exists())) {
-      await signOut(auth);
-      throw createCodedAuthError(
-        'auth/account-deactivated',
-        'This account has been deactivated. Switch to Create Account to sign up again.'
-      );
-    }
+// ==================== AUTHORIZED OWNER & STAFF GOOGLE ACCOUNTS ====================
+export async function checkIsAuthorizedAdminCloud(user: User | null): Promise<boolean> {
+  if (!user || !user.emailVerified || !user.email) return false;
+  const emailLower = user.email.trim().toLowerCase();
+  if (emailLower === OWNER_EMAIL.toLowerCase()) return true;
+  try {
+    const snap = await getDoc(doc(db, 'adminEmails', emailLower));
+    return snap.exists();
+  } catch {
+    return false;
   }
-  return cred.user;
 }
 
-export async function sendPasswordResetCloud(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email.trim());
+export function subscribeSelfAdminEmailStatus(
+  email: string,
+  onUpdate: (isAuthorized: boolean) => void
+): Unsubscribe {
+  const emailLower = email.trim().toLowerCase();
+  if (!emailLower) {
+    onUpdate(false);
+    return () => {};
+  }
+  if (emailLower === OWNER_EMAIL.toLowerCase()) {
+    onUpdate(true);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, 'adminEmails', emailLower),
+    (snap) => {
+      onUpdate(snap.exists());
+    },
+    () => {
+      onUpdate(false);
+    }
+  );
 }
 
+export function subscribeAuthorizedAdminEmails(
+  onUpdate: (items: AuthorizedAdminEmail[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'adminEmails';
+  const q = query(collection(db, path), limit(50));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: AuthorizedAdminEmail[] = [];
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        list.push({
+          email: String(d.email || docSnap.id).toLowerCase(),
+          name: String(d.name || ''),
+          roleTitle: String(d.roleTitle || 'Authorized Staff'),
+          receiveAlerts: d.receiveAlerts !== false,
+          addedByEmail: String(d.addedByEmail || ''),
+          createdAt: toMillis(d.createdAt),
+        });
+      });
+      list.sort((a, b) => a.email.localeCompare(b.email));
+      onUpdate(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function addAuthorizedAdminEmailCloud(params: {
+  email: string;
+  name: string;
+  roleTitle: string;
+  receiveAlerts: boolean;
+  addedByEmail: string;
+}): Promise<void> {
+  const emailLower = params.email.trim().toLowerCase().slice(0, 160);
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+[.][a-z]{2,}$/.test(emailLower)) {
+    throw new Error('Please enter a valid Google email address.');
+  }
+  const path = `adminEmails/${emailLower}`;
+  const adminRef = doc(db, 'adminEmails', emailLower);
+  const cleanName = params.name.trim().slice(0, 80) || emailLower.split('@')[0];
+  const cleanRole = params.roleTitle.trim().slice(0, 60) || 'Owner & Operator';
+  const cleanAlerts = Boolean(params.receiveAlerts);
+  try {
+    const existingSnap = await getDoc(adminRef);
+    if (existingSnap.exists()) {
+      await updateDoc(adminRef, {
+        name: cleanName,
+        roleTitle: cleanRole,
+        receiveAlerts: cleanAlerts,
+      });
+    } else {
+      await setDoc(adminRef, {
+        email: emailLower,
+        name: cleanName,
+        roleTitle: cleanRole,
+        receiveAlerts: cleanAlerts,
+        addedByEmail: params.addedByEmail.trim().toLowerCase().slice(0, 160),
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function removeAuthorizedAdminEmailCloud(email: string): Promise<void> {
+  const emailLower = email.trim().toLowerCase();
+  if (emailLower === OWNER_EMAIL.toLowerCase()) {
+    throw new Error('The primary owner email cannot be removed.');
+  }
+  const path = `adminEmails/${emailLower}`;
+  try {
+    await deleteDoc(doc(db, 'adminEmails', emailLower));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== LOYALTY & REFERRALS ====================
 export async function findAvailableReferralCodeCloud(
   firstName: string,
   lastName: string,
@@ -292,7 +376,6 @@ export async function findAvailableReferralCodeCloud(
         return candidate;
       }
     } catch {
-      // Skip candidate if denied (e.g., inactive/orphaned code doc)
       continue;
     }
   }
@@ -363,8 +446,8 @@ export async function createLoyaltyProfileCloud(
     referredBy?: string;
   }
 ): Promise<LoyaltyMember> {
-  const firstName = params.firstName.trim().slice(0, 60);
-  const lastName = params.lastName.trim().slice(0, 60);
+  const firstName = (params.firstName.trim() || 'Valued').slice(0, 60);
+  const lastName = (params.lastName.trim() || 'Customer').slice(0, 60);
   const name = `${firstName} ${lastName}`.trim().slice(0, 120);
   const email = params.email.trim().toLowerCase().slice(0, 160);
   const phone = params.phone.trim().slice(0, 30);
@@ -399,7 +482,6 @@ export async function createLoyaltyProfileCloud(
     createdAt: serverTimestamp(),
   });
 
-  // Atomically clear any prior owner deactivation tombstone when the customer signs up again
   batch.delete(doc(db, 'deactivatedAccounts', uid));
 
   try {
@@ -426,63 +508,6 @@ export async function createLoyaltyProfileCloud(
     updatedAt: now,
     source: 'cloud',
   };
-}
-
-export async function signUpLoyaltyWithEmailPasswordCloud(params: {
-  firstName: string;
-  lastName: string;
-  email: string;
-  password: string;
-  phone: string;
-  referredBy?: string;
-}): Promise<{ user: User; member: LoyaltyMember }> {
-  const trimmedEmail = params.email.trim();
-  const fullName = `${params.firstName.trim()} ${params.lastName.trim()}`.trim();
-  let signedUser: User;
-
-  try {
-    const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, params.password);
-    signedUser = cred.user;
-  } catch (createErr) {
-    const code = extractAuthErrorCode(createErr);
-    if (code !== 'auth/email-already-in-use') {
-      throw createErr;
-    }
-
-    // If this email belonged to a previously deleted/deactivated customer, allow clean re-signup
-    let existingCred;
-    try {
-      existingCred = await signInWithEmailAndPassword(auth, trimmedEmail, params.password);
-    } catch {
-      throw createCodedAuthError(
-        'auth/re-signup-password-mismatch',
-        'This email was previously registered. Enter your previous password to re-register, or click Forgot Password to reset it first.'
-      );
-    }
-
-    const existingMemberSnap = await getDoc(doc(db, 'loyaltyMembers', existingCred.user.uid));
-    if (existingMemberSnap.exists()) {
-      await signOut(auth);
-      throw createErr;
-    }
-
-    signedUser = existingCred.user;
-  }
-
-  try {
-    await updateProfile(signedUser, { displayName: fullName });
-  } catch {
-    // Non-fatal if displayName update fails
-  }
-
-  const member = await createLoyaltyProfileCloud(signedUser.uid, {
-    firstName: params.firstName,
-    lastName: params.lastName,
-    email: trimmedEmail,
-    phone: params.phone,
-    referredBy: params.referredBy,
-  });
-  return { user: signedUser, member };
 }
 
 export function subscribeLoyaltyMember(
@@ -543,7 +568,7 @@ export async function lookupReferralCodeCloud(
       valid: false,
       code,
       error:
-        'Please sign in or create a free Driveway Rewards account to apply a referral code.',
+        'Please sign in with Google to apply a referral code.',
     };
   }
   if (!code || code.length < 5) {
@@ -749,7 +774,12 @@ export async function ownerDeleteLoyaltyMemberCloud(
     const normCode = normalizeReferralCodeInput(member.referralCode || '');
     if (normCode.length >= 5 && normCode.length <= 16) {
       const codeRef = doc(db, 'referralCodes', normCode);
-      deleteRefs.set(codeRef.path, codeRef);
+      if (!deleteRefs.has(codeRef.path)) {
+        const codeSnap = await getDoc(codeRef);
+        if (codeSnap.exists() && codeSnap.data()?.ownerUid === member.uid) {
+          deleteRefs.set(codeRef.path, codeRef);
+        }
+      }
     }
 
     const allDeletes = Array.from(deleteRefs.values());
@@ -867,6 +897,28 @@ function mapDocToAppointment(id: string, data: Record<string, unknown>): Appoint
     loyaltyStampAwarded: Boolean(data.loyaltyStampAwarded),
     referrerStampAwarded: Boolean(data.referrerStampAwarded),
     loyaltyRewardRedeemed: Boolean(data.loyaltyRewardRedeemed),
+    depositRequired:
+      typeof data.depositRequired === 'boolean' ? data.depositRequired : undefined,
+    depositAmount:
+      typeof data.depositAmount === 'number' && Number.isFinite(data.depositAmount)
+        ? data.depositAmount
+        : undefined,
+    depositStatus:
+      data.depositStatus !== undefined ? normalizeDepositStatus(data.depositStatus) : undefined,
+    depositPaidAmount:
+      typeof data.depositPaidAmount === 'number' && Number.isFinite(data.depositPaidAmount)
+        ? data.depositPaidAmount
+        : 0,
+    depositPaidAt: data.depositPaidAt ? toMillis(data.depositPaidAt) : null,
+    depositPaymentMethod: normalizeDepositMethod(data.depositPaymentMethod),
+    stripeCheckoutSessionId: String(data.stripeCheckoutSessionId || ''),
+    stripePaymentIntentId: String(data.stripePaymentIntentId || ''),
+    customerPaymentReference: String(data.customerPaymentReference || ''),
+    finalPaymentStatus:
+      data.finalPaymentStatus !== undefined
+        ? normalizeFinalPaymentStatus(data.finalPaymentStatus)
+        : undefined,
+    finalPaymentMethod: String(data.finalPaymentMethod || ''),
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
     source: 'cloud',
@@ -911,7 +963,6 @@ export function subscribePublicBookedSlots(
 export function subscribeSiteBranding(
   onUpdate: (branding: SiteBranding | null) => void
 ): Unsubscribe {
-  const path = 'siteSettings/branding';
   return onSnapshot(
     doc(db, 'siteSettings', 'branding'),
     (docSnap) => {
@@ -950,6 +1001,54 @@ export async function saveSiteBrandingCloud(draft: SiteBranding): Promise<void> 
       mechanicPhotoDataUrl: clean.mechanicPhotoDataUrl || '',
       mechanicName: clean.mechanicName || '',
       mechanicBio: clean.mechanicBio || '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeSitePaymentSettings(
+  onUpdate: (settings: SitePaymentSettings) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'siteSettings', 'payments'),
+    (docSnap) => {
+      if (!docSnap.exists()) {
+        onUpdate(sanitizePaymentSettingsInput(null));
+        return;
+      }
+      const d = docSnap.data();
+      onUpdate(
+        sanitizePaymentSettingsInput({
+          ...(d as Partial<SitePaymentSettings>),
+          updatedAt: d.updatedAt ? toMillis(d.updatedAt) : null,
+        })
+      );
+    },
+    (error) => {
+      console.warn('Site payment settings snapshot warning:', error.message);
+      onUpdate(sanitizePaymentSettingsInput(null));
+    }
+  );
+}
+
+export async function saveSitePaymentSettingsCloud(
+  draft: SitePaymentSettings
+): Promise<void> {
+  const path = 'siteSettings/payments';
+  const clean = sanitizePaymentSettingsInput(draft);
+  try {
+    await setDoc(doc(db, 'siteSettings', 'payments'), {
+      depositEnabled: clean.depositEnabled,
+      defaultDepositAmount: clean.defaultDepositAmount,
+      refundPolicyText: clean.refundPolicyText,
+      venmoEnabled: clean.venmoEnabled,
+      venmoHandle: clean.venmoHandle,
+      zelleEnabled: clean.zelleEnabled,
+      zelleHandle: clean.zelleHandle,
+      cashAppEnabled: clean.cashAppEnabled,
+      cashAppHandle: clean.cashAppHandle,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1113,6 +1212,17 @@ export async function createCloudAppointment(
       loyaltyStampAwarded: false,
       referrerStampAwarded: false,
       loyaltyRewardRedeemed: false,
+      depositRequired: false,
+      depositAmount: 0,
+      depositStatus: 'not_required',
+      depositPaidAmount: 0,
+      depositPaidAt: null,
+      depositPaymentMethod: '',
+      stripeCheckoutSessionId: '',
+      stripePaymentIntentId: '',
+      customerPaymentReference: '',
+      finalPaymentStatus: 'unpaid',
+      finalPaymentMethod: '',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1127,6 +1237,14 @@ export async function createCloudAppointment(
     laborPrice: safeLaborPrice,
     referralCodeUsed: hasValidReferralPair ? sanitized.referralCodeUsed || '' : '',
     referrerUid: hasValidReferralPair ? sanitized.referrerUid || '' : '',
+    depositRequired: false,
+    depositAmount: 0,
+    depositStatus: 'not_required',
+    depositPaidAmount: 0,
+    depositPaidAt: null,
+    depositPaymentMethod: '',
+    finalPaymentStatus: 'unpaid',
+    finalPaymentMethod: '',
     source: 'cloud',
   };
 }
@@ -1149,6 +1267,11 @@ export async function ownerCreateCloudAppointment(
   const docRef = doc(collection(db, 'appointments'));
   const path = `appointments/${docRef.id}`;
   const batch = writeBatch(db);
+
+  const reqDep =
+    allowedStatus === 'Quoted' && (sanitized.depositAmount ?? 25) > 0
+      ? Number(Math.min(sanitized.depositAmount ?? 25, sanitized.totalQuote ?? 25).toFixed(2))
+      : 0;
 
   batch.set(docRef, {
     code: sanitized.code,
@@ -1200,6 +1323,17 @@ export async function ownerCreateCloudAppointment(
     loyaltyStampAwarded: false,
     referrerStampAwarded: false,
     loyaltyRewardRedeemed: false,
+    depositRequired: reqDep > 0,
+    depositAmount: reqDep,
+    depositStatus: reqDep > 0 ? 'unpaid' : 'not_required',
+    depositPaidAmount: 0,
+    depositPaidAt: null,
+    depositPaymentMethod: '',
+    stripeCheckoutSessionId: '',
+    stripePaymentIntentId: '',
+    customerPaymentReference: '',
+    finalPaymentStatus: 'unpaid',
+    finalPaymentMethod: '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -1242,6 +1376,10 @@ export async function ownerSendQuoteCloud(params: {
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
   isOutsideStandardRadius?: boolean;
+  depositRequired?: boolean;
+  depositAmount?: number;
+  existingDepositStatus?: Appointment['depositStatus'];
+  existingDepositPaidAmount?: number;
 }): Promise<void> {
   const path = `appointments/${params.appointmentId}`;
   const payload = buildOwnerQuoteCloudPayload(params);
@@ -1256,6 +1394,101 @@ export async function ownerSendQuoteCloud(params: {
   }
 }
 
+export async function ownerRecordDepositCloud(params: {
+  appointment: Appointment;
+  depositStatus: DepositStatus;
+  depositPaidAmount: number;
+  depositPaymentMethod: DepositPaymentMethod;
+  confirmSlot?: boolean;
+}): Promise<void> {
+  const appt = params.appointment;
+  const path = `appointments/${appt.id}`;
+  const batch = writeBatch(db);
+  const safePaid = Math.max(0, Math.min(4500, Number(params.depositPaidAmount.toFixed(2))));
+  const shouldConfirm = Boolean(params.confirmSlot && normalizeStatus(appt.status) === 'Quoted');
+
+  const updateData: Record<string, unknown> = {
+    depositStatus: params.depositStatus,
+    depositPaidAmount: params.depositStatus === 'paid' ? safePaid : 0,
+    depositPaymentMethod: params.depositPaymentMethod,
+    depositRequired: params.depositStatus !== 'waived' && params.depositStatus !== 'not_required',
+    depositPaidAt: params.depositStatus === 'paid' ? serverTimestamp() : null,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (shouldConfirm) {
+    updateData.status = 'Confirmed';
+  }
+
+  batch.update(doc(db, 'appointments', appt.id), updateData);
+
+  if (shouldConfirm) {
+    const slotId = buildSlotId(appt.date, appt.timeFrame);
+    batch.set(doc(db, 'bookedSlots', slotId), {
+      date: appt.date,
+      timeFrame: appt.timeFrame,
+      appointmentId: appt.id,
+      status: 'Confirmed',
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function ownerRecordFinalPaymentCloud(params: {
+  appointment: Appointment;
+  finalPaymentStatus: FinalPaymentStatus;
+  finalPaymentMethod: string;
+}): Promise<void> {
+  const path = `appointments/${params.appointment.id}`;
+  try {
+    await updateDoc(doc(db, 'appointments', params.appointment.id), {
+      finalPaymentStatus: params.finalPaymentStatus,
+      finalPaymentMethod: params.finalPaymentMethod.trim().slice(0, 40),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function submitCustomerP2pDepositCloud(params: {
+  appointment: Appointment;
+  method: 'venmo' | 'zelle' | 'cashapp';
+  reference: string;
+  adjustments?: CustomerQuoteRemovalResult;
+}): Promise<void> {
+  const appt = params.appointment;
+  const path = `appointments/${appt.id}`;
+  const cleanRef = params.reference.trim().slice(0, 160);
+  const updateData: Record<string, unknown> = {
+    depositStatus: 'pending_verification',
+    depositPaymentMethod: params.method,
+    customerPaymentReference: cleanRef,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (params.adjustments?.hasChanges) {
+    updateData.addons = params.adjustments.addons;
+    updateData.airFilterSupply = params.adjustments.airFilterSupply;
+    updateData.wiperSupply = params.adjustments.wiperSupply;
+    updateData.quoteLineItems = sanitizeQuoteLineItems(params.adjustments.quoteLineItems);
+    updateData.partsQuote = params.adjustments.partsQuote;
+    updateData.totalQuote = params.adjustments.totalQuote;
+  }
+
+  try {
+    await updateDoc(doc(db, 'appointments', appt.id), updateData);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function ownerUpdateStatusCloud(
   appt: Appointment,
   newStatus: AppointmentStatus
@@ -1264,10 +1497,15 @@ export async function ownerUpdateStatusCloud(
   const slotId = buildSlotId(appt.date, appt.timeFrame);
   const batch = writeBatch(db);
 
-  batch.update(doc(db, 'appointments', appt.id), {
+  const updateFields: Record<string, unknown> = {
     status: newStatus,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (newStatus === 'Completed' && appt.finalPaymentStatus !== 'paid') {
+    updateFields.finalPaymentStatus = 'paid';
+  }
+
+  batch.update(doc(db, 'appointments', appt.id), updateFields);
 
   if (newStatus === 'Confirmed' || newStatus === 'En Route' || newStatus === 'Completed') {
     batch.set(doc(db, 'bookedSlots', slotId), {
@@ -1349,8 +1587,8 @@ export async function ownerWipeDatabaseCloud(options?: {
   includeLoyalty?: boolean;
   includeReviews?: boolean;
 }): Promise<void> {
-  const apptSnap = await getDocs(collection(db, 'appointments'));
-  const slotSnap = await getDocs(collection(db, 'bookedSlots'));
+  const apptSnap = await getDocs(query(collection(db, 'appointments'), limit(500)));
+  const slotSnap = await getDocs(query(collection(db, 'bookedSlots'), limit(500)));
 
   const deleteRefs: Array<ReturnType<typeof doc>> = [
     ...apptSnap.docs.map((d) => d.ref),
@@ -1360,13 +1598,15 @@ export async function ownerWipeDatabaseCloud(options?: {
 
   if (options?.includeLoyalty) {
     const [membersSnap, codesSnap] = await Promise.all([
-      getDocs(collection(db, 'loyaltyMembers')),
-      getDocs(collection(db, 'referralCodes')),
+      getDocs(query(collection(db, 'loyaltyMembers'), limit(500))),
+      getDocs(query(collection(db, 'referralCodes'), limit(500))),
     ]);
     for (const mDoc of membersSnap.docs) {
       deactivateUids.push(mDoc.id);
       deleteRefs.push(mDoc.ref);
-      const garageSnap = await getDocs(collection(db, 'loyaltyMembers', mDoc.id, 'garage'));
+      const garageSnap = await getDocs(
+        query(collection(db, 'loyaltyMembers', mDoc.id, 'garage'), limit(100))
+      );
       for (const gDoc of garageSnap.docs) {
         deleteRefs.push(gDoc.ref);
       }
@@ -1377,13 +1617,12 @@ export async function ownerWipeDatabaseCloud(options?: {
   }
 
   if (options?.includeReviews) {
-    const reviewsSnap = await getDocs(collection(db, 'websiteReviews'));
+    const reviewsSnap = await getDocs(query(collection(db, 'websiteReviews'), limit(500)));
     for (const rDoc of reviewsSnap.docs) {
       deleteRefs.push(rDoc.ref);
     }
   }
 
-  // Commit deletes in chunks of 400 to stay safely below Firestore 500-op batch ceiling
   for (let i = 0; i < deleteRefs.length; i += 400) {
     const batch = writeBatch(db);
     for (const ref of deleteRefs.slice(i, i + 400)) {
@@ -1396,7 +1635,6 @@ export async function ownerWipeDatabaseCloud(options?: {
     }
   }
 
-  // Write deactivation tombstones for wiped loyalty accounts
   for (let i = 0; i < deactivateUids.length; i += 400) {
     const batch = writeBatch(db);
     for (const uid of deactivateUids.slice(i, i + 400)) {
@@ -1485,7 +1723,11 @@ export async function rescheduleCloudAppointment(
     const oldSlotId = buildSlotId(appt.date, appt.timeFrame);
     const newSlotId = buildSlotId(newDate, newTimeFrame);
     if (oldSlotId !== newSlotId) {
-      batch.delete(doc(db, 'bookedSlots', oldSlotId));
+      const oldSlotRef = doc(db, 'bookedSlots', oldSlotId);
+      const oldSlotSnap = await getDoc(oldSlotRef);
+      if (oldSlotSnap.exists() && oldSlotSnap.data()?.appointmentId === appt.id) {
+        batch.delete(oldSlotRef);
+      }
     }
     batch.set(doc(db, 'bookedSlots', newSlotId), {
       date: newDate,
@@ -1513,7 +1755,11 @@ export async function cancelCloudAppointment(appt: Appointment): Promise<void> {
 
   if (appt.status === 'Confirmed' || appt.status === 'En Route') {
     const slotId = buildSlotId(appt.date, appt.timeFrame);
-    batch.delete(doc(db, 'bookedSlots', slotId));
+    const slotRef = doc(db, 'bookedSlots', slotId);
+    const slotSnap = await getDoc(slotRef);
+    if (slotSnap.exists() && slotSnap.data()?.appointmentId === appt.id) {
+      batch.delete(slotRef);
+    }
   }
 
   try {
@@ -1672,12 +1918,14 @@ export function subscribeWebsiteReviews(
 }
 
 export async function createWebsiteReviewCloud(
+  uid: string,
   input: ReviewDraftInput
 ): Promise<WebsiteReview> {
   const clean = sanitizeWebsiteReviewInput(input);
   const docRef = doc(collection(db, 'websiteReviews'));
   const path = `websiteReviews/${docRef.id}`;
   const payload = {
+    authorUid: uid,
     reviewerName: clean.reviewerName,
     city: clean.city,
     vehicle: clean.vehicle,
@@ -1701,13 +1949,24 @@ export async function createWebsiteReviewCloud(
   };
 }
 
+export async function ownerDeleteWebsiteReviewCloud(reviewId: string): Promise<void> {
+  const path = `websiteReviews/${reviewId}`;
+  try {
+    await deleteDoc(doc(db, 'websiteReviews', reviewId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function createContactMessageCloud(
+  uid: string,
   input: ContactDraftInput
 ): Promise<ContactMessage> {
   const clean = sanitizeContactMessageInput(input);
   const docRef = doc(collection(db, 'contactMessages'));
   const path = `contactMessages/${docRef.id}`;
   const payload = {
+    senderUid: uid,
     name: clean.name,
     email: clean.email,
     topic: clean.topic,
@@ -1729,4 +1988,46 @@ export async function createContactMessageCloud(
   };
 }
 
+export function subscribeOwnerContactMessages(
+  onUpdate: (messages: ContactMessage[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'contactMessages';
+  const q = query(collection(db, path), limit(200));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: ContactMessage[] = [];
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        list.push({
+          id: docSnap.id,
+          name: String(d.name || ''),
+          email: String(d.email || ''),
+          topic: String(d.topic || 'General Question'),
+          vehicle: String(d.vehicle || ''),
+          message: String(d.message || ''),
+          createdAt: toMillis(d.createdAt),
+        });
+      });
+      list.sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
 
+export async function ownerDeleteContactMessageCloud(messageId: string): Promise<void> {
+  const path = `contactMessages/${messageId}`;
+  try {
+    await deleteDoc(doc(db, 'contactMessages', messageId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

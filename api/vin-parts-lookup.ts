@@ -355,7 +355,7 @@ Return ONLY a single valid JSON object (no markdown commentary outside JSON) wit
 
     try {
       response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           tools: [{ googleSearch: {} }],
@@ -379,7 +379,7 @@ Return ONLY a single valid JSON object (no markdown commentary outside JSON) wit
         );
       try {
         response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-2.5-flash',
           contents: fallbackPrompt,
           config: {
             responseMimeType: 'application/json',
@@ -387,11 +387,11 @@ Return ONLY a single valid JSON object (no markdown commentary outside JSON) wit
         });
       } catch (primaryFallbackErr) {
         console.warn(
-          'Primary fallback model unavailable, retrying with gemini-3.5-flash-lite:',
+          'Primary fallback model unavailable, retrying with gemini-2.5-flash-lite:',
           primaryFallbackErr instanceof Error ? primaryFallbackErr.message : String(primaryFallbackErr)
         );
         response = await ai.models.generateContent({
-          model: 'gemini-3.5-flash-lite',
+          model: 'gemini-2.5-flash-lite',
           contents: fallbackPrompt,
           config: {
             responseMimeType: 'application/json',

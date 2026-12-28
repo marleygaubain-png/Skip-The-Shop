@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  CreditCard,
   Gift,
   Mail,
   MapPin,
@@ -17,16 +18,21 @@ import {
   Tag,
   Trash2,
   Truck,
+  Wallet,
   Wrench,
   XCircle,
 } from 'lucide-react';
 import type {
   Appointment,
   AppointmentStatus,
+  DepositPaymentMethod,
+  DepositStatus,
+  FinalPaymentStatus,
   LoyaltyMember,
   OwnerStatusFilter,
   QuoteLineItems,
   SiteBranding,
+  SitePaymentSettings,
   VinPartsLookupResult,
 } from '../../types/booking';
 import {
@@ -40,6 +46,10 @@ import {
   sanitizeQuoteLineItems,
 } from '../../utils/bookingLogic';
 import { WIPER_SIZE_OPTIONS, ZERO_LABOR_ADDONS } from '../../utils/constants';
+import {
+  computeEffectiveDepositAmount,
+  resolveAppointmentDepositState,
+} from '../../utils/depositLogic';
 import {
   computeLoyaltyDiscounts,
   findMemberForAppointment,
@@ -73,7 +83,7 @@ interface OwnerDispatchTabProps {
   appointments: Appointment[];
   loyaltyMembers: LoyaltyMember[];
   siteBranding: SiteBranding;
-  ownerAuthToken?: string;
+  paymentSettings: SitePaymentSettings;
   getFirebaseIdToken?: (forceRefresh?: boolean) => Promise<string | undefined>;
   emailServiceStatus?: EmailServiceStatus;
   highlightAppointmentId: string | null;
@@ -84,6 +94,8 @@ interface OwnerDispatchTabProps {
     totalQuote: number;
     quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
+    depositRequired: boolean;
+    depositAmount: number;
     travelZoneId?: TravelZoneId | null;
     isCustomQuote?: boolean;
     distanceMiles: number | null;
@@ -94,6 +106,18 @@ interface OwnerDispatchTabProps {
     finalTravelFee: number;
     travelFeeWaived: boolean;
     isOutsideStandardRadius: boolean;
+  }) => Promise<void>;
+  onRecordDeposit: (params: {
+    appointment: Appointment;
+    depositStatus: DepositStatus;
+    depositPaidAmount: number;
+    depositPaymentMethod: DepositPaymentMethod;
+    confirmSlot?: boolean;
+  }) => Promise<void>;
+  onRecordFinalPayment: (params: {
+    appointment: Appointment;
+    finalPaymentStatus: FinalPaymentStatus;
+    finalPaymentMethod: string;
   }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;
   onAwardLoyaltyStamp: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
@@ -135,12 +159,28 @@ function statusBadgeClass(status: AppointmentStatus): string {
   }
 }
 
+function depositBadgeClass(tone: 'emerald' | 'amber' | 'crimson' | 'slate'): string {
+  switch (tone) {
+    case 'emerald':
+      return 'bg-emerald-100 text-emerald-950 border-emerald-300';
+    case 'amber':
+      return 'bg-amber-100 text-amber-950 border-amber-400';
+    case 'crimson':
+      return 'bg-red-100 text-red-950 border-red-300';
+    default:
+      return 'bg-slate-100 text-slate-700 border-slate-300';
+  }
+}
+
 interface DispatchCardProps {
   appt: Appointment;
+  paymentSettings: SitePaymentSettings;
   matchedMember: LoyaltyMember | null;
   matchedReferrer: LoyaltyMember | null;
   highlighted: boolean;
   onSendQuote: OwnerDispatchTabProps['onSendQuote'];
+  onRecordDeposit: OwnerDispatchTabProps['onRecordDeposit'];
+  onRecordFinalPayment: OwnerDispatchTabProps['onRecordFinalPayment'];
   onUpdateStatus: OwnerDispatchTabProps['onUpdateStatus'];
   onAwardLoyaltyStamp: OwnerDispatchTabProps['onAwardLoyaltyStamp'];
   onAwardReferrerStamp: OwnerDispatchTabProps['onAwardReferrerStamp'];
@@ -152,10 +192,13 @@ interface DispatchCardProps {
 
 function DispatchBookingCard({
   appt,
+  paymentSettings,
   matchedMember,
   matchedReferrer,
   highlighted,
   onSendQuote,
+  onRecordDeposit,
+  onRecordFinalPayment,
   onUpdateStatus,
   onAwardLoyaltyStamp,
   onAwardReferrerStamp,
@@ -181,14 +224,27 @@ function DispatchBookingCard({
     createDefaultQuoteLineItems(appt)
   );
   const [mechanicNote, setMechanicNote] = useState<string>(appt.mechanicNote || '');
+
+  // Deposit configuration per quote (defaults to site paymentSettings unless already configured on appt)
+  const [depositRequiredInput, setDepositRequiredInput] = useState<boolean>(() =>
+    appt.depositRequired !== undefined
+      ? appt.depositRequired
+      : paymentSettings.depositEnabled
+  );
+  const [depositAmountInput, setDepositAmountInput] = useState<string>(() =>
+    appt.depositAmount !== undefined && appt.depositRequired !== undefined
+      ? String(appt.depositAmount)
+      : String(paymentSettings.defaultDepositAmount)
+  );
+
   const [savingQuote, setSavingQuote] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [recordingPayment, setRecordingPayment] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [awardingAction, setAwardingAction] = useState<string | null>(null);
   const [copiedVin, setCopiedVin] = useState(false);
   const [copiedSms, setCopiedSms] = useState(false);
 
-  // Sync draft inputs if backend appointment updates externally
   useEffect(() => {
     const syncedTravel = resolveAppointmentTravelFields(appt);
     setLaborInput(String(appt.laborPrice ?? (appt.packageType === 'Basic Service' ? 35 : 50)));
@@ -200,6 +256,16 @@ function DispatchBookingCard({
     );
     setQuoteLineItems(createDefaultQuoteLineItems(appt));
     setMechanicNote(appt.mechanicNote || '');
+    setDepositRequiredInput(
+      appt.depositRequired !== undefined
+        ? appt.depositRequired
+        : paymentSettings.depositEnabled
+    );
+    setDepositAmountInput(
+      appt.depositAmount !== undefined && appt.depositRequired !== undefined
+        ? String(appt.depositAmount)
+        : String(paymentSettings.defaultDepositAmount)
+    );
   }, [
     appt.id,
     appt.laborPrice,
@@ -211,6 +277,10 @@ function DispatchBookingCard({
     appt.mechanicNote,
     appt.packageType,
     appt.partsOption,
+    appt.depositRequired,
+    appt.depositAmount,
+    paymentSettings.depositEnabled,
+    paymentSettings.defaultDepositAmount,
   ]);
 
   const parsedLabor = Math.max(0, Math.min(500, parseFloat(laborInput) || 0));
@@ -237,6 +307,20 @@ function DispatchBookingCard({
     parsedParts,
     travelBreakdown.finalTravelFee
   );
+
+  const parsedConfiguredDeposit = Math.max(0, Math.min(500, parseFloat(depositAmountInput) || 0));
+  const effectiveQuoteDeposit = computeEffectiveDepositAmount({
+    totalQuote: liveTotal,
+    configuredDepositAmount: parsedConfiguredDeposit,
+    depositRequired: depositRequiredInput,
+  });
+  const effectiveDepositRequired = depositRequiredInput && effectiveQuoteDeposit > 0;
+
+  const depositState = resolveAppointmentDepositState(appt, {
+    defaultDepositAmount: paymentSettings.defaultDepositAmount,
+    defaultDepositEnabled: paymentSettings.depositEnabled,
+  });
+
   const vehicleTitle = `${appt.year} ${appt.make} ${appt.model}`.trim() || 'Vehicle';
   const phoneDigits = normalizePhone(appt.phone);
 
@@ -252,6 +336,8 @@ function DispatchBookingCard({
     travelFeeWaived: travelBreakdown.travelFeeWaived,
     zoneId: travelBreakdown.zoneId,
     isCustomQuote: travelBreakdown.isCustomQuote,
+    depositRequired: effectiveDepositRequired,
+    depositAmount: effectiveQuoteDeposit,
     mechanicNote,
   };
   const smsBody = buildQuoteSmsBody(smsTemplateParams);
@@ -336,6 +422,8 @@ function DispatchBookingCard({
         totalQuote: liveTotal,
         quoteLineItems: sanitizedItems,
         mechanicNote,
+        depositRequired: effectiveDepositRequired,
+        depositAmount: effectiveQuoteDeposit,
         travelZoneId: travelBreakdown.zoneId,
         isCustomQuote: travelBreakdown.isCustomQuote,
         distanceMiles: null,
@@ -351,7 +439,7 @@ function DispatchBookingCard({
       const msg =
         err instanceof Error && err.message
           ? err.message
-          : 'Could not send quote to Firestore. Verify Owner Google Sign-In is connected at the top and try again.';
+          : 'Could not send quote to Firestore. Verify Owner Google Sign-In is connected and try again.';
       setQuoteError(msg);
       onShowToast(msg, 'error');
     } finally {
@@ -368,11 +456,65 @@ function DispatchBookingCard({
       const msg =
         err instanceof Error && err.message
           ? err.message
-          : 'Could not update appointment status. Verify Owner Google Sign-In is connected at the top and try again.';
+          : 'Could not update appointment status. Verify Owner Google Sign-In is connected and try again.';
       setQuoteError(msg);
       onShowToast(msg, 'error');
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleQuickDepositRecord = async (params: {
+    depositStatus: DepositStatus;
+    depositPaidAmount: number;
+    depositPaymentMethod: DepositPaymentMethod;
+    confirmSlot?: boolean;
+    toastMsg: string;
+  }) => {
+    setRecordingPayment(true);
+    try {
+      await onRecordDeposit({
+        appointment: appt,
+        depositStatus: params.depositStatus,
+        depositPaidAmount: params.depositPaidAmount,
+        depositPaymentMethod: params.depositPaymentMethod,
+        confirmSlot: params.confirmSlot,
+      });
+      onShowToast(params.toastMsg);
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'Could not update deposit record.',
+        'error'
+      );
+    } finally {
+      setRecordingPayment(false);
+    }
+  };
+
+  const handleQuickFinalPayment = async (
+    finalPaymentStatus: FinalPaymentStatus,
+    finalPaymentMethod: string
+  ) => {
+    setRecordingPayment(true);
+    try {
+      await onRecordFinalPayment({
+        appointment: appt,
+        finalPaymentStatus,
+        finalPaymentMethod,
+      });
+      onShowToast(
+        finalPaymentStatus === 'paid'
+          ? `Marked remaining balance paid in full (${finalPaymentMethod})!`
+          : 'Marked final balance unpaid.',
+        finalPaymentStatus === 'paid' ? 'success' : 'info'
+      );
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'Could not update final payment status.',
+        'error'
+      );
+    } finally {
+      setRecordingPayment(false);
     }
   };
 
@@ -399,6 +541,18 @@ function DispatchBookingCard({
             >
               {normStatus}
             </span>
+            {(normStatus !== 'Estimate Requested' ||
+              depositState.isPaid ||
+              depositState.isPendingVerification) && (
+              <span
+                className={`text-xs font-extrabold px-2.5 py-1 rounded-md border inline-flex items-center gap-1 tabular-nums ${depositBadgeClass(
+                  depositState.badgeTone
+                )}`}
+              >
+                <CreditCard className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{depositState.badgeLabel}</span>
+              </span>
+            )}
             {travelBreakdown.zoneId && (
               <span
                 className={`text-xs font-bold px-2.5 py-1 rounded-md border tabular-nums ${
@@ -497,6 +651,46 @@ function DispatchBookingCard({
 
       {/* Middle 2-Column Specs & Package Grid */}
       <div className="p-4 sm:p-6 space-y-5">
+        {/* Pending P2P Verification Alert Banner */}
+        {depositState.isPendingVerification && (
+          <div
+            role="status"
+            className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="space-y-1">
+              <p className="text-xs sm:text-sm font-extrabold text-amber-950 flex items-center gap-1.5">
+                <Wallet className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                <span>
+                  Customer Reported ${formatCurrency(depositState.depositAmount)} Deposit via{' '}
+                  {depositState.depositMethodLabel || 'Transfer'} — Verify &amp; Lock Slot
+                </span>
+              </p>
+              {appt.customerPaymentReference && (
+                <p className="text-xs text-amber-900">
+                  <strong>Customer Transfer Note / Handle:</strong> {appt.customerPaymentReference}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={recordingPayment}
+              onClick={() =>
+                void handleQuickDepositRecord({
+                  depositStatus: 'paid',
+                  depositPaidAmount: depositState.depositAmount,
+                  depositPaymentMethod: appt.depositPaymentMethod || 'manual_owner',
+                  confirmSlot: true,
+                  toastMsg: `Verified $${formatCurrency(depositState.depositAmount)} deposit & locked ${appt.date} @ ${appt.timeFrame}!`,
+                })
+              }
+              className="inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shrink-0 transition-colors"
+            >
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              <span>Verify Deposit &amp; Confirm Slot</span>
+            </button>
+          </div>
+        )}
+
         <div className="grid md:grid-cols-2 gap-4">
           {/* Vehicle & Specs Box */}
           <div className="bg-offwhite rounded-xl p-4 border border-slate-200 space-y-2.5">
@@ -703,6 +897,103 @@ function DispatchBookingCard({
             onMechanicNoteChange={setMechanicNote}
           />
 
+          {/* Per-Quote Slot Deposit Requirement Controls */}
+          <div className="rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CreditCard className="w-4 h-4 text-crimson" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-extrabold text-navy">
+                  Slot Deposit Required to Confirm Quote
+                </span>
+                {depositState.isPaid && (
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300">
+                    Already Paid (${formatCurrency(depositState.depositPaidAmount)})
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-600">
+                {effectiveDepositRequired ? (
+                  <>
+                    Customer pays{' '}
+                    <strong className="text-navy tabular-nums">
+                      ${formatCurrency(effectiveQuoteDeposit)}
+                    </strong>{' '}
+                    online via Stripe Checkout to lock {appt.date} @ {appt.timeFrame} · Remaining
+                    driveway balance:{' '}
+                    <strong className="text-navy tabular-nums">
+                      ${formatCurrency(Math.max(0, liveTotal - effectiveQuoteDeposit))}
+                    </strong>
+                  </>
+                ) : (
+                  'Deposit waived on this quote — customer can confirm slot in one tap with $0 upfront.'
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDepositRequiredInput(true);
+                  setDepositAmountInput(String(paymentSettings.defaultDepositAmount || 25));
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
+                  depositRequiredInput &&
+                  Number(depositAmountInput) === (paymentSettings.defaultDepositAmount || 25)
+                    ? 'bg-navy text-white border-navy'
+                    : 'bg-offwhite hover:bg-slate-200 text-navy border-slate-300'
+                }`}
+              >
+                ${paymentSettings.defaultDepositAmount || 25} Standard
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDepositRequiredInput(true);
+                  setDepositAmountInput('50');
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
+                  depositRequiredInput && Number(depositAmountInput) === 50
+                    ? 'bg-navy text-white border-navy'
+                    : 'bg-offwhite hover:bg-slate-200 text-navy border-slate-300'
+                }`}
+              >
+                $50 Parts Hold
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDepositRequiredInput(false);
+                  setDepositAmountInput('0');
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors ${
+                  !depositRequiredInput || Number(depositAmountInput) === 0
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-offwhite hover:bg-slate-200 text-slate-700 border-slate-300'
+                }`}
+              >
+                $0 Waive
+              </button>
+              <div className="inline-flex items-center gap-1 bg-offwhite border border-slate-300 rounded-lg px-2 py-1">
+                <span className="text-xs font-bold text-slate-500">$</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={500}
+                  step="1"
+                  aria-label="Custom deposit amount"
+                  value={depositRequiredInput ? depositAmountInput : '0'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDepositAmountInput(val);
+                    setDepositRequiredInput((parseFloat(val) || 0) > 0);
+                  }}
+                  className="w-16 bg-transparent text-xs font-mono font-extrabold text-navy focus:outline-none tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
           {quoteError && (
             <div
               role="alert"
@@ -772,6 +1063,8 @@ function DispatchBookingCard({
                   laborPrice: parsedLabor,
                   partsQuote: parsedParts,
                   quoteLineItems: sanitizeQuoteLineItems(quoteLineItems),
+                  depositRequired: effectiveDepositRequired,
+                  depositAmount: effectiveQuoteDeposit,
                   mechanicNote,
                   zoneId: travelBreakdown.zoneId,
                   isCustomQuote: travelBreakdown.isCustomQuote,
@@ -787,6 +1080,119 @@ function DispatchBookingCard({
             </button>
           </div>
         </div>
+
+        {/* Deposit & Driveway Balance Tracking Strip */}
+        {(normStatus === 'Quoted' ||
+          normStatus === 'Confirmed' ||
+          normStatus === 'En Route' ||
+          normStatus === 'Completed' ||
+          depositState.isPaid) && (
+          <div className="rounded-xl bg-offwhite border border-slate-200 px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-extrabold text-navy flex items-center gap-1.5">
+                <Wallet className="w-4 h-4 text-crimson" aria-hidden="true" />
+                <span>Payments:</span>
+              </span>
+              <span className="font-semibold text-slate-700 tabular-nums">
+                Total:{' '}
+                <strong className="text-navy">${formatCurrency(depositState.effectiveTotal)}</strong>
+              </span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span className="font-semibold text-slate-700 tabular-nums">
+                Deposit Paid:{' '}
+                <strong className={depositState.isPaid ? 'text-emerald-700' : 'text-slate-700'}>
+                  ${formatCurrency(depositState.depositPaidAmount)}
+                </strong>
+                {depositState.depositMethodLabel ? ` (${depositState.depositMethodLabel})` : ''}
+              </span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span className="font-semibold text-slate-700 tabular-nums">
+                Driveway Balance Due:{' '}
+                <strong
+                  className={
+                    depositState.remainingBalance === 0 ? 'text-emerald-700' : 'text-crimson'
+                  }
+                >
+                  ${formatCurrency(depositState.remainingBalance)}
+                </strong>
+                {depositState.finalPaymentStatus === 'paid' && depositState.finalPaymentMethod
+                  ? ` (Paid — ${depositState.finalPaymentMethod})`
+                  : ''}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {normStatus === 'Quoted' &&
+                !depositState.isPaid &&
+                !depositState.isWaived &&
+                depositState.depositAmount > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={recordingPayment}
+                      onClick={() =>
+                        void handleQuickDepositRecord({
+                          depositStatus: 'paid',
+                          depositPaidAmount: depositState.depositAmount,
+                          depositPaymentMethod: appt.depositPaymentMethod || 'manual_owner',
+                          confirmSlot: true,
+                          toastMsg: `Recorded $${formatCurrency(depositState.depositAmount)} deposit & confirmed slot!`,
+                        })
+                      }
+                      className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-extrabold px-3 py-1.5 rounded-lg transition-colors"
+                    >
+                      Mark ${formatCurrency(depositState.depositAmount)} Deposit Paid &amp; Confirm
+                    </button>
+                    <button
+                      type="button"
+                      disabled={recordingPayment}
+                      onClick={() =>
+                        void handleQuickDepositRecord({
+                          depositStatus: 'waived',
+                          depositPaidAmount: 0,
+                          depositPaymentMethod: 'manual_owner',
+                          confirmSlot: false,
+                          toastMsg: 'Deposit waived for this quote.',
+                        })
+                      }
+                      className="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold px-3 py-1.5 rounded-lg transition-colors"
+                    >
+                      Waive Deposit
+                    </button>
+                  </>
+                )}
+
+              {(normStatus === 'Confirmed' ||
+                normStatus === 'En Route' ||
+                normStatus === 'Completed') &&
+                (depositState.finalPaymentStatus !== 'paid' ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={recordingPayment}
+                      onClick={() => void handleQuickFinalPayment('paid', 'Card / Tap-to-Pay')}
+                      className="bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-extrabold px-3 py-1.5 rounded-lg transition-colors"
+                    >
+                      Mark Balance Paid (Card)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={recordingPayment}
+                      onClick={() => void handleQuickFinalPayment('paid', 'Cash / Transfer')}
+                      className="bg-white hover:bg-slate-100 border border-slate-300 text-navy font-bold px-3 py-1.5 rounded-lg transition-colors"
+                    >
+                      Mark Paid (Cash / P2P)
+                    </button>
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-emerald-800 font-extrabold bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                    <span>Paid in Full</span>
+                  </span>
+                ))}
+            </div>
+          </div>
+        )}
 
         {/* Quick Status Controls & Delete */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
@@ -1010,11 +1416,13 @@ export function OwnerDispatchTab({
   appointments,
   loyaltyMembers,
   siteBranding,
-  ownerAuthToken,
+  paymentSettings,
   getFirebaseIdToken,
   emailServiceStatus,
   highlightAppointmentId,
   onSendQuote,
+  onRecordDeposit,
+  onRecordFinalPayment,
   onUpdateStatus,
   onAwardLoyaltyStamp,
   onAwardReferrerStamp,
@@ -1035,7 +1443,6 @@ export function OwnerDispatchTab({
     [appointments, statusFilter, searchQuery]
   );
 
-  // If jumped to from Schedule tab, reset filter if the card isn't visible under current filter
   useEffect(() => {
     if (!highlightAppointmentId) return;
     const isVisible = filtered.some((a) => a.id === highlightAppointmentId);
@@ -1165,10 +1572,13 @@ export function OwnerDispatchTab({
             <DispatchBookingCard
               key={appt.id}
               appt={appt}
+              paymentSettings={paymentSettings}
               matchedMember={findMemberForAppointment(appt, loyaltyMembers)}
               matchedReferrer={findReferrerForAppointment(appt, loyaltyMembers)}
               highlighted={highlightAppointmentId === appt.id}
               onSendQuote={onSendQuote}
+              onRecordDeposit={onRecordDeposit}
+              onRecordFinalPayment={onRecordFinalPayment}
               onUpdateStatus={onUpdateStatus}
               onAwardLoyaltyStamp={onAwardLoyaltyStamp}
               onAwardReferrerStamp={onAwardReferrerStamp}
@@ -1184,7 +1594,6 @@ export function OwnerDispatchTab({
       <QuoteEmailModal
         payload={emailPreviewPayload}
         siteBranding={siteBranding}
-        ownerAuthToken={ownerAuthToken}
         getFirebaseIdToken={getFirebaseIdToken}
         emailServiceStatus={emailServiceStatus}
         onClose={() => setEmailPreviewPayload(null)}

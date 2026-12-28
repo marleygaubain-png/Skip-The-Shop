@@ -13,26 +13,19 @@ export interface SendCustomerEmailResult {
 }
 
 export async function fetchEmailServiceStatus(
-  ownerAuthToken: string,
   firebaseIdToken?: string
 ): Promise<EmailServiceStatus> {
-  if (!ownerAuthToken && !firebaseIdToken) {
+  if (!firebaseIdToken) {
     return { checked: true, configured: false, provider: null };
-  }
-  const headers: Record<string, string> = {};
-  if (ownerAuthToken) {
-    headers.Authorization = `Bearer ${ownerAuthToken}`;
-  } else if (firebaseIdToken) {
-    headers.Authorization = `Bearer ${firebaseIdToken}`;
-  }
-  if (firebaseIdToken) {
-    headers['X-Firebase-Id-Token'] = firebaseIdToken;
   }
   try {
     const res = await fetch('/api/send-email', {
       method: 'GET',
       cache: 'no-store',
-      headers,
+      headers: {
+        Authorization: `Bearer ${firebaseIdToken}`,
+        'X-Firebase-Id-Token': firebaseIdToken,
+      },
     });
     if (!res.ok) {
       return { checked: true, configured: false, provider: null };
@@ -52,7 +45,6 @@ export async function fetchEmailServiceStatus(
 }
 
 export async function sendCustomerEmailViaApi(params: {
-  ownerAuthToken: string;
   firebaseIdToken?: string;
   to: string;
   subject: string;
@@ -65,10 +57,10 @@ export async function sendCustomerEmailViaApi(params: {
       sent: false,
       configured: true,
       provider: null,
-      error: 'No email address is saved on this booking.',
+      error: 'No email address is saved on this record.',
     };
   }
-  if (!params.ownerAuthToken && !params.firebaseIdToken) {
+  if (!params.firebaseIdToken) {
     return {
       sent: false,
       configured: false,
@@ -77,29 +69,21 @@ export async function sendCustomerEmailViaApi(params: {
     };
   }
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (params.ownerAuthToken) {
-    headers.Authorization = `Bearer ${params.ownerAuthToken}`;
-  } else if (params.firebaseIdToken) {
-    headers.Authorization = `Bearer ${params.firebaseIdToken}`;
-  }
-  if (params.firebaseIdToken) {
-    headers['X-Firebase-Id-Token'] = params.firebaseIdToken;
-  }
-
   try {
     const res = await fetch('/api/send-email', {
       method: 'POST',
       cache: 'no-store',
-      headers,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.firebaseIdToken}`,
+        'X-Firebase-Id-Token': params.firebaseIdToken,
+      },
       body: JSON.stringify({
         to: cleanTo,
         subject: params.subject,
         html: params.html,
         plainText: params.plainText,
-        firebaseIdToken: params.firebaseIdToken || undefined,
+        firebaseIdToken: params.firebaseIdToken,
       }),
     });
 

@@ -8,7 +8,7 @@ import {
   parseNominatimResults,
   parsePhotonFeatures,
   rankAndDedupeSuggestions,
-} from './address-suggest';
+} from '../api/address-suggest.ts';
 
 test('normalizeUsState converts full names and preserves 2-letter abbreviations', () => {
   assert.equal(normalizeUsState('Utah'), 'UT');

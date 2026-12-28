@@ -521,6 +521,27 @@ export function AccountingReceiptModal({
                           ${formatCurrency(record.grandTotal)}
                         </span>
                       </div>
+                      {record.depositPaid > 0 && (
+                        <div className="flex justify-between px-3.5 py-2 border-t border-slate-200 bg-emerald-50 text-emerald-950">
+                          <span className="font-semibold">
+                            Deposit Paid
+                            {record.depositMethodLabel ? ` (${record.depositMethodLabel})` : ''}
+                          </span>
+                          <span className="font-mono font-bold tabular-nums">
+                            -${formatCurrency(record.depositPaid)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex justify-between px-3.5 py-2.5 border-t border-slate-200 bg-slate-50">
+                        <span className="font-extrabold text-slate-900">
+                          {record.finalPaymentStatus === 'paid'
+                            ? 'Balance Due (Paid)'
+                            : 'Remaining Balance'}
+                        </span>
+                        <span className="font-mono font-extrabold text-slate-900 tabular-nums">
+                          ${formatCurrency(record.remainingBalance)}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>

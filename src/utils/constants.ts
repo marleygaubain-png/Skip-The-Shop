@@ -4,9 +4,6 @@ export { TRAVEL_ZONES, siteConfig } from '../config/siteConfig';
 export const BRAND_LOGO_URL =
   '/assets/aistudio/Gemini_Generated_Image_aki6utaki6utaki6_376eb302.png';
 
-export const INTRO_VIDEO_URL =
-  '/assets/aistudio/gemini_generated_video_e26efbfb_d771cd49.mp4';
-
 export const BUSINESS_NAME = 'Skip The Shop L.L.C.';
 export const BUSINESS_WEBSITE_URL = 'https://www.skiptheshop.site';
 export const BUSINESS_WEBSITE_DISPLAY = 'www.skiptheshop.site';
@@ -240,9 +237,9 @@ export const ZERO_LABOR_ADDONS = [
 
 export const FAQ_ITEMS = [
   {
-    question: 'How am I notified when my final quote is ready, and how do I confirm?',
+    question: 'How am I notified when my final quote is ready, and how does the $25 slot deposit work?',
     answer:
-      'Once we verify your vehicle oil capacity, compatible filter (including any brand or OEM preferences you requested), and service zone, we prepare your itemized Labor + Parts + Flat Travel quote. Signed-in customers see live updates right inside My Appointments, and we can also send your quote via SMS or email if requested, so you can Confirm or Decline with zero pressure.',
+      'Requesting an estimate is $0 upfront. Once we verify your vehicle oil capacity, compatible filter (including any brand or OEM preferences you requested), and service zone, we send your itemized Labor + Parts + Flat Travel quote via email and live inside My Appointments. When you are ready to lock in your hourly arrival window, you pay a $25.00 slot-reservation deposit online via Stripe Checkout (Credit/Debit Card, Apple Pay, Google Pay, or Cash App Pay). Your $25.00 deposit is credited 100% toward your total bill (and is refundable if cancelled or rescheduled at least 24 hours in advance), with the remaining balance due only after service is complete.',
   },
   {
     question: "What's the difference between the $35 Basic Service and $50 Full Service Package?",
@@ -252,7 +249,7 @@ export const FAQ_ITEMS = [
   {
     question: 'What hourly appointment times are available?',
     answer:
-      'We offer hourly arrival windows on the hour from 8:00 AM through 5:00 PM. Confirmed bookings automatically reserve that hour to help prevent double-booking. If your plans change, you can request a new date or open hourly slot inside My Appointments.',
+      'We offer hourly arrival windows on the hour from 8:00 AM through 5:00 PM. Confirmed bookings automatically reserve that hour to prevent double-booking. If your plans change, you can reschedule to a new date or open hourly slot inside My Appointments.',
   },
   {
     question: 'Can I provide my own parts, or request specific oil & filter brands (including OEM)?',
@@ -260,9 +257,9 @@ export const FAQ_ITEMS = [
       'Yes! You can either provide your own oil, oil filter, air filter, or wiper blades and pay ONLY the flat $35.00 or $50.00 service fee (plus any Zone 2 +$20 or Zone 3 custom flat travel fee if outside Zone 1), OR have our mechanic supply the parts and choose preferred top brands (or OEM parts) during booking. Please note that brand and OEM requests are preferences only and are not guaranteed—final availability depends on local parts supply for your vehicle and will be confirmed in your quote.',
   },
   {
-    question: 'Are you licensed & insured, and how do you keep my driveway clean?',
+    question: 'Are you licensed & insured, and what payment methods do you accept?',
     answer:
-      'Yes! Skip The Shop L.L.C. is licensed and insured. We use protective ground mats, commercial catch containers, and clean up thoroughly after every job to keep your driveway clean, haul away all used oil for proper recycling, and accept cash, cards, Venmo, or Zelle once the service is complete.',
+      'Yes! Skip The Shop L.L.C. is licensed and insured. We use protective ground mats, commercial catch containers, and clean up thoroughly after every job to keep your driveway spotless and haul away all used oil for proper recycling. Slot deposits ($25.00) are paid securely online via Stripe Checkout (Cards, Apple Pay, Google Pay, Cash App Pay), and your remaining balance after service can be paid by card, cash, Venmo, or Zelle.',
   },
   {
     question: 'How does flat-zone mobile travel pricing work?',

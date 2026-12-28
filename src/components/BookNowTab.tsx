@@ -7,18 +7,19 @@ import {
   Car,
   Check,
   CheckCircle2,
+  ExternalLink,
   Gauge,
   Gift,
   Loader2,
-  Lock,
   MapPin,
   ScanLine,
   Search,
+  ShieldCheck,
   Sparkles,
   Tag,
-  UserPlus,
   Wrench,
 } from 'lucide-react';
+import { isEmbeddedPreviewIframe } from '../firebase';
 import type {
   AddressSuggestion,
   Appointment,
@@ -116,13 +117,13 @@ interface BookNowTabProps {
   pendingApplyReward: boolean;
   onClearPendingReward: () => void;
   onLookupReferralCode: (rawCode: string) => Promise<ReferralCodeLookupResult>;
-  onOpenLoyaltyAuth: (mode: 'signin' | 'signup') => void;
-  onSignInWithGoogle: () => void;
+  onSignInWithGoogle: () => Promise<void> | void;
+  authPopupFallbackNeeded?: boolean;
   browserNotifPermission: NotificationPermission | 'unsupported';
   onRequestBrowserAlerts: () => void;
   onCreateAppointment: (
     draft: Omit<Appointment, 'id'>,
-    options?: { saveVehicleToGarage?: boolean }
+    options?: { saveVehicleToGarage?: boolean; pendingReferralCode?: string }
   ) => Promise<Appointment>;
   onOutsideRadiusBlocked?: (result: ServiceRadiusResult) => void;
   onSwitchTab: (tab: TabKey) => void;
@@ -149,7 +150,8 @@ export function BookNowTab({
   pendingApplyReward,
   onClearPendingReward,
   onLookupReferralCode,
-  onOpenLoyaltyAuth,
+  onSignInWithGoogle,
+  authPopupFallbackNeeded = false,
   browserNotifPermission,
   onRequestBrowserAlerts,
   onCreateAppointment,
@@ -970,15 +972,6 @@ export function BookNowTab({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
-    if (!isSignedIn) {
-      onShowToast(
-        'Please create a free account or sign in below to submit your appointment request.',
-        'info'
-      );
-      section5Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-
     const cleanZip = zipCode.replace(/\D/g, '').slice(0, 5);
     const composedAddress = composeServiceAddress({
       streetAddress,
@@ -1062,7 +1055,11 @@ export function BookNowTab({
       return;
     }
 
-    setSubmittingLabel('Submitting Request...');
+    setSubmittingLabel(
+      isSignedIn
+        ? 'Submitting Request...'
+        : 'Signing In with Google & Submitting Request...'
+    );
 
     const travelBreakdown = calculateZoneTravelFee({
       zoneId: zoneCheck.zoneId,
@@ -1126,6 +1123,17 @@ export function BookNowTab({
       customerDeclineNote: '',
       status: 'Estimate Requested',
       quoteUpdatedAt: null,
+      depositRequired: false,
+      depositAmount: 0,
+      depositStatus: 'not_required',
+      depositPaidAmount: 0,
+      depositPaidAt: null,
+      depositPaymentMethod: '',
+      stripeCheckoutSessionId: '',
+      stripePaymentIntentId: '',
+      customerPaymentReference: '',
+      finalPaymentStatus: 'unpaid',
+      finalPaymentMethod: '',
       applyLoyaltyReward:
         applyLoyaltyReward && Boolean(loyaltyMember && loyaltyMember.availableRewards > 0),
       referralCodeUsed: isSignedIn && !isReturning ? appliedReferral?.code || '' : '',
@@ -1140,6 +1148,10 @@ export function BookNowTab({
     try {
       const saved = await onCreateAppointment(draft, {
         saveVehicleToGarage: Boolean(saveVehicleToGarage && !vehicleAlreadyInGarage),
+        pendingReferralCode:
+          !isSignedIn && !isReturning && referralCodeInput.trim()
+            ? referralCodeInput.trim()
+            : undefined,
       });
       setConfirmedAppt(saved);
       onClearGaragePrefill();
@@ -1153,7 +1165,11 @@ export function BookNowTab({
               phone: loyaltyMember.phone,
               email: loyaltyMember.email,
             }
-          : undefined
+          : {
+              customerName: saved.customerName,
+              phone: saved.phone,
+              email: saved.email,
+            }
       );
       setVinStatus(null);
       lastAutoDecodedVinRef.current = '';
@@ -1213,29 +1229,16 @@ export function BookNowTab({
               <div>
                 <p className="inline-flex items-center gap-1.5 text-emerald-700 text-xs font-bold">
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  <span>
-                    {confirmedAppt.source === 'cloud'
-                      ? 'Request Sent · Live Quote Updates Active'
-                      : 'Saved on This Device · Sign In Below to Send Live'}
-                  </span>
+                  <span>Request Sent · $0.00 Charged Today · Live Quote Updates Active</span>
                 </p>
                 <h3 className="font-slab text-2xl font-extrabold text-navy mt-0.5">
-                  {confirmedAppt.source === 'cloud'
-                    ? "We're Preparing Your Itemized Quote!"
-                    : 'Estimate Request Saved!'}
+                  We&apos;re Preparing Your Itemized Quote!
                 </h3>
                 <p className="text-sm text-slate-600">
-                  {confirmedAppt.source === 'cloud' ? (
-                    <>
-                      Save your code below. Once our mechanic prepares your itemized quote, you can{' '}
-                      <strong>Confirm or Decline</strong> in My Appointments.
-                    </>
-                  ) : (
-                    <>
-                      Save your code below and sign in under My Account to sync this request to our
-                      live mechanic queue, or send us a note through the Contact Form.
-                    </>
-                  )}
+                  Save your code below. Once Ryan sends your itemized quote, review it in{' '}
+                  <strong>My Appointments</strong> and pay your{' '}
+                  <strong>$25.00 slot deposit</strong> online (credited 100% toward your total) to
+                  lock in your arrival window.
                 </p>
               </div>
             </div>
@@ -2836,6 +2839,22 @@ export function BookNowTab({
               </span>
             </div>
 
+            {/* Deposit & Payment Timing Note */}
+            <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3.5 text-xs text-emerald-950 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-extrabold text-emerald-900">
+                  $0.00 Charged Today · $25.00 Slot Deposit Upon Quote Approval
+                </p>
+                <p className="text-emerald-800 mt-0.5 leading-relaxed">
+                  Requesting an estimate is 100% free. Once you approve your itemized quote, a{' '}
+                  <strong>$25.00 deposit</strong> via Stripe Checkout (Card, Apple Pay, Google Pay,
+                  or Cash App Pay) locks your hourly arrival window and is credited 100% toward
+                  your total bill. The remaining balance is paid in your driveway after service.
+                </p>
+              </div>
+            </div>
+
             {/* Transparent Dispatch & Quote Confirmation Note */}
             <p
               data-testid="initial-estimate-transparency-note"
@@ -2866,7 +2885,7 @@ export function BookNowTab({
                   <strong>All your appointment details are saved above!</strong>{' '}
                   {isSignedIn
                     ? 'You are signed in — review your options below and hit Submit Estimate & Appointment Request.'
-                    : 'Review your form and sign in or create a free account below to submit.'}
+                    : 'Review your form and hit Continue with Google & Submit Request below.'}
                 </p>
               </div>
               <button
@@ -2893,9 +2912,13 @@ export function BookNowTab({
                 Signed in as {loyaltyMember.firstName} ({loyaltyMember.stamps}/4 stamps)
               </span>
             ) : (
-              <span className="text-xs font-bold text-slate-500">
-                Free account required to book
-              </span>
+              <button
+                type="button"
+                onClick={() => void onSignInWithGoogle()}
+                className="text-xs font-extrabold text-navy hover:text-crimson underline"
+              >
+                Returning customer? Sign in with Google to autofill Garage &amp; Rewards
+              </button>
             )}
           </div>
 
@@ -2960,8 +2983,8 @@ export function BookNowTab({
                     />
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    Your code will be verified &amp; applied automatically as soon as you create
-                    your free account below.
+                    Enter a friend&apos;s code here and it will be verified &amp; applied
+                    automatically when you submit your request below.
                   </p>
                 </div>
               ) : (
@@ -3072,76 +3095,50 @@ export function BookNowTab({
           )}
         </div>
 
-        {/* Bottom Gate: Require Free Account / Sign In BEFORE Submitting Booking */}
-        {!isSignedIn ? (
-          <div
-            data-testid="booking-account-gate"
-            className="rounded-2xl bg-navy text-white p-5 sm:p-6 shadow-xl border border-slate-700 space-y-4"
+        {/* Direct Submit Button — prompts Google Sign-In on save if not yet signed in */}
+        <div className="space-y-2.5">
+          <button
+            type="submit"
+            disabled={submitting}
+            data-testid="booking-submit-btn"
+            className="btn-enamel-red w-full disabled:opacity-60 font-bold text-base py-4 rounded-xl flex items-center justify-center gap-2"
           >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
-                <Lock className="w-5 h-5 text-crimson-light" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="font-slab text-lg sm:text-xl font-black text-white">
-                  Create a Free Account or Sign In to Submit Your Booking
-                </h3>
-                <p className="text-xs sm:text-sm text-chrome-light mt-1 leading-relaxed">
-                  Your form details above are saved automatically. Create your free account (or sign
-                  in if you&apos;ve booked before) so we can send your itemized quote, track your
-                  saved vehicles in <strong>My Garage</strong>, and apply{' '}
-                  <strong>Driveway Rewards</strong> stamps automatically.
-                </p>
-              </div>
-            </div>
+            {submitting && <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />}
+            <span>
+              {submitting
+                ? submittingLabel
+                : isSignedIn
+                  ? 'Submit Estimate & Appointment Request ($0 Due Today)'
+                  : 'Continue with Google & Submit Request ($0 Due Today)'}
+            </span>
+            {!submitting && <ArrowRight className="w-5 h-5" aria-hidden="true" />}
+          </button>
 
-            <div className="grid sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                data-testid="booking-gate-signup-btn"
-                onClick={() => onOpenLoyaltyAuth('signup')}
-                className="btn-enamel-red w-full inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-3.5 rounded-xl"
-              >
-                <UserPlus className="w-4 h-4" aria-hidden="true" />
-                <span>Create Free Account &amp; Continue</span>
-              </button>
-              <button
-                type="button"
-                data-testid="booking-gate-signin-btn"
-                onClick={() => onOpenLoyaltyAuth('signin')}
-                className="btn-chrome-outline w-full inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-3.5 rounded-xl"
-              >
-                <span>Sign In (Returning Customer)</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
+          {!isSignedIn && authPopupFallbackNeeded && isEmbeddedPreviewIframe() && (
+            <a
+              href={window.location.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs font-extrabold text-amber-950 hover:bg-amber-100"
+            >
+              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Sign-in popup blocked in embedded preview — Open in Browser Tab</span>
+            </a>
+          )}
 
-            <p
-              data-testid="booking-privacy-notice"
-              className="text-[11px] text-chrome/90 leading-relaxed pt-3 border-t border-white/15"
-            >
-              {PRIVACY_ACCOUNT_NOTICE}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            <button
-              type="submit"
-              disabled={submitting}
-              data-testid="booking-submit-btn"
-              className="btn-enamel-red w-full disabled:opacity-60 font-bold text-base py-4 rounded-xl flex items-center justify-center gap-2"
-            >
-              <span>{submitting ? submittingLabel : 'Submit Estimate & Appointment Request'}</span>
-              {!submitting && <ArrowRight className="w-5 h-5" aria-hidden="true" />}
-            </button>
-            <p
-              data-testid="booking-privacy-notice"
-              className="text-[11px] text-slate-500 text-center leading-relaxed px-2"
-            >
-              {PRIVACY_ACCOUNT_NOTICE}
-            </p>
-          </div>
-        )}
+          <p
+            data-testid="booking-privacy-notice"
+            className="text-[11px] text-slate-500 text-center leading-relaxed px-2"
+          >
+            {!isSignedIn && (
+              <strong className="text-navy">
+                One-click Google Sign-In opens on submit so your request goes straight to our live
+                dispatch queue.{' '}
+              </strong>
+            )}
+            {PRIVACY_ACCOUNT_NOTICE}
+          </p>
+        </div>
       </form>
     </section>
   );

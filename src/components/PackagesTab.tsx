@@ -86,8 +86,10 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
             <strong className="text-white">+$20 flat fee in Zone 2 Extended Valley</strong>. Engine
             air filter and wiper blade installs are available as{' '}
             <strong className="text-white">$0-labor add-ons</strong> when booking either of our 2
-            main packages. We send your itemized quote right here so you can{' '}
-            <strong className="text-white">Confirm or Decline</strong> in one tap.
+            main packages. It&apos;s <strong className="text-white">$0 due today</strong> to request
+            an estimate — once you approve your itemized quote, a{' '}
+            <strong className="text-white">$25.00 slot deposit</strong> (credited 100% toward your
+            total) locks in your arrival window.
           </p>
         </div>
         <button

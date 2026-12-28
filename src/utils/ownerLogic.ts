@@ -122,6 +122,8 @@ export function buildQuoteSmsBody(params: {
   travelFeeWaived?: boolean;
   zoneId?: TravelZoneId | null;
   isCustomQuote?: boolean;
+  depositRequired?: boolean;
+  depositAmount?: number;
   mechanicNote?: string;
 }): string {
   const travelFee = params.finalTravelFee ?? 0;
@@ -133,10 +135,14 @@ export function buildQuoteSmsBody(params: {
     zoneId: params.zoneId,
     isCustomQuote: params.isCustomQuote,
   });
+  const depositLine =
+    params.depositRequired && typeof params.depositAmount === 'number' && params.depositAmount > 0
+      ? ` ($${formatCurrency(Math.min(params.depositAmount, total))} deposit locks slot, credited toward total)`
+      : '';
   const noteLine = params.mechanicNote?.trim()
     ? ` Note: ${params.mechanicNote.trim()}`
     : '';
-  return `Hi ${firstName}! Skip The Shop L.L.C. quote ready for your ${params.vehicleTitle} (${params.code}) on ${params.date} at ${params.timeFrame}: Labor $${formatCurrency(params.laborPrice)} + Oil/Parts $${formatCurrency(params.partsQuote)} | ${travelLine} | Total $${formatCurrency(total)}.${noteLine} Open My Appointments on our site to Confirm or reply here!`;
+  return `Hi ${firstName}! Skip The Shop L.L.C. quote ready for your ${params.vehicleTitle} (${params.code}) on ${params.date} at ${params.timeFrame}: Labor $${formatCurrency(params.laborPrice)} + Oil/Parts $${formatCurrency(params.partsQuote)} | ${travelLine} | Total $${formatCurrency(total)}${depositLine}.${noteLine} Open My Appointments on our site to Confirm or reply here!`;
 }
 
 export function buildQuoteSmsHref(params: {
@@ -152,6 +158,8 @@ export function buildQuoteSmsHref(params: {
   travelFeeWaived?: boolean;
   zoneId?: TravelZoneId | null;
   isCustomQuote?: boolean;
+  depositRequired?: boolean;
+  depositAmount?: number;
   mechanicNote?: string;
 }): string {
   const digits = normalizePhone(params.phone);

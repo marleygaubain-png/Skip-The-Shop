@@ -11,12 +11,15 @@ import type {
   Appointment,
   GarageVehicle,
   LoyaltyMember,
+  SitePaymentSettings,
   TabKey,
 } from '../types/booking';
 import {
   normalizeStatus,
   type CustomerQuoteRemovalResult,
+  type RemovableQuoteServiceKey,
 } from '../utils/bookingLogic';
+import type { StripeCheckoutClientStatus } from '../utils/paymentClient';
 import { AppointmentsTab } from './AppointmentsTab';
 import { LoyaltyTab } from './LoyaltyTab';
 import { MyGarageSection } from './MyGarageSection';
@@ -29,9 +32,10 @@ interface MyAccountTabProps {
   authDisplayName: string | null;
   member: LoyaltyMember | null;
   appointments: Appointment[];
+  paymentSettings: SitePaymentSettings;
+  stripeStatus: StripeCheckoutClientStatus;
   garageVehicles: GarageVehicle[];
   defaultAddress?: string;
-  initialAuthMode?: 'signin' | 'signup';
   bookingDraftPrefill?: {
     firstName: string;
     lastName: string;
@@ -47,22 +51,14 @@ interface MyAccountTabProps {
   showTutorial: boolean;
   onDismissTutorial: () => void;
   onReturnToBooking: () => void;
-  onSignUp: (params: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    password: string;
-    phone: string;
-  }) => Promise<void>;
   onCompleteProfile: (params: {
     firstName: string;
     lastName: string;
     email: string;
     phone: string;
   }) => Promise<void>;
-  onSignIn: (email: string, password: string) => Promise<void>;
   onSignInWithGoogle: () => void;
-  onForgotPassword: (email: string) => Promise<void>;
+  authPopupFallbackNeeded?: boolean;
   onSignOut: () => Promise<void>;
   onBookWithReward: () => void;
   onSaveGarageVehicle: (
@@ -77,6 +73,16 @@ interface MyAccountTabProps {
     appt: Appointment,
     adjustments?: CustomerQuoteRemovalResult
   ) => Promise<void>;
+  onPayStripeDeposit: (
+    appt: Appointment,
+    removedServices: RemovableQuoteServiceKey[]
+  ) => Promise<void>;
+  onSubmitP2pDeposit: (params: {
+    appointment: Appointment;
+    method: 'venmo' | 'zelle' | 'cashapp';
+    reference: string;
+    adjustments?: CustomerQuoteRemovalResult;
+  }) => Promise<void>;
   onOpenDecline: (appt: Appointment) => void;
   onOpenReschedule: (appt: Appointment) => void;
   onOpenCancel: (appt: Appointment) => void;
@@ -95,9 +101,10 @@ export function MyAccountTab({
   authDisplayName,
   member,
   appointments,
+  paymentSettings,
+  stripeStatus,
   garageVehicles,
   defaultAddress = '',
-  initialAuthMode = 'signin',
   bookingDraftPrefill,
   draftVehicleSummary,
   draftVehicleAlreadySaved,
@@ -108,11 +115,9 @@ export function MyAccountTab({
   showTutorial,
   onDismissTutorial,
   onReturnToBooking,
-  onSignUp,
   onCompleteProfile,
-  onSignIn,
   onSignInWithGoogle,
-  onForgotPassword,
+  authPopupFallbackNeeded = false,
   onSignOut,
   onBookWithReward,
   onSaveGarageVehicle,
@@ -121,6 +126,8 @@ export function MyAccountTab({
   browserNotifPermission,
   onRequestBrowserAlerts,
   onConfirmQuote,
+  onPayStripeDeposit,
+  onSubmitP2pDeposit,
   onOpenDecline,
   onOpenReschedule,
   onOpenCancel,
@@ -136,7 +143,7 @@ export function MyAccountTab({
   ).length;
   const hasUnlockedReward = Boolean(member && member.availableRewards > 0);
 
-  // Signed out OR signed in via Google without profile yet: show unified auth/activation screen
+  // Signed out OR signed in via Google without profile yet: show unified Google auth / profile activation screen
   if (!isSignedIn || isSignedInWithoutProfile) {
     return (
       <div
@@ -149,17 +156,14 @@ export function MyAccountTab({
           authEmail={authEmail}
           authDisplayName={authDisplayName}
           isSignedInWithoutProfile={isSignedInWithoutProfile}
-          initialAuthMode={initialAuthMode}
           bookingDraftPrefill={bookingDraftPrefill}
           hasSavedBookingDraft={hasSavedBookingDraft}
           showTutorial={false}
           onDismissTutorial={onDismissTutorial}
           onReturnToBooking={onReturnToBooking}
-          onSignUp={onSignUp}
           onCompleteProfile={onCompleteProfile}
-          onSignIn={onSignIn}
           onSignInWithGoogle={onSignInWithGoogle}
-          onForgotPassword={onForgotPassword}
+          authPopupFallbackNeeded={authPopupFallbackNeeded}
           onSignOut={onSignOut}
           onBookWithReward={onBookWithReward}
           onSwitchTab={onSwitchTab}
@@ -170,31 +174,38 @@ export function MyAccountTab({
           onToggleSaveVehicleOnSignup={onToggleSaveVehicleOnSignup}
         />
 
-        {appointments.length > 0 && (
+        {isSignedIn && appointments.length > 0 && (
           <div className="pt-6 border-t border-slate-200 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-slab text-xl font-black text-navy">
-                Recent Appointments on This Device
+                Your Active Appointments
               </h2>
               <span className="text-xs font-semibold text-slate-500">
-                Sign in above to sync across devices &amp; access My Garage
+                Complete your Driveway Rewards profile above to unlock stamps &amp; My Garage
               </span>
             </div>
             <AppointmentsTab
               embedded
               appointments={appointments}
+              paymentSettings={paymentSettings}
+              stripeStatus={stripeStatus}
               userEmail={authEmail}
               isSignedIn={isSignedIn}
               onSignInWithGoogle={onSignInWithGoogle}
+              authPopupFallbackNeeded={authPopupFallbackNeeded}
               onSignOut={() => void onSignOut()}
               browserNotifPermission={browserNotifPermission}
               onRequestBrowserAlerts={onRequestBrowserAlerts}
               onConfirmQuote={onConfirmQuote}
+              onPayStripeDeposit={onPayStripeDeposit}
+              onSubmitP2pDeposit={onSubmitP2pDeposit}
               onOpenDecline={onOpenDecline}
               onOpenReschedule={onOpenReschedule}
               onOpenCancel={onOpenCancel}
               onSwitchTab={onSwitchTab}
               highlightAppointmentId={highlightAppointmentId}
+              onRefreshAppointments={onRefreshAppointments}
+              refreshingAppointments={refreshingAppointments}
             />
           </div>
         )}
@@ -365,13 +376,18 @@ export function MyAccountTab({
         <AppointmentsTab
           embedded
           appointments={appointments}
+          paymentSettings={paymentSettings}
+          stripeStatus={stripeStatus}
           userEmail={authEmail}
           isSignedIn={isSignedIn}
           onSignInWithGoogle={onSignInWithGoogle}
+          authPopupFallbackNeeded={authPopupFallbackNeeded}
           onSignOut={() => void onSignOut()}
           browserNotifPermission={browserNotifPermission}
           onRequestBrowserAlerts={onRequestBrowserAlerts}
           onConfirmQuote={onConfirmQuote}
+          onPayStripeDeposit={onPayStripeDeposit}
+          onSubmitP2pDeposit={onSubmitP2pDeposit}
           onOpenDecline={onOpenDecline}
           onOpenReschedule={onOpenReschedule}
           onOpenCancel={onOpenCancel}
@@ -400,17 +416,14 @@ export function MyAccountTab({
           authEmail={authEmail}
           authDisplayName={authDisplayName}
           isSignedInWithoutProfile={false}
-          initialAuthMode={initialAuthMode}
           bookingDraftPrefill={bookingDraftPrefill}
           hasSavedBookingDraft={hasSavedBookingDraft}
           showTutorial={showTutorial}
           onDismissTutorial={onDismissTutorial}
           onReturnToBooking={onReturnToBooking}
-          onSignUp={onSignUp}
           onCompleteProfile={onCompleteProfile}
-          onSignIn={onSignIn}
           onSignInWithGoogle={onSignInWithGoogle}
-          onForgotPassword={onForgotPassword}
+          authPopupFallbackNeeded={authPopupFallbackNeeded}
           onSignOut={onSignOut}
           onBookWithReward={onBookWithReward}
           onSwitchTab={onSwitchTab}

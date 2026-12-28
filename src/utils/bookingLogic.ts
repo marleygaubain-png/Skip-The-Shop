@@ -920,10 +920,9 @@ export function applyCustomerOptionalServiceRemovals(
   }
 
   const nextPartsQuote = nextItems ? computeItemizedPartsTotal(nextItems) : originalParts;
+  const partsDelta = Math.max(0, Number((originalParts - nextPartsQuote).toFixed(2)));
   const nextTotalQuote = nextItems
-    ? Number(
-        (clampMoney(appt.laborPrice, 500) + nextPartsQuote + travel.finalTravelFee).toFixed(2)
-      )
+    ? Number(Math.max(0, originalTotal - partsDelta).toFixed(2))
     : originalTotal;
   const removedSavings = Number(Math.max(0, originalTotal - nextTotalQuote).toFixed(2));
 
@@ -1627,6 +1626,10 @@ export interface OwnerQuoteCloudInput {
   finalTravelFee?: number;
   travelFeeWaived?: boolean;
   isOutsideStandardRadius?: boolean;
+  depositRequired?: boolean;
+  depositAmount?: number;
+  existingDepositStatus?: Appointment['depositStatus'];
+  existingDepositPaidAmount?: number;
 }
 
 export interface OwnerQuoteCloudPayload {
@@ -1644,6 +1647,9 @@ export interface OwnerQuoteCloudPayload {
   finalTravelFee: number;
   travelFeeWaived: boolean;
   isOutsideStandardRadius: boolean;
+  depositRequired: boolean;
+  depositAmount: number;
+  depositStatus: NonNullable<Appointment['depositStatus']>;
   status: 'Quoted';
 }
 
@@ -1672,6 +1678,26 @@ export function buildOwnerQuoteCloudPayload(
     ? clampMoney(params.totalQuote, 4500)
     : clampMoney(computedTotal, 4500);
 
+  const requestedDeposit =
+    params.depositRequired === false
+      ? 0
+      : clampMoney(params.depositAmount ?? 25, 500);
+  const effectiveDeposit =
+    safeTotal <= 0 || requestedDeposit <= 0
+      ? 0
+      : Number(Math.min(requestedDeposit, safeTotal).toFixed(2));
+  const alreadyPaid =
+    params.existingDepositStatus === 'paid' && (params.existingDepositPaidAmount ?? 0) > 0;
+
+  let depositStatus: NonNullable<Appointment['depositStatus']> = 'not_required';
+  if (alreadyPaid) {
+    depositStatus = 'paid';
+  } else if (params.depositRequired === false) {
+    depositStatus = 'waived';
+  } else if (effectiveDeposit > 0) {
+    depositStatus = 'unpaid';
+  }
+
   return {
     laborPrice: safeLabor,
     partsQuote: safeParts,
@@ -1689,6 +1715,9 @@ export function buildOwnerQuoteCloudPayload(
     isOutsideStandardRadius: Boolean(
       params.isOutsideStandardRadius ?? travel.isOutsideStandardRadius
     ),
+    depositRequired: effectiveDeposit > 0 && !alreadyPaid,
+    depositAmount: effectiveDeposit,
+    depositStatus,
     status: 'Quoted',
   };
 }

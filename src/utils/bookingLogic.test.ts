@@ -1028,11 +1028,17 @@ test('buildOwnerQuoteCloudPayload emits exact Firestore-allowed keys and clamps 
   assert.equal(payload.quoteLineItems?.oil.cost, 500);
   assert.equal(payload.quoteLineItems?.oilFilter.cost, 300);
   assert.equal(payload.quoteLineItems?.wiperLeft.cost, 200);
+  assert.equal(payload.depositRequired, true);
+  assert.equal(payload.depositAmount, 25);
+  assert.equal(payload.depositStatus, 'unpaid');
   assert.deepEqual(
     Object.keys(payload).sort(),
     [
       'billableTravelMiles',
       'calculatedTravelFee',
+      'depositAmount',
+      'depositRequired',
+      'depositStatus',
       'distanceFromBaseMiles',
       'distanceMiles',
       'finalTravelFee',
@@ -1048,4 +1054,31 @@ test('buildOwnerQuoteCloudPayload emits exact Firestore-allowed keys and clamps 
       'travelRatePerMile',
     ].sort()
   );
+
+  // Deposit waived sets depositRequired=false, depositAmount=0, depositStatus='waived'
+  const waivedPayload = buildOwnerQuoteCloudPayload({
+    laborPrice: 50,
+    partsQuote: 40,
+    totalQuote: 90,
+    quoteLineItems: null,
+    mechanicNote: 'No deposit needed',
+    depositRequired: false,
+  });
+  assert.equal(waivedPayload.depositRequired, false);
+  assert.equal(waivedPayload.depositAmount, 0);
+  assert.equal(waivedPayload.depositStatus, 'waived');
+
+  // Deposit caps at totalQuote when loyalty credit reduces total below $25
+  const cappedPayload = buildOwnerQuoteCloudPayload({
+    laborPrice: 0,
+    partsQuote: 12,
+    totalQuote: 12,
+    quoteLineItems: null,
+    mechanicNote: 'Loyalty labor credit applied',
+    depositRequired: true,
+    depositAmount: 25,
+  });
+  assert.equal(cappedPayload.depositRequired, true);
+  assert.equal(cappedPayload.depositAmount, 12);
+  assert.equal(cappedPayload.depositStatus, 'unpaid');
 });

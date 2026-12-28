@@ -27,6 +27,8 @@ export interface QuoteEmailModalPayload {
   laborPrice: number;
   partsQuote: number;
   quoteLineItems?: QuoteLineItems | null;
+  depositRequired?: boolean;
+  depositAmount?: number;
   mechanicNote: string;
   zoneId?: TravelZoneId | null;
   isCustomQuote?: boolean;
@@ -38,7 +40,6 @@ export interface QuoteEmailModalPayload {
 interface QuoteEmailModalProps {
   payload: QuoteEmailModalPayload | null;
   siteBranding: SiteBranding;
-  ownerAuthToken?: string;
   getFirebaseIdToken?: (forceRefresh?: boolean) => Promise<string | undefined>;
   emailServiceStatus?: EmailServiceStatus;
   onClose: () => void;
@@ -93,7 +94,6 @@ async function copyRichHtmlEmail(html: string, plainText: string): Promise<boole
 export function QuoteEmailModal({
   payload,
   siteBranding,
-  ownerAuthToken,
   getFirebaseIdToken,
   emailServiceStatus,
   onClose,
@@ -149,6 +149,8 @@ export function QuoteEmailModal({
       finalTravelFee: payload.finalTravelFee ?? resolvedTravel.finalTravelFee,
       travelFeeWaived: payload.travelFeeWaived ?? resolvedTravel.travelFeeWaived,
       quoteLineItems: quoteLineItems ?? appointment.quoteLineItems ?? null,
+      depositRequired: payload.depositRequired,
+      depositAmount: payload.depositAmount,
       mechanicNote,
       ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,
       logoUrl: resolveEmailLogoUrl(siteBranding.logoDataUrl, origin),
@@ -182,7 +184,7 @@ export function QuoteEmailModal({
       return;
     }
     const firebaseIdToken = getFirebaseIdToken ? await getFirebaseIdToken() : undefined;
-    if (!ownerAuthToken && !firebaseIdToken) {
+    if (!firebaseIdToken) {
       onShowToast(
         'Owner session not active. Sign in with your Owner Google Account to send.',
         'error'
@@ -192,7 +194,6 @@ export function QuoteEmailModal({
     setSendingDirect(true);
     try {
       let result = await sendCustomerEmailViaApi({
-        ownerAuthToken: ownerAuthToken || '',
         firebaseIdToken,
         to: builtEmail.to,
         subject: builtEmail.subject,
@@ -203,7 +204,6 @@ export function QuoteEmailModal({
         const refreshedToken = await getFirebaseIdToken(true);
         if (refreshedToken) {
           result = await sendCustomerEmailViaApi({
-            ownerAuthToken: ownerAuthToken || '',
             firebaseIdToken: refreshedToken,
             to: builtEmail.to,
             subject: builtEmail.subject,
@@ -217,7 +217,8 @@ export function QuoteEmailModal({
         onShowToast(`Branded quote emailed directly to ${builtEmail.to}!`);
       } else {
         onShowToast(
-          result.error || 'Could not send email automatically right now. Use Copy Branded Email instead.',
+          result.error ||
+            'Could not send email automatically right now. Use Copy Branded Email instead.',
           result.configured ? 'error' : 'info'
         );
       }
@@ -275,7 +276,6 @@ export function QuoteEmailModal({
       }}
     >
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-        {/* Top Navy Modal Header */}
         <div className="bg-navy text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <Mail className="w-5 h-5 text-crimson-light shrink-0" aria-hidden="true" />
@@ -287,7 +287,8 @@ export function QuoteEmailModal({
                 Branded Quote Email Preview ({payload.appointment.code})
               </h3>
               <p className="text-xs text-chrome truncate">
-                Includes top shield logo, itemized quote table, and Ryan Greaux, Owner signature
+                Includes top shield logo, itemized quote &amp; deposit breakdown, and Ryan Greaux
+                signature
               </p>
             </div>
           </div>
@@ -301,7 +302,6 @@ export function QuoteEmailModal({
           </button>
         </div>
 
-        {/* Recipient & Subject Metadata Strip */}
         <div className="bg-slate-50 border-b border-slate-200 px-5 py-3 space-y-2 text-xs shrink-0">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="font-bold text-slate-500 uppercase tracking-wider w-16">To:</span>
@@ -340,7 +340,6 @@ export function QuoteEmailModal({
           </div>
         </div>
 
-        {/* Live Branded Email Preview Frame */}
         <div className="flex-1 bg-[#EEF2F6] overflow-hidden min-h-[380px] sm:min-h-[480px]">
           <iframe
             title="Branded Skip The Shop Quote Email Preview"
@@ -350,10 +349,9 @@ export function QuoteEmailModal({
           />
         </div>
 
-        {/* Bottom Send / Copy Action Bar */}
         <div className="bg-white border-t border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            {builtEmail.to && ownerAuthToken && (
+            {builtEmail.to && getFirebaseIdToken && (
               <button
                 type="button"
                 disabled={sendingDirect}

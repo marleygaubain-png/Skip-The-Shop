@@ -2,6 +2,15 @@
   "functions": {
     "api/vin-parts-lookup.ts": {
       "maxDuration": 30
+    },
+    "api/stripe-checkout.ts": {
+      "maxDuration": 15
+    },
+    "api/stripe-verify.ts": {
+      "maxDuration": 15
+    },
+    "api/stripe-webhook.ts": {
+      "maxDuration": 15
     }
   },
   "headers": [

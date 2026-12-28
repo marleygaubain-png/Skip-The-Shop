@@ -4,29 +4,36 @@ import {
   Award,
   CalendarClock,
   ClipboardList,
+  CreditCard,
   ExternalLink,
   Image as ImageIcon,
-  Lock,
-  LogIn,
+  Inbox,
   LogOut,
   Mail,
   Plus,
   Receipt,
-  RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
 import type {
   Appointment,
   AppointmentStatus,
+  AuthorizedAdminEmail,
   BookedSlot,
+  ContactMessage,
+  DepositPaymentMethod,
+  DepositStatus,
+  FinalPaymentStatus,
   LoyaltyMember,
   OwnerTabKey,
   QuoteLineItems,
   SiteBranding,
+  SitePaymentSettings,
   ToastMessage,
+  WebsiteReview,
 } from '../../types/booking';
 import { auth } from '../../firebase';
-import { DEFAULT_MECHANIC_NAME, OWNER_EMAIL } from '../../utils/constants';
+import { DEFAULT_MECHANIC_NAME } from '../../utils/constants';
+import { resolveAppointmentDepositState } from '../../utils/depositLogic';
 import {
   fetchEmailServiceStatus,
   sendCustomerEmailViaApi,
@@ -37,6 +44,7 @@ import {
   resolveInitialOwnerTab,
 } from '../../utils/navigationState';
 import { computeOwnerKpis } from '../../utils/ownerLogic';
+import type { StripeCheckoutClientStatus } from '../../utils/paymentClient';
 import {
   buildBrandedQuoteEmail,
   buildStatusUpdateEmail,
@@ -48,9 +56,11 @@ import { BrandLogo } from '../BrandLogo';
 import { OwnerDispatchTab } from './OwnerDispatchTab';
 import { OwnerScheduleTab } from './OwnerScheduleTab';
 import { OwnerAccountingTab } from './OwnerAccountingTab';
+import { OwnerInboxReviewsTab } from './OwnerInboxReviewsTab';
 import { OwnerLoyaltyTab } from './OwnerLoyaltyTab';
+import { OwnerPaymentsStaffTab } from './OwnerPaymentsStaffTab';
 import { OwnerBrandingTab } from './OwnerBrandingTab';
-import { OwnerLoginGate, type OwnerAuthSession } from './OwnerLoginGate';
+import { OwnerLoginGate } from './OwnerLoginGate';
 import {
   DeleteBookingModal,
   DeleteLoyaltyMemberModal,
@@ -61,14 +71,21 @@ import {
 
 interface OwnerPortalProps {
   user: User | null;
+  authLoading?: boolean;
+  authPopupFallbackNeeded?: boolean;
   isVerifiedOwner: boolean;
   appointments: Appointment[];
   bookedSlots: BookedSlot[];
   loyaltyMembers: LoyaltyMember[];
+  contactMessages: ContactMessage[];
+  websiteReviews: WebsiteReview[];
   siteBranding: SiteBranding;
+  paymentSettings: SitePaymentSettings;
+  stripeStatus: StripeCheckoutClientStatus;
+  authorizedAdmins: AuthorizedAdminEmail[];
   toasts: ToastMessage[];
-  onSignInWithGoogle: () => void;
-  onSignOut: () => void;
+  onSignInWithGoogle: () => Promise<void> | void;
+  onSignOut: () => Promise<void> | void;
   onBackToCustomer: () => void;
   onCreateOwnerBooking: (draft: Omit<Appointment, 'id'>) => Promise<void>;
   onSendQuote: (params: {
@@ -78,6 +95,8 @@ interface OwnerPortalProps {
     totalQuote: number;
     quoteLineItems: QuoteLineItems | null;
     mechanicNote: string;
+    depositRequired: boolean;
+    depositAmount: number;
     travelZoneId?: TravelZoneId | null;
     isCustomQuote?: boolean;
     distanceMiles?: number | null;
@@ -89,6 +108,18 @@ interface OwnerPortalProps {
     travelFeeWaived?: boolean;
     isOutsideStandardRadius?: boolean;
   }) => Promise<void>;
+  onRecordDeposit: (params: {
+    appointment: Appointment;
+    depositStatus: DepositStatus;
+    depositPaidAmount: number;
+    depositPaymentMethod: DepositPaymentMethod;
+    confirmSlot?: boolean;
+  }) => Promise<void>;
+  onRecordFinalPayment: (params: {
+    appointment: Appointment;
+    finalPaymentStatus: FinalPaymentStatus;
+    finalPaymentMethod: string;
+  }) => Promise<void>;
   onUpdateStatus: (appointment: Appointment, newStatus: AppointmentStatus) => Promise<void>;
   onAwardLoyaltyStamp: (appointment: Appointment, member: LoyaltyMember) => Promise<void>;
   onAwardReferrerStamp: (appointment: Appointment, referrer: LoyaltyMember) => Promise<void>;
@@ -98,10 +129,20 @@ interface OwnerPortalProps {
   onEditLoyaltyMember: (updatedMember: LoyaltyMember) => Promise<void>;
   onDeleteLoyaltyMember: (member: LoyaltyMember) => Promise<void>;
   onDeleteBooking: (appointment: Appointment) => Promise<void>;
+  onDeleteContactMessage: (messageId: string) => Promise<void>;
+  onDeleteWebsiteReview: (reviewId: string) => Promise<void>;
   onBlockSlot: (date: string, timeFrame: string) => Promise<void>;
   onUnblockSlot: (date: string, timeFrame: string) => Promise<void>;
   onBulkBlockOpen: (date: string, timeFrames: string[]) => Promise<void>;
   onBulkUnblockManual: (date: string, timeFrames: string[]) => Promise<void>;
+  onSavePaymentSettings: (settings: SitePaymentSettings) => Promise<void>;
+  onAddAdminEmail: (params: {
+    email: string;
+    name: string;
+    roleTitle: string;
+    receiveAlerts: boolean;
+  }) => Promise<void>;
+  onRemoveAdminEmail: (email: string) => Promise<void>;
   onPublishBranding: (branding: SiteBranding) => Promise<void>;
   onResetDatabase: (options?: {
     includeLoyalty?: boolean;
@@ -132,7 +173,6 @@ function loadInitialOwnerTab(): OwnerTabKey {
 
 function resolveDeliverableEmailLogoUrl(customLogoDataUrl?: string, origin?: string): string {
   const trimmed = (customLogoDataUrl || '').trim();
-  // Avoid oversized base64 data URIs in automated outbound emails (mail providers often clip/block them)
   if (trimmed.startsWith('data:image/') && trimmed.length > 60_000) {
     return resolveEmailLogoUrl('', origin);
   }
@@ -141,17 +181,26 @@ function resolveDeliverableEmailLogoUrl(customLogoDataUrl?: string, origin?: str
 
 export function OwnerPortal({
   user,
+  authLoading = false,
+  authPopupFallbackNeeded = false,
   isVerifiedOwner,
   appointments,
   bookedSlots,
   loyaltyMembers,
+  contactMessages,
+  websiteReviews,
   siteBranding,
+  paymentSettings,
+  stripeStatus,
+  authorizedAdmins,
   toasts,
   onSignInWithGoogle,
   onSignOut,
   onBackToCustomer,
   onCreateOwnerBooking,
   onSendQuote,
+  onRecordDeposit,
+  onRecordFinalPayment,
   onUpdateStatus,
   onAwardLoyaltyStamp,
   onAwardReferrerStamp,
@@ -161,16 +210,19 @@ export function OwnerPortal({
   onEditLoyaltyMember,
   onDeleteLoyaltyMember,
   onDeleteBooking,
+  onDeleteContactMessage,
+  onDeleteWebsiteReview,
   onBlockSlot,
   onUnblockSlot,
   onBulkBlockOpen,
   onBulkUnblockManual,
+  onSavePaymentSettings,
+  onAddAdminEmail,
+  onRemoveAdminEmail,
   onPublishBranding,
   onResetDatabase,
   onShowToast,
 }: OwnerPortalProps) {
-  // Server-verified Owner Portal session held strictly in memory (never localStorage/sessionStorage)
-  const [ownerSession, setOwnerSession] = useState<OwnerAuthSession | null>(null);
   const [activeTab, setActiveTab] = useState<OwnerTabKey>(loadInitialOwnerTab);
   const [autoEmailEnabled, setAutoEmailEnabled] = useState<boolean>(loadInitialOwnerAutoEmail);
   const [emailServiceStatus, setEmailServiceStatus] = useState<EmailServiceStatus>({
@@ -178,7 +230,6 @@ export function OwnerPortal({
     configured: false,
     provider: null,
   });
-  const [showEmailSetupHelp, setShowEmailSetupHelp] = useState(false);
   const [highlightAppointmentId, setHighlightAppointmentId] = useState<string | null>(null);
   const [newBookingOpen, setNewBookingOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Appointment | null>(null);
@@ -187,6 +238,10 @@ export function OwnerPortal({
   const [resetDbOpen, setResetDbOpen] = useState(false);
 
   const kpis = useMemo(() => computeOwnerKpis(appointments), [appointments]);
+  const pendingVerificationCount = useMemo(
+    () => appointments.filter((a) => a.depositStatus === 'pending_verification').length,
+    [appointments]
+  );
 
   useEffect(() => {
     try {
@@ -218,18 +273,18 @@ export function OwnerPortal({
   );
 
   useEffect(() => {
-    if (!ownerSession?.token && !user && !auth.currentUser) {
+    if (!isVerifiedOwner || (!user && !auth.currentUser)) {
       setEmailServiceStatus({ checked: false, configured: false, provider: null });
       return;
     }
     let cancelled = false;
     void (async () => {
       const firebaseIdToken = await getFirebaseIdToken(false);
-      let status = await fetchEmailServiceStatus(ownerSession?.token || '', firebaseIdToken);
+      let status = await fetchEmailServiceStatus(firebaseIdToken);
       if (!status.configured && (user || auth.currentUser)) {
         const freshToken = await getFirebaseIdToken(true);
         if (freshToken && freshToken !== firebaseIdToken) {
-          status = await fetchEmailServiceStatus(ownerSession?.token || '', freshToken);
+          status = await fetchEmailServiceStatus(freshToken);
         }
       }
       if (!cancelled) {
@@ -239,7 +294,7 @@ export function OwnerPortal({
     return () => {
       cancelled = true;
     };
-  }, [ownerSession?.token, user, getFirebaseIdToken]);
+  }, [isVerifiedOwner, user, getFirebaseIdToken]);
 
   const handleSelectOwnerTab = useCallback((tab: OwnerTabKey) => {
     setActiveTab(tab);
@@ -255,7 +310,7 @@ export function OwnerPortal({
         return;
       }
       const firebaseIdToken = await getFirebaseIdToken();
-      if (!ownerSession?.token && !firebaseIdToken) {
+      if (!firebaseIdToken) {
         return;
       }
 
@@ -289,6 +344,8 @@ export function OwnerPortal({
         finalTravelFee: params.finalTravelFee ?? resolvedTravel.finalTravelFee,
         travelFeeWaived: params.travelFeeWaived ?? resolvedTravel.travelFeeWaived,
         quoteLineItems: params.quoteLineItems ?? params.appointment.quoteLineItems ?? null,
+        depositRequired: params.depositRequired,
+        depositAmount: params.depositAmount,
         mechanicNote: params.mechanicNote,
         ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,
         logoUrl: resolveDeliverableEmailLogoUrl(siteBranding.logoDataUrl, origin),
@@ -296,7 +353,6 @@ export function OwnerPortal({
       });
 
       let res = await sendCustomerEmailViaApi({
-        ownerAuthToken: ownerSession?.token || '',
         firebaseIdToken,
         to: built.to,
         subject: built.subject,
@@ -307,7 +363,6 @@ export function OwnerPortal({
         const refreshedToken = await getFirebaseIdToken(true);
         if (refreshedToken) {
           res = await sendCustomerEmailViaApi({
-            ownerAuthToken: ownerSession?.token || '',
             firebaseIdToken: refreshedToken,
             to: built.to,
             subject: built.subject,
@@ -333,7 +388,6 @@ export function OwnerPortal({
     [
       onSendQuote,
       autoEmailEnabled,
-      ownerSession?.token,
       getFirebaseIdToken,
       siteBranding.mechanicName,
       siteBranding.logoDataUrl,
@@ -359,7 +413,7 @@ export function OwnerPortal({
         return;
       }
       const firebaseIdToken = await getFirebaseIdToken();
-      if (!ownerSession?.token && !firebaseIdToken) {
+      if (!firebaseIdToken) {
         return;
       }
 
@@ -367,6 +421,10 @@ export function OwnerPortal({
       const vehicleTitle =
         `${appointment.year} ${appointment.make} ${appointment.model}`.trim() || 'Your Vehicle';
       const resolvedTravel = resolveAppointmentTravelFields(appointment);
+      const depositState = resolveAppointmentDepositState({
+        ...appointment,
+        status: newStatus,
+      });
 
       const built = buildStatusUpdateEmail({
         email: recipientEmail,
@@ -384,6 +442,8 @@ export function OwnerPortal({
         laborPrice: appointment.laborPrice,
         partsQuote: appointment.partsQuote,
         finalTravelFee: resolvedTravel.finalTravelFee,
+        depositPaidAmount: depositState.depositPaidAmount,
+        remainingBalance: depositState.remainingBalance,
         mechanicNote: appointment.mechanicNote,
         ownerName: siteBranding.mechanicName?.trim() || DEFAULT_MECHANIC_NAME,
         logoUrl: resolveDeliverableEmailLogoUrl(siteBranding.logoDataUrl, origin),
@@ -391,7 +451,6 @@ export function OwnerPortal({
       });
 
       let res = await sendCustomerEmailViaApi({
-        ownerAuthToken: ownerSession?.token || '',
         firebaseIdToken,
         to: built.to,
         subject: built.subject,
@@ -402,7 +461,6 @@ export function OwnerPortal({
         const refreshedToken = await getFirebaseIdToken(true);
         if (refreshedToken) {
           res = await sendCustomerEmailViaApi({
-            ownerAuthToken: ownerSession?.token || '',
             firebaseIdToken: refreshedToken,
             to: built.to,
             subject: built.subject,
@@ -428,7 +486,6 @@ export function OwnerPortal({
     [
       onUpdateStatus,
       autoEmailEnabled,
-      ownerSession?.token,
       getFirebaseIdToken,
       siteBranding.mechanicName,
       siteBranding.logoDataUrl,
@@ -447,51 +504,29 @@ export function OwnerPortal({
     }, 80);
   }, []);
 
-  const handleLockOwnerPortal = useCallback(async () => {
-    const token = ownerSession?.token;
-    setOwnerSession(null);
-    setNewBookingOpen(false);
-    setDeleteTarget(null);
-    setEditMemberTarget(null);
-    setDeleteMemberTarget(null);
-    setResetDbOpen(false);
-    if (token) {
-      try {
-        await fetch('/api/owner-auth', {
-          method: 'POST',
-          cache: 'no-store',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ action: 'logout' }),
-        });
-      } catch {
-        // Local memory token is already cleared
-      }
-    }
-  }, [ownerSession]);
-
-  // Mandatory login gate: block all Owner Portal UI & data until server-verified sign-in completes
-  if (!ownerSession) {
+  // Mandatory single-step Google login gate: require verified primary owner or authorized staff email
+  if (authLoading || !user || !isVerifiedOwner) {
     return (
       <OwnerLoginGate
+        user={user}
+        authLoading={authLoading}
+        authPopupFallbackNeeded={authPopupFallbackNeeded}
         siteBranding={siteBranding}
-        onAuthenticated={setOwnerSession}
+        onSignInWithGoogle={onSignInWithGoogle}
+        onSignOut={onSignOut}
         onBackToCustomer={onBackToCustomer}
       />
     );
   }
 
+  const dispatchBadgeCount = kpis.needsQuoteCount + pendingVerificationCount;
+
   return (
     <div className="min-h-screen flex flex-col bg-offwhite text-slate-900">
-      {/* Sticky Automotive Navy & Chrome Owner Header matching Customer Site */}
       <header className="sticky top-0 z-40 navy-enamel-bar text-white">
-        {/* Signature candy-apple red clearcoat top stripe */}
         <div className="enamel-red-stripe" />
 
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          {/* Top Command Row */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 py-3">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <BrandLogo
@@ -507,21 +542,14 @@ export function OwnerPortal({
                   </span>
                 </h1>
                 <div className="flex items-center gap-2 text-[11px] text-chrome">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      isVerifiedOwner ? 'bg-emerald-400' : 'bg-crimson-light'
-                    }`}
-                  />
+                  <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-400" />
                   <span className="truncate">
-                    Signed in as <strong className="text-white">{ownerSession.username}</strong>{' '}
-                    <span className="text-chrome-light">({ownerSession.roleTitle})</span>
-                    {isVerifiedOwner ? ` · Cloud Sync (${user?.email})` : ' · Local Dispatch Sync'}
+                    Live Cloud Sync · <strong className="text-white">{user.email}</strong>
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Live Counters & Actions */}
             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <div className="hidden xl:flex items-center gap-2 mr-1 text-xs font-bold">
                 <span className="px-2.5 py-1 rounded-lg bg-crimson/20 border border-crimson/50 text-red-100 tabular-nums">
@@ -543,22 +571,12 @@ export function OwnerPortal({
 
               <button
                 type="button"
-                onClick={() => setResetDbOpen(true)}
-                className="inline-flex items-center gap-1 bg-navy-light/60 hover:bg-red-950/80 border border-chrome-dark/40 text-chrome-light hover:text-white font-bold text-xs px-2.5 py-2 rounded-lg transition-colors whitespace-nowrap"
-                title="Reset all appointments and manual blocks"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Reset DB</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleLockOwnerPortal()}
+                onClick={() => void onSignOut()}
                 className="inline-flex items-center gap-1.5 bg-navy-light/60 hover:bg-navy-light border border-chrome-dark/40 text-chrome-light hover:text-white font-bold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition-colors whitespace-nowrap"
-                title="Sign out and lock the Owner Portal"
+                title="Sign out of the Owner & Dispatch Portal"
               >
-                <Lock className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
-                <span>Lock Portal</span>
+                <LogOut className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
+                <span>Sign Out</span>
               </button>
 
               <button
@@ -572,7 +590,7 @@ export function OwnerPortal({
             </div>
           </div>
 
-          {/* 4-Tab Charcoal Command Bar */}
+          {/* 7-Tab Command Bar */}
           <nav
             aria-label="Owner Portal Tabs"
             className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar py-2 border-t border-charcoal-border"
@@ -589,9 +607,9 @@ export function OwnerPortal({
             >
               <ClipboardList className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               <span>Quotes &amp; Dispatch</span>
-              {kpis.needsQuoteCount > 0 && (
+              {dispatchBadgeCount > 0 && (
                 <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-crimson text-white text-[10px] font-black inline-flex items-center justify-center tabular-nums">
-                  {kpis.needsQuoteCount}
+                  {dispatchBadgeCount}
                 </span>
               )}
             </button>
@@ -607,8 +625,7 @@ export function OwnerPortal({
               }`}
             >
               <CalendarClock className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              <span className="sm:hidden">Schedule</span>
-              <span className="hidden sm:inline">Hourly Schedule (8AM–5PM)</span>
+              <span>Schedule</span>
             </button>
 
             <button
@@ -632,6 +649,25 @@ export function OwnerPortal({
 
             <button
               type="button"
+              onClick={() => handleSelectOwnerTab('inbox')}
+              aria-current={activeTab === 'inbox' ? 'page' : undefined}
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                activeTab === 'inbox'
+                  ? 'bg-white text-charcoal shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-charcoal-surface'
+              }`}
+            >
+              <Inbox className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+              <span>Inbox &amp; Reviews</span>
+              {contactMessages.length > 0 && (
+                <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-crimson text-white text-[10px] font-black inline-flex items-center justify-center tabular-nums">
+                  {contactMessages.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleSelectOwnerTab('loyalty')}
               aria-current={activeTab === 'loyalty' ? 'page' : undefined}
               className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
@@ -641,12 +677,26 @@ export function OwnerPortal({
               }`}
             >
               <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              <span>Loyalty Members</span>
+              <span>Loyalty</span>
               {loyaltyMembers.length > 0 && (
                 <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-amber-400 text-charcoal text-[10px] font-black inline-flex items-center justify-center tabular-nums">
                   {loyaltyMembers.length}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectOwnerTab('payments')}
+              aria-current={activeTab === 'payments' ? 'page' : undefined}
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                activeTab === 'payments'
+                  ? 'bg-white text-charcoal shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-charcoal-surface'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+              <span>Payments &amp; Staff</span>
             </button>
 
             <button
@@ -660,117 +710,70 @@ export function OwnerPortal({
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              <span className="sm:hidden">Photos &amp; Bio</span>
-              <span className="hidden sm:inline">Site Photos &amp; Bio Sync</span>
+              <span>Photos &amp; Bio</span>
             </button>
           </nav>
         </div>
       </header>
 
-      {/* Cloud Auth Connection Strip */}
-      <div
-        className={`border-b ${
-          isVerifiedOwner
-            ? 'bg-white border-slate-200'
-            : 'bg-amber-50 border-amber-300'
-        }`}
-      >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          {isVerifiedOwner ? (
-            <>
-              <div className="flex items-center gap-2 text-emerald-800 font-semibold">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                <span>
-                  Live Cloud Firestore Connected ({user?.email}) — all quotes, status updates,
-                  blocks &amp; branding sync live across devices.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 text-slate-600 hover:text-crimson font-bold"
-              >
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Disconnect Google Sync</span>
-              </button>
-            </>
-          ) : user ? (
-            <>
-              <p className="text-amber-950 font-semibold">
-                <strong>Cloud Sync Paused:</strong> Signed in as <strong>{user.email}</strong>{' '}
-                (customer account). To send live quotes and update customer bookings in Firestore,
-                sign out and connect the owner Google account (<strong>{OWNER_EMAIL}</strong>).
-              </p>
-              <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  className="inline-flex items-center gap-1.5 bg-white hover:bg-amber-100 border border-amber-300 text-charcoal font-bold px-3 py-1.5 rounded-lg"
-                >
-                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Sign Out Customer</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onSignInWithGoogle}
-                  className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-bold px-3.5 py-1.5 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Connect Owner Google</span>
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="text-amber-950 font-semibold">
-                <strong>Cloud Sync Required for Live Customer Quotes:</strong> Connect your owner
-                Google account (<strong>{OWNER_EMAIL}</strong>) so finalized quotes push live to
-                customers across devices.
-              </p>
-              <button
-                type="button"
-                onClick={onSignInWithGoogle}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-bold px-3.5 py-1.5 rounded-lg transition-colors whitespace-nowrap"
-              >
-                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Owner Google Sign-In</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Automatic Customer Email Bar */}
-      <div className="bg-slate-50 border-b border-slate-200">
+      {/* Live Status & Auto-Email Bar */}
+      <div className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2 text-slate-700">
-            <Mail
-              className={`w-3.5 h-3.5 shrink-0 ${
-                emailServiceStatus.configured ? 'text-emerald-600' : 'text-amber-600'
-              }`}
-              aria-hidden="true"
-            />
-            {emailServiceStatus.configured ? (
-              <span className="font-semibold text-slate-800">
-                Automatic Customer Emails:{' '}
-                <strong className="text-emerald-700">
-                  Active ({emailServiceStatus.provider === 'resend' ? 'Resend' : 'SMTP'})
-                </strong>{' '}
-                — sends automatically on Finalize Quote &amp; Status changes.
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+              <span>Live Cloud Sync</span>
+            </span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <CreditCard
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  stripeStatus.configured ? 'text-emerald-600' : 'text-amber-600'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                Stripe Deposits:{' '}
+                {stripeStatus.configured ? (
+                  <strong className="text-emerald-700">
+                    Active ({(stripeStatus.mode || 'live').toUpperCase()})
+                  </strong>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectOwnerTab('payments')}
+                    className="underline font-bold text-amber-800 hover:text-crimson"
+                  >
+                    Configure in Payments &amp; Staff
+                  </button>
+                )}
               </span>
-            ) : (
-              <span className="font-semibold text-slate-700">
-                Automatic Customer Emails:{' '}
-                <strong className="text-amber-800">Server Email Setup Needed</strong> —{' '}
-                <button
-                  type="button"
-                  onClick={() => setShowEmailSetupHelp((v) => !v)}
-                  className="underline font-bold text-navy hover:text-crimson"
-                >
-                  {showEmailSetupHelp ? 'Hide setup steps' : 'View 1-minute setup steps'}
-                </button>
+            </span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <Mail
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  emailServiceStatus.configured ? 'text-emerald-600' : 'text-amber-600'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                Emails:{' '}
+                {emailServiceStatus.configured ? (
+                  <strong className="text-emerald-700">
+                    Active ({emailServiceStatus.provider?.toUpperCase()})
+                  </strong>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectOwnerTab('payments')}
+                    className="underline font-bold text-amber-800 hover:text-crimson"
+                  >
+                    Configure in Payments &amp; Staff
+                  </button>
+                )}
               </span>
-            )}
+            </span>
           </div>
 
           <label className="inline-flex items-center gap-2 self-start sm:self-auto cursor-pointer select-none font-bold text-navy">
@@ -791,39 +794,6 @@ export function OwnerPortal({
             <span>Auto-Email on Quote &amp; Status Change</span>
           </label>
         </div>
-
-        {showEmailSetupHelp && !emailServiceStatus.configured && (
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-3">
-            <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1.5">
-              <p className="font-extrabold text-navy">
-                Enable Automatic Emails in Your Hosting / Vercel Environment Variables:
-              </p>
-              <p>
-                <strong>Option A (Easiest — Resend Free Tier):</strong> Add{' '}
-                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
-                  RESEND_API_KEY
-                </code>{' '}
-                and{' '}
-                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
-                  EMAIL_FROM
-                </code>{' '}
-                (e.g. Skip The Shop L.L.C. &lt;quotes@skiptheshop.site&gt;).
-              </p>
-              <p>
-                <strong>Option B (Your Own Gmail via App Password):</strong> Add{' '}
-                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
-                  SMTP_USER
-                </code>{' '}
-                (your Gmail address) and{' '}
-                <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
-                  SMTP_PASS
-                </code>{' '}
-                (16-character Google App Password). Once saved and redeployed, every Finalize Quote
-                and status change emails the customer automatically.
-              </p>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Main Workspace */}
@@ -833,11 +803,13 @@ export function OwnerPortal({
             appointments={appointments}
             loyaltyMembers={loyaltyMembers}
             siteBranding={siteBranding}
-            ownerAuthToken={ownerSession.token}
+            paymentSettings={paymentSettings}
             getFirebaseIdToken={getFirebaseIdToken}
             emailServiceStatus={emailServiceStatus}
             highlightAppointmentId={highlightAppointmentId}
             onSendQuote={handleSendQuoteWithAutoEmail}
+            onRecordDeposit={onRecordDeposit}
+            onRecordFinalPayment={onRecordFinalPayment}
             onUpdateStatus={handleUpdateStatusWithAutoEmail}
             onAwardLoyaltyStamp={onAwardLoyaltyStamp}
             onAwardReferrerStamp={onAwardReferrerStamp}
@@ -871,6 +843,19 @@ export function OwnerPortal({
           />
         )}
 
+        {activeTab === 'inbox' && (
+          <OwnerInboxReviewsTab
+            contactMessages={contactMessages}
+            websiteReviews={websiteReviews}
+            siteBranding={siteBranding}
+            emailServiceStatus={emailServiceStatus}
+            getFirebaseIdToken={getFirebaseIdToken}
+            onDeleteContactMessage={onDeleteContactMessage}
+            onDeleteWebsiteReview={onDeleteWebsiteReview}
+            onShowToast={onShowToast}
+          />
+        )}
+
         {activeTab === 'loyalty' && (
           <OwnerLoyaltyTab
             members={loyaltyMembers}
@@ -878,6 +863,21 @@ export function OwnerPortal({
             onManualRedeemReward={onManualRedeemReward}
             onRequestEditMember={(member) => setEditMemberTarget(member)}
             onRequestDeleteMember={(member) => setDeleteMemberTarget(member)}
+          />
+        )}
+
+        {activeTab === 'payments' && (
+          <OwnerPaymentsStaffTab
+            currentUserEmail={user.email || ''}
+            paymentSettings={paymentSettings}
+            stripeStatus={stripeStatus}
+            emailServiceStatus={emailServiceStatus}
+            authorizedAdmins={authorizedAdmins}
+            onSavePaymentSettings={onSavePaymentSettings}
+            onAddAdminEmail={onAddAdminEmail}
+            onRemoveAdminEmail={onRemoveAdminEmail}
+            onOpenResetDb={() => setResetDbOpen(true)}
+            onShowToast={onShowToast}
           />
         )}
 

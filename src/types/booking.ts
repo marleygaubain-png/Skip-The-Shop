@@ -24,7 +24,14 @@ export type AppointmentStatus =
   | 'Quote Declined'
   | 'Cancelled';
 
-export type OwnerTabKey = 'dispatch' | 'schedule' | 'accounting' | 'loyalty' | 'branding';
+export type OwnerTabKey =
+  | 'dispatch'
+  | 'schedule'
+  | 'accounting'
+  | 'inbox'
+  | 'loyalty'
+  | 'payments'
+  | 'branding';
 
 export type OwnerStatusFilter =
   | 'All'
@@ -34,6 +41,46 @@ export type OwnerStatusFilter =
   | 'En Route'
   | 'Completed'
   | 'DeclinedOrCancelled';
+
+export type DepositStatus =
+  | 'not_required'
+  | 'unpaid'
+  | 'pending_verification'
+  | 'paid'
+  | 'waived'
+  | 'refunded';
+
+export type DepositPaymentMethod =
+  | ''
+  | 'stripe'
+  | 'venmo'
+  | 'zelle'
+  | 'cashapp'
+  | 'manual_owner';
+
+export type FinalPaymentStatus = 'unpaid' | 'paid';
+
+export interface SitePaymentSettings {
+  depositEnabled: boolean;
+  defaultDepositAmount: number;
+  refundPolicyText: string;
+  venmoEnabled: boolean;
+  venmoHandle: string;
+  zelleEnabled: boolean;
+  zelleHandle: string;
+  cashAppEnabled: boolean;
+  cashAppHandle: string;
+  updatedAt: number | null;
+}
+
+export interface AuthorizedAdminEmail {
+  email: string;
+  name: string;
+  roleTitle: string;
+  receiveAlerts: boolean;
+  addedByEmail: string;
+  createdAt: number;
+}
 
 export type LoyaltyHistoryEventType =
   | 'stamp'
@@ -240,6 +287,18 @@ export interface Appointment {
   loyaltyStampAwarded?: boolean;
   referrerStampAwarded?: boolean;
   loyaltyRewardRedeemed?: boolean;
+  // Deposit & Payment Tracking
+  depositRequired?: boolean;
+  depositAmount?: number;
+  depositStatus?: DepositStatus;
+  depositPaidAmount?: number;
+  depositPaidAt?: number | null;
+  depositPaymentMethod?: DepositPaymentMethod;
+  stripeCheckoutSessionId?: string;
+  stripePaymentIntentId?: string;
+  customerPaymentReference?: string;
+  finalPaymentStatus?: FinalPaymentStatus;
+  finalPaymentMethod?: string;
   createdAt: number;
   updatedAt: number;
   source?: 'cloud' | 'local';

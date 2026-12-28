@@ -26,7 +26,9 @@ export const VALID_OWNER_TABS: readonly OwnerTabKey[] = [
   'dispatch',
   'schedule',
   'accounting',
+  'inbox',
   'loyalty',
+  'payments',
   'branding',
 ] as const;
 

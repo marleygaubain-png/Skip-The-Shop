@@ -1,107 +1,63 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
-  AlertCircle,
+  AlertTriangle,
   ArrowLeft,
-  Eye,
-  EyeOff,
+  ExternalLink,
+  Loader2,
   Lock,
+  LogOut,
   ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
+import { isEmbeddedPreviewIframe } from '../../firebase';
 import type { SiteBranding } from '../../types/booking';
+import { OWNER_EMAIL } from '../../utils/constants';
 import { BrandLogo } from '../BrandLogo';
 
-export interface OwnerAuthSession {
-  token: string;
-  username: string;
-  roleTitle: string;
-  configSource: 'env' | 'authorized';
-}
-
 interface OwnerLoginGateProps {
+  user: User | null;
+  authLoading?: boolean;
+  authPopupFallbackNeeded?: boolean;
   siteBranding: SiteBranding;
-  onAuthenticated: (session: OwnerAuthSession) => void;
+  onSignInWithGoogle: () => Promise<void> | void;
+  onSignOut: () => Promise<void> | void;
   onBackToCustomer: () => void;
 }
 
 export function OwnerLoginGate({
+  user,
+  authLoading = false,
+  authPopupFallbackNeeded = false,
   siteBranding,
-  onAuthenticated,
+  onSignInWithGoogle,
+  onSignOut,
   onBackToCustomer,
 }: OwnerLoginGateProps) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-
-    const trimmedUser = username.trim();
-    const trimmedPass = password.trim();
-
-    if (!trimmedUser || !trimmedPass) {
-      setErrorMessage('Please enter both your Owner Login and Password.');
-      return;
-    }
-
-    setSubmitting(true);
+  const handleGoogleSignIn = async () => {
+    setBusy(true);
     try {
-      const res = await fetch('/api/owner-auth', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          action: 'login',
-          username: trimmedUser,
-          password: trimmedPass,
-        }),
-      });
-
-      const data = (await res.json()) as {
-        authenticated?: boolean;
-        token?: string;
-        username?: string;
-        roleTitle?: string;
-        configSource?: 'env' | 'authorized';
-        error?: string;
-      };
-
-      if (!res.ok) {
-        setErrorMessage(data.error || 'Invalid Owner Login or Password.');
-        return;
-      }
-
-      if (!data.authenticated || !data.token || !data.username) {
-        setErrorMessage('Authentication response was incomplete. Please try again.');
-        return;
-      }
-
-      // Clear local form secrets before handing session token into React memory
-      setPassword('');
-      onAuthenticated({
-        token: data.token,
-        username: data.username,
-        roleTitle: data.roleTitle || 'Authorized Staff',
-        configSource: data.configSource === 'env' ? 'env' : 'authorized',
-      });
-    } catch {
-      setErrorMessage('Network error while contacting Owner Portal sign-in. Please retry.');
+      await onSignInWithGoogle();
     } finally {
-      setSubmitting(false);
+      setBusy(false);
+    }
+  };
+
+  const handleSwitchGoogleAccount = async () => {
+    setBusy(true);
+    try {
+      await onSignOut();
+      await onSignInWithGoogle();
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <div className="min-h-screen flex flex-col hero-bg text-white">
-      {/* Signature candy-apple red clearcoat top stripe */}
       <div className="enamel-red-stripe" />
 
-      {/* Top Automotive Navy Bar */}
       <header className="navy-enamel-bar">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[76px] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
@@ -131,17 +87,15 @@ export function OwnerLoginGate({
         </div>
       </header>
 
-      {/* Main Centered Login Card */}
       <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-16">
         <div className="w-full max-w-md card-chrome-enamel text-slate-900 rounded-2xl overflow-hidden">
-          {/* Card Header */}
           <div className="navy-enamel-bar text-white px-6 py-5 border-b-2 border-crimson flex items-center justify-between gap-3">
             <div>
               <p className="font-condensed text-[11px] font-bold uppercase tracking-[0.18em] text-crimson-light">
-                Restricted Access
+                Verified Google Access
               </p>
               <h1 className="font-slab text-xl sm:text-2xl font-extrabold mt-0.5">
-                Owner Portal Sign-In
+                Owner &amp; Staff Sign-In
               </h1>
             </div>
             <div className="w-11 h-11 rounded-xl bg-navy-dark/80 border border-chrome-dark/40 flex items-center justify-center shrink-0 shadow-inner">
@@ -149,97 +103,116 @@ export function OwnerLoginGate({
             </div>
           </div>
 
-          <div className="p-6 sm:p-7">
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Sign in with your authorized Owner &amp; Operator or Website Maintenance credentials
-                to access dispatch, quotes, hourly schedule blocks, and loyalty controls.
-              </p>
-
-              {errorMessage && (
+          <div className="p-6 sm:p-7 space-y-5">
+            {authLoading ? (
+              <div className="py-8 flex flex-col items-center justify-center gap-3 text-slate-600">
+                <Loader2 className="w-7 h-7 animate-spin text-navy" aria-hidden="true" />
+                <p className="text-sm font-bold text-navy">Verifying Owner &amp; Staff Access...</p>
+              </div>
+            ) : user ? (
+              <div className="space-y-4">
                 <div
                   role="alert"
-                  className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-red-900 font-semibold"
+                  className="rounded-xl bg-amber-50 border border-amber-300 p-4 flex items-start gap-3 text-xs sm:text-sm text-amber-950"
                 >
-                  <AlertCircle className="w-4 h-4 text-crimson shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="owner-login-username"
-                  className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1.5"
-                >
-                  Owner Login
-                </label>
-                <input
-                  id="owner-login-username"
-                  name="username"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter authorized username"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="owner-login-password"
-                  className="block text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-1.5"
-                >
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="owner-login-password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password"
-                    className="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 py-2.5 text-sm font-semibold text-charcoal focus:border-crimson focus:ring-2 focus:ring-crimson/20 outline-none"
+                  <AlertTriangle
+                    className="w-5 h-5 text-amber-700 shrink-0 mt-0.5"
+                    aria-hidden="true"
                   />
+                  <div className="space-y-1">
+                    <p className="font-extrabold text-amber-950">
+                      Unauthorized Google Account
+                    </p>
+                    <p className="text-xs text-amber-900 leading-relaxed">
+                      You are signed in as <strong>{user.email}</strong>, which is a customer
+                      account. Only <strong>{OWNER_EMAIL}</strong> and co-owner/staff Google emails
+                      added in <strong>Payments &amp; Staff</strong> can open the Dispatch Portal.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleSwitchGoogleAccount()}
+                  className="btn-enamel-red w-full inline-flex items-center justify-center gap-2 disabled:opacity-60 font-extrabold text-sm py-3.5 px-5 rounded-xl"
+                >
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>Switch to Authorized Owner Google Account</span>
+                </button>
+
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:text-charcoal"
+                    disabled={busy}
+                    onClick={() => void onSignOut()}
+                    className="btn-chrome-outline inline-flex items-center justify-center gap-1.5 font-bold text-xs py-2.5 px-3 rounded-xl"
                   >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="w-4 h-4" aria-hidden="true" />
-                    )}
+                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sign Out</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBackToCustomer}
+                    className="btn-enamel-navy inline-flex items-center justify-center gap-1.5 font-bold text-xs py-2.5 px-3 rounded-xl"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Customer Site</span>
                   </button>
                 </div>
               </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Sign in with your authorized Owner or Staff Google Account to manage live quotes,
+                  slot deposits, hourly schedule blocks, customer inquiries, and accounting
+                  receipts.
+                </p>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-enamel-red w-full inline-flex items-center justify-center gap-2 disabled:opacity-60 font-extrabold text-sm sm:text-base py-3 px-5 rounded-xl mt-2"
-              >
-                <UserCheck className="w-4 h-4" aria-hidden="true" />
-                <span>{submitting ? 'Signing In...' : 'Sign In to Owner Portal'}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  data-testid="owner-google-signin-btn"
+                  onClick={() => void handleGoogleSignIn()}
+                  className="w-full inline-flex items-center justify-center gap-3 rounded-xl bg-navy hover:bg-navy-light disabled:opacity-60 text-white font-extrabold text-sm sm:text-base py-3.5 px-5 shadow-md transition-colors"
+                >
+                  {busy ? (
+                    <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#EA4335"
+                        d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12S6.6 21.8 12 21.8c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"
+                      />
+                    </svg>
+                  )}
+                  <span>{busy ? 'Opening Google Sign-In...' : 'Sign In with Google'}</span>
+                </button>
 
-              <div className="pt-3 border-t border-slate-200 flex items-start gap-2 text-[11px] text-slate-500 leading-snug">
-                <ShieldCheck
-                  className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <span>
-                  Authorized accounts only. Verified on the server — session stays active only in
-                  this tab until you lock the portal or close the window.
-                </span>
+                {authPopupFallbackNeeded && isEmbeddedPreviewIframe() && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs font-extrabold text-amber-950 hover:bg-amber-100"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Popup blocked in preview — Open Owner Portal in Browser Tab</span>
+                  </a>
+                )}
               </div>
-            </form>
+            )}
+
+            <div className="pt-3 border-t border-slate-200 flex items-start gap-2 text-[11px] text-slate-500 leading-snug">
+              <ShieldCheck
+                className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <span>
+                Single-step Google authentication. Additional staff or co-owner Google emails can be
+                added or revoked anytime under <strong>Payments &amp; Staff</strong>.
+              </span>
+            </div>
           </div>
         </div>
       </main>

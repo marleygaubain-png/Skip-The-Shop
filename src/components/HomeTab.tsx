@@ -483,7 +483,8 @@ export function HomeTab({
                   </button>
 
                   <p className="text-[11px] text-slate-500 text-center leading-snug">
-                    No payment due today. Review your itemized quote before your slot is locked in.
+                    $0 due today to request an estimate. A $25 slot deposit (credited 100% toward
+                    your bill) locks your arrival window once you approve your quote.
                   </p>
                 </form>
               </div>

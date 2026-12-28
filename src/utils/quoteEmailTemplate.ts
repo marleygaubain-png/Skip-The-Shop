@@ -11,6 +11,7 @@ import {
   BUSINESS_WEBSITE_URL,
   DEFAULT_MECHANIC_NAME,
 } from './constants';
+import { computeEffectiveDepositAmount, DEFAULT_FLAT_DEPOSIT_AMOUNT } from './depositLogic';
 import { computeQuoteTotal } from './ownerLogic';
 import { formatCustomerTravelLine } from './travelFeeLogic';
 import type { TravelZoneId } from '../config/siteConfig';
@@ -38,6 +39,8 @@ export interface QuoteEmailParams {
   zoneId?: TravelZoneId | null;
   isCustomQuote?: boolean;
   quoteLineItems?: QuoteLineItems | null;
+  depositRequired?: boolean;
+  depositAmount?: number;
   mechanicNote?: string;
   ownerName?: string;
   logoUrl?: string;
@@ -60,6 +63,8 @@ export interface StatusUpdateEmailParams {
   laborPrice?: number;
   partsQuote?: number | null;
   finalTravelFee?: number;
+  depositPaidAmount?: number;
+  remainingBalance?: number;
   mechanicNote?: string;
   ownerName?: string;
   logoUrl?: string;
@@ -114,8 +119,6 @@ function buildPasteSafeHeaderHtml(params: {
   safeCode: string;
   badgeLabel: string;
 }): string {
-  // Light white surface with dark navy/crimson typography so pasting into Gmail,
-  // Outlook, or Apple Mail NEVER produces black text on a dark blue background.
   return `<!-- Crimson Top Accent Bar -->
           <tr>
             <td bgcolor="#C8102E" style="height:6px;background-color:#C8102E;font-size:0;line-height:0;">&nbsp;</td>
@@ -216,6 +219,13 @@ function wrapFullHtmlDocument(subject: string, cardMarkup: string): string {
 export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmail {
   const travelFee = params.finalTravelFee ?? 0;
   const total = computeQuoteTotal(params.laborPrice, params.partsQuote, travelFee);
+  const depositDue = computeEffectiveDepositAmount({
+    totalQuote: total,
+    configuredDepositAmount: params.depositAmount ?? DEFAULT_FLAT_DEPOSIT_AMOUNT,
+    depositRequired: params.depositRequired !== false,
+  });
+  const remainingAfterDeposit = Math.max(0, Number((total - depositDue).toFixed(2)));
+
   const ownerName = (params.ownerName || '').trim() || DEFAULT_MECHANIC_NAME;
   const customerDisplay = params.customerName.trim() || 'Valued Customer';
   const firstName = customerDisplay.split(/\s+/)[0] || 'there';
@@ -291,6 +301,26 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     })
     .join('\n');
 
+  const depositSummaryRowsHtml =
+    depositDue > 0
+      ? `<tr>
+          <td style="padding:10px 0 4px 0;font-size:13px;font-weight:700;color:#047857;">
+            Slot Reservation Deposit Due to Confirm (Credited to Total)
+          </td>
+          <td style="padding:10px 0 4px 0;font-size:15px;font-weight:800;color:#047857;text-align:right;white-space:nowrap;">
+            $${formatCurrency(depositDue)}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:2px 0 2px 0;font-size:13px;color:#475569;">
+            Remaining Driveway Balance (Due After Service)
+          </td>
+          <td style="padding:2px 0 2px 0;font-size:14px;font-weight:700;color:#334155;text-align:right;white-space:nowrap;">
+            $${formatCurrency(remainingAfterDeposit)}
+          </td>
+        </tr>`
+      : '';
+
   const brandPrefsHtml = safeBrandPrefs
     ? `<tr>
         <td colspan="2" bgcolor="#FFFBEB" style="padding:12px 14px;background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:12px;line-height:1.5;color:#78350F;">
@@ -315,19 +345,27 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
       </table>`
     : '';
 
-  // Paste-safe high-contrast action button: light blush background with crisp crimson border
-  // so even if a mail editor overrides link color to black or blue, contrast stays >10:1.
+  const ctaButtonLabel =
+    depositDue > 0
+      ? `Pay $${formatCurrency(depositDue)} Deposit &amp; Confirm Slot &rarr;`
+      : 'Review &amp; Confirm in My Appointments &rarr;';
+
   const ctaButtonHtml = cleanSiteUrl
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px auto;">
         <tr>
           <td align="center" bgcolor="#FEF2F2" style="background-color:#FEF2F2;border:2px solid #C8102E;border-radius:10px;">
             <a href="${safeSiteUrl}#account/appointments" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 26px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:800;color:#B91C1C;text-decoration:none;letter-spacing:0.2px;">
-              Review &amp; Confirm in My Appointments &rarr;
+              ${ctaButtonLabel}
             </a>
           </td>
         </tr>
       </table>`
     : '';
+
+  const nextStepCopyHtml =
+    depositDue > 0
+      ? `Open <strong style="color:#111827;">My Appointments</strong> on our website to pay your <strong style="color:#111827;">$${formatCurrency(depositDue)} slot deposit</strong> via secure Stripe Checkout (Card, Apple Pay, Google Pay, or Cash App Pay) and lock in your arrival window. Your deposit goes 100% toward your total, and the remaining <strong style="color:#111827;">$${formatCurrency(remainingAfterDeposit)}</strong> is collected only after service is complete. Questions? Reply here or call (Call Only) at <a href="${BUSINESS_PHONE_HREF}" style="color:#C8102E;font-weight:700;text-decoration:none;">${safePhone}</a>.`
+      : `Confirm or decline right inside <strong style="color:#111827;">My Appointments</strong> on our website, reply directly to this email, or call me (Call Only) at <a href="${BUSINESS_PHONE_HREF}" style="color:#C8102E;font-weight:700;text-decoration:none;">${safePhone}</a>. Payment is collected once your service is complete.`;
 
   const cardMarkup = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EEF2F6" style="background-color:#EEF2F6;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
     <tr>
@@ -400,7 +438,7 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
                 </tr>
               </table>
 
-              <!-- Itemized Pricing Breakdown Table (Light Paste-Safe Section Header) -->
+              <!-- Itemized Pricing Breakdown Table -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="margin:0 0 22px 0;background-color:#FFFFFF;border:1px solid #CBD5E1;border-radius:12px;overflow:hidden;">
                 <tr>
                   <td colspan="2" bgcolor="#F1F5F9" style="background-color:#F1F5F9;border-bottom:2px solid #C8102E;padding:12px 20px;">
@@ -415,13 +453,14 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
                       ${brandPrefsHtml}
                       ${itemizedRowsHtml}
                       <tr>
-                        <td style="padding:16px 0 2px 0;font-size:16px;font-weight:900;color:#111827;">
+                        <td style="padding:16px 0 4px 0;font-size:16px;font-weight:900;color:#111827;">
                           Estimated Total
                         </td>
-                        <td style="padding:16px 0 2px 0;font-size:22px;font-weight:900;color:#C8102E;text-align:right;white-space:nowrap;">
+                        <td style="padding:16px 0 4px 0;font-size:22px;font-weight:900;color:#C8102E;text-align:right;white-space:nowrap;">
                           $${formatCurrency(total)}
                         </td>
                       </tr>
+                      ${depositSummaryRowsHtml}
                     </table>
                   </td>
                 </tr>
@@ -437,7 +476,7 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
                       Ready to Lock In Your Time Slot?
                     </div>
                     <p style="margin:0 0 14px 0;font-size:13px;line-height:1.55;color:#334155;">
-                      Confirm or decline right inside <strong style="color:#111827;">My Appointments</strong> on our website, reply directly to this email, or call me (Call Only) at <a href="${BUSINESS_PHONE_HREF}" style="color:#C8102E;font-weight:700;text-decoration:none;">${safePhone}</a>. Payment is only collected once your service is complete.
+                      ${nextStepCopyHtml}
                     </p>
                     ${ctaButtonHtml}
                   </td>
@@ -487,6 +526,12 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     })
     .join('\n');
 
+  const depositPlainLines =
+    depositDue > 0
+      ? `  DEPOSIT DUE TO CONFIRM: $${formatCurrency(depositDue)} (credited toward total)\n` +
+        `  REMAINING AFTER SERVICE: $${formatCurrency(remainingAfterDeposit)}\n`
+      : '';
+
   const plainText =
     `Hi ${firstName},\n\n` +
     `Thank you for contacting Skip The Shop L.L.C.! Your itemized mobile oil change quote is ready:\n\n` +
@@ -504,9 +549,12 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     `${itemizedPlainLines}\n` +
     `  ------------------------------------\n` +
     `  ESTIMATED TOTAL:       $${formatCurrency(total)}\n` +
+    depositPlainLines +
     `${noteBlock}\n` +
     `HOW TO CONFIRM:\n` +
-    `Open My Appointments on our website to Confirm or Decline with one tap, reply directly to this email, or call (Call Only): ${BUSINESS_PHONE_DISPLAY}.\n` +
+    (depositDue > 0
+      ? `Open My Appointments on our website to pay your $${formatCurrency(depositDue)} slot deposit via Stripe Checkout (Card, Apple Pay, Google Pay, or Cash App Pay) and lock in your appointment, or call (Call Only): ${BUSINESS_PHONE_DISPLAY}.\n`
+      : `Open My Appointments on our website to Confirm or Decline with one tap, reply directly to this email, or call (Call Only): ${BUSINESS_PHONE_DISPLAY}.\n`) +
     (cleanSiteUrl ? `Website: ${cleanSiteUrl}#account/appointments\n` : '') +
     `\nBest regards,\n\n` +
     `${ownerName}, Owner\n` +
@@ -514,7 +562,6 @@ export function buildBrandedQuoteEmail(params: QuoteEmailParams): BuiltQuoteEmai
     `Licensed & Insured · Herriman, UT\n` +
     `Call Only: ${BUSINESS_PHONE_DISPLAY}`;
 
-  // Standards-compliant unsent .eml draft for Apple Mail / Outlook / Thunderbird
   const boundary = `----=_SkipTheShop_${params.code.replace(/[^A-Za-z0-9]/g, '')}`;
   const eml = [
     `To: ${params.email || ''}`,
@@ -572,6 +619,17 @@ export function buildStatusUpdateEmail(params: StatusUpdateEmailParams): BuiltSt
           )
         : null;
 
+  const depositPaid =
+    typeof params.depositPaidAmount === 'number' && params.depositPaidAmount > 0
+      ? params.depositPaidAmount
+      : 0;
+  const remainingDue =
+    typeof params.remainingBalance === 'number'
+      ? params.remainingBalance
+      : computedTotal !== null
+        ? Math.max(0, Number((computedTotal - depositPaid).toFixed(2)))
+        : null;
+
   const statusMeta: Record<
     StatusUpdateEmailParams['status'],
     {
@@ -589,16 +647,21 @@ export function buildStatusUpdateEmail(params: StatusUpdateEmailParams): BuiltSt
     }
   > = {
     Confirmed: {
-      subjectPrefix: `Appointment Confirmed (${params.code})`,
-      eyebrow: 'Booking Confirmed',
+      subjectPrefix:
+        depositPaid > 0
+          ? `Deposit Receipt & Appointment Confirmed (${params.code})`
+          : `Appointment Confirmed (${params.code})`,
+      eyebrow: depositPaid > 0 ? 'Deposit Received · Slot Confirmed' : 'Booking Confirmed',
       heading: `Hi ${firstName}, your appointment is locked in!`,
-      intro: `Your mobile oil change for your ${params.vehicleTitle || 'vehicle'} is confirmed on our schedule. Please make sure your vehicle is parked on a reasonably level surface with clear access around the hood and front wheels.`,
+      intro: `Your mobile oil change for your ${params.vehicleTitle || 'vehicle'} is confirmed on our schedule${depositPaid > 0 ? ` and your $${formatCurrency(depositPaid)} deposit has been credited to your balance` : ''}. Please make sure your vehicle is parked on a reasonably level surface with clear access around the hood and front wheels.`,
       statusBadgeBg: '#ECFDF5',
       statusBadgeBorder: '#A7F3D0',
       statusBadgeColor: '#047857',
       nextStepTitle: 'What to Expect on Service Day',
       nextStepBody:
-        'We will send another update when your mechanic is en route. Payment is collected only after your service is complete.',
+        depositPaid > 0 && remainingDue !== null
+          ? `We will send another update when your mechanic is en route. Your remaining balance of $${formatCurrency(remainingDue)} is collected only after your service is complete.`
+          : 'We will send another update when your mechanic is en route. Any remaining balance is collected only after your service is complete.',
       ctaLabel: 'View Booking in My Appointments →',
       ctaHash: '#account/appointments',
     },
@@ -690,6 +753,22 @@ export function buildStatusUpdateEmail(params: StatusUpdateEmailParams): BuiltSt
       </table>`
     : '';
 
+  const depositPaidRowsHtml =
+    depositPaid > 0
+      ? `<tr>
+          <td style="padding:5px 0;font-size:13px;font-weight:700;color:#047857;">Deposit Paid</td>
+          <td style="padding:5px 0;font-size:14px;font-weight:800;color:#047857;text-align:right;">-$${formatCurrency(depositPaid)}</td>
+        </tr>
+        ${
+          remainingDue !== null && params.status !== 'Completed' && params.status !== 'Cancelled'
+            ? `<tr>
+                <td style="padding:5px 0;font-size:13px;font-weight:800;color:#111827;">Remaining Balance Due After Service</td>
+                <td style="padding:5px 0;font-size:15px;font-weight:900;color:#C8102E;text-align:right;">$${formatCurrency(remainingDue)}</td>
+              </tr>`
+            : ''
+        }`
+      : '';
+
   const cardMarkup = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EEF2F6" style="background-color:#EEF2F6;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
     <tr>
       <td align="center">
@@ -759,6 +838,7 @@ export function buildStatusUpdateEmail(params: StatusUpdateEmailParams): BuiltSt
                             </tr>`
                           : ''
                       }
+                      ${depositPaidRowsHtml}
                     </table>
                   </td>
                 </tr>
@@ -807,6 +887,10 @@ export function buildStatusUpdateEmail(params: StatusUpdateEmailParams): BuiltSt
     `Package: ${params.packageType || 'Mobile Oil Change Service'}${params.oilType ? ` (${params.oilType})` : ''}\n` +
     (computedTotal !== null && computedTotal > 0
       ? `Service Total: $${formatCurrency(computedTotal)}\n`
+      : '') +
+    (depositPaid > 0 ? `Deposit Paid: -$${formatCurrency(depositPaid)}\n` : '') +
+    (depositPaid > 0 && remainingDue !== null && params.status !== 'Completed'
+      ? `Remaining Balance After Service: $${formatCurrency(remainingDue)}\n`
       : '') +
     (params.mechanicNote?.trim() ? `\nMechanic Notes:\n${params.mechanicNote.trim()}\n` : '') +
     `\n${meta.nextStepTitle}\n${meta.nextStepBody}\n` +
