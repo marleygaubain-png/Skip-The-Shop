@@ -374,12 +374,15 @@ export default function App() {
     return unsub;
   }, [authUser]);
 
+  const refreshStripeStatus = useCallback(async () => {
+    const status = await fetchStripeCheckoutStatus();
+    setStripeStatus(status);
+  }, []);
+
   // Stripe Checkout config status probe
   useEffect(() => {
-    void fetchStripeCheckoutStatus().then((status) => {
-      setStripeStatus(status);
-    });
-  }, []);
+    void refreshStripeStatus();
+  }, [refreshStripeStatus]);
 
   // Public Firestore listeners (Booked Slots, Branding, Payment Settings, Website Reviews)
   useEffect(() => {
@@ -1988,6 +1991,7 @@ export default function App() {
         onSavePaymentSettings={handleOwnerSavePaymentSettings}
         onAddAdminEmail={handleOwnerAddAdminEmail}
         onRemoveAdminEmail={handleOwnerRemoveAdminEmail}
+        onRefreshStripeStatus={refreshStripeStatus}
         onPublishBranding={handleOwnerPublishBranding}
         onResetDatabase={handleOwnerResetDatabase}
         onShowToast={showToast}

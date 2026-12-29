@@ -11,6 +11,9 @@
     },
     "api/stripe-webhook.ts": {
       "maxDuration": 15
+    },
+    "api/owner-integrations.ts": {
+      "maxDuration": 15
     }
   },
   "headers": [

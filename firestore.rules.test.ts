@@ -8,10 +8,11 @@ const blueprintPath = path.resolve(process.cwd(), 'firebase-blueprint.json');
 const rules = fs.readFileSync(rulesPath, 'utf8');
 const blueprint = JSON.parse(fs.readFileSync(blueprintPath, 'utf8'));
 
-test('firestore.rules starts with rules_version = 2 once and contains zero if true or ternary operators', () => {
+test('firestore.rules starts with rules_version = 2 once, contains zero if true, and locks /privateConfig recursively', () => {
   assert.match(rules, /^rules_version\s*=\s*'2';/);
   assert.equal((rules.match(/rules_version\s*=/g) || []).length, 1);
   assert.doesNotMatch(rules, /allow\s+[^:]+:\s*if\s+true\s*;/);
+  assert.match(rules, /match \/privateConfig\/\{document=\*\*\}\s*\{\s*allow read, write: if false;\s*\}/);
 });
 
 test('PII Isolation: appointments never allows unauthenticated or blanket list/get reads', () => {

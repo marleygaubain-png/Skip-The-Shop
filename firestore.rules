@@ -19,6 +19,7 @@ rules_version = '2';
 // - /websiteReviews/{reviewId}: public non-PII testimonials -> authorUid (immutable), reviewerName (2..60), city (<=60), vehicle (<=80), serviceType (1..80), rating (int 1..5), comment (10..800), createdAt.
 // - /contactMessages/{messageId}: private inquiries -> senderUid (immutable), name (2..80), email (5..160), topic (1..80), vehicle (<=80), message (10..1500), createdAt.
 // - /deactivatedAccounts/{accountId}: deactivation tombstones -> uid (==accountId), deactivatedAt (timestamp).
+// - /privateConfig/{docId}: server-only encrypted integrations store (Stripe, Email, Gemini API keys) accessed exclusively via Firebase Admin SDK.
 //
 // Access Matrix:
 // - /appointments/{appointmentId}: get/list: owning customer (customerUid == auth.uid) or isAdmin(); create: customer (Estimate Requested, $0 unpaid deposit defaults) or isAdmin();
@@ -31,7 +32,8 @@ rules_version = '2';
 // - /adminEmails/{emailId}: get: verified user for own emailId or isAdmin(); list/create/update/delete: isAdmin() (cannot delete primary bootstrapped owner).
 // - /websiteReviews/{reviewId}: get/bounded list (limit<=50): public; create: authenticated user (authorUid==auth.uid); update: none; delete: author or isAdmin().
 // - /contactMessages/{messageId}: get: sender or isAdmin(); list/delete: isAdmin(); create: authenticated user (senderUid==auth.uid); update: none.
-// - /deactivatedAccounts/{accountId}: get: target user or isAdmin(); list/create/update: isAdmin(); delete: isAdmin() or target user atomically re-creating loyalty profile.
+// - /deactivatedAccounts/{accountId}: get: target user or isAdmin(); list/create/update: isAdmin(); delete: isAdmin() (plus non-existent resource == null no-op guard for target user during initial loyalty signup).
+// - /privateConfig/{document=**}: deny all client SDK reads/writes recursively (server-side Admin SDK only).
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -134,11 +136,11 @@ service cloud.firestore {
     function isValidAddonsList(listVal) {
       return listVal is list &&
         listVal.size() <= 5 &&
-        listVal.toSet().size() == listVal.size() &&
         (listVal.size() == 0 || listVal.hasOnly([
           'Engine Air Filter Replacement ($0 FREE Labor)',
           'Wiper Blade Replacement ($0 FREE Labor)'
-        ]));
+        ])) &&
+        listVal.toSet().size() == listVal.size();
     }
 
     function isValidSupplySource(val) {
@@ -360,13 +362,14 @@ service cloud.firestore {
         data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60 &&
         data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 60 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isValidEmailOrEmpty(data.email) && data.email.size() >= 5 &&
         data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30 &&
         data.stamps is int && data.stamps >= 0 && data.stamps <= 4 &&
         data.availableRewards is int && data.availableRewards >= 0 && data.availableRewards <= 100 &&
         data.lifetimeServices is int && data.lifetimeServices >= 0 && data.lifetimeServices <= 1000 &&
         isValidReferralCodeId(data.referralCode) &&
-        data.referredBy is string && data.referredBy.size() <= 16 &&
+        data.referredBy is string &&
+        (data.referredBy == '' || (isValidReferralCodeId(data.referredBy) && data.referredBy != data.referralCode)) &&
         data.history is list && data.history.size() <= 60 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -513,11 +516,49 @@ service cloud.firestore {
       return !(existing().status in ['Completed', 'Cancelled']);
     }
 
+    // Mirrors depositLogic.ts & api/stripe-checkout.ts for legacy Quoted docs lacking explicit deposit fields
+    function isDefaultGlobalDepositEnabled() {
+      return !exists(/databases/$(database)/documents/siteSettings/payments) || (
+        get(/databases/$(database)/documents/siteSettings/payments).data.get('depositEnabled', true) == true &&
+        get(/databases/$(database)/documents/siteSettings/payments).data.get('defaultDepositAmount', 25) > 0
+      );
+    }
+
+    function isDepositRequiredForExistingQuote() {
+      return !(existing().get('depositStatus', 'not_required') in ['paid', 'waived']) && (
+        (
+          ('depositRequired' in existing() || 'depositAmount' in existing()) &&
+          existing().get('depositRequired', false) == true &&
+          existing().get('depositAmount', 0) > 0 &&
+          existing().totalQuote is number &&
+          existing().totalQuote > 0
+        ) || (
+          !('depositRequired' in existing()) &&
+          !('depositAmount' in existing()) &&
+          existing().totalQuote is number &&
+          existing().totalQuote > 0 &&
+          isDefaultGlobalDepositEnabled()
+        )
+      );
+    }
+
+    function isEnabledP2pMethodOnSettings(cfg, method) {
+      return (method == 'venmo' && cfg.get('venmoEnabled', false) == true && cfg.get('venmoHandle', '').size() > 0) ||
+        (method == 'zelle' && cfg.get('zelleEnabled', false) == true && cfg.get('zelleHandle', '').size() > 0) ||
+        (method == 'cashapp' && cfg.get('cashAppEnabled', false) == true && cfg.get('cashAppHandle', '').size() > 0);
+    }
+
+    function isEnabledP2pDepositMethod(method) {
+      return exists(/databases/$(database)/documents/siteSettings/payments) &&
+        isEnabledP2pMethodOnSettings(
+          get(/databases/$(database)/documents/siteSettings/payments).data,
+          method
+        );
+    }
+
     // Customers may confirm directly from the client SDK ONLY when no unpaid deposit is required
     function canCustomerConfirmDirectly() {
-      return existing().get('depositRequired', false) == false ||
-        existing().get('depositAmount', 0) <= 0 ||
-        existing().get('depositStatus', 'not_required') in ['paid', 'waived'];
+      return !isDepositRequiredForExistingQuote();
     }
 
     function isUnchangedOptionalLineOrRemoved(oldLine, newLine) {
@@ -581,6 +622,14 @@ service cloud.firestore {
         isUnchangedOptionalLineOrRemoved(oldQ.airFilter, newQ.airFilter) &&
         isUnchangedWiperLineOrRemoved(oldQ.wiperLeft, newQ.wiperLeft) &&
         isUnchangedWiperLineOrRemoved(oldQ.wiperRight, newQ.wiperRight) &&
+        (!airRem || (
+          !('Engine Air Filter Replacement ($0 FREE Labor)' in incoming().addons) &&
+          incoming().get('airFilterSupply', '') == ''
+        )) &&
+        (!((leftRem || rightRem) && !newQ.wiperLeft.included && !newQ.wiperRight.included) || (
+          !('Wiper Blade Replacement ($0 FREE Labor)' in incoming().addons) &&
+          incoming().get('wiperSupply', '') == ''
+        )) &&
         (
           (
             !airRem && !leftRem && !rightRem &&
@@ -634,7 +683,7 @@ service cloud.firestore {
     function isValidCustomerQuoteConfirmWithRemovals(appointmentId) {
       return existing().status == 'Quoted' &&
         incoming().status == 'Confirmed' &&
-        canCustomerConfirmDirectly() &&
+        (canCustomerConfirmDirectly() || incoming().totalQuote == 0) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'addons', 'airFilterSupply', 'wiperSupply',
           'quoteLineItems', 'partsQuote', 'totalQuote', 'updatedAt'
@@ -666,11 +715,13 @@ service cloud.firestore {
       let changed = incoming().diff(existing()).affectedKeys();
       return existing().status == 'Quoted' &&
         incoming().status == 'Quoted' &&
-        existing().get('depositRequired', false) == true &&
-        existing().get('depositAmount', 0) > 0 &&
-        existing().get('depositStatus', 'unpaid') in ['unpaid', 'pending_verification'] &&
+        isDepositRequiredForExistingQuote() &&
+        existing().get('depositStatus', 'unpaid') in ['not_required', 'unpaid', 'pending_verification', 'refunded'] &&
+        incoming().totalQuote is number &&
+        incoming().totalQuote > 0 &&
         incoming().get('depositStatus', '') == 'pending_verification' &&
         incoming().get('depositPaymentMethod', '') in ['venmo', 'zelle', 'cashapp'] &&
+        isEnabledP2pDepositMethod(incoming().get('depositPaymentMethod', '')) &&
         incoming().get('customerPaymentReference', '').size() >= 2 &&
         incoming().get('customerPaymentReference', '').size() <= 160 &&
         (
@@ -776,11 +827,12 @@ service cloud.firestore {
             incoming().appointmentId == 'OWNER_BLOCK') ||
           (incoming().status in ['Confirmed', 'En Route', 'Completed'] &&
             existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)) &&
-            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status in ['Confirmed', 'En Route', 'Completed'] &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status == incoming().status &&
             getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.date == incoming().date &&
             getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.timeFrame == incoming().timeFrame && (
               isAdmin() ||
-              getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.customerUid == request.auth.uid
+              (incoming().status in ['Confirmed', 'En Route'] &&
+                getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.customerUid == request.auth.uid)
             ))
         );
 
@@ -792,11 +844,12 @@ service cloud.firestore {
             incoming().appointmentId == 'OWNER_BLOCK') ||
           (incoming().status in ['Confirmed', 'En Route', 'Completed'] &&
             existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)) &&
-            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status in ['Confirmed', 'En Route', 'Completed'] &&
+            getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status == incoming().status &&
             getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.date == incoming().date &&
             getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.timeFrame == incoming().timeFrame && (
               isAdmin() ||
-              (existing().appointmentId == incoming().appointmentId &&
+              (incoming().status in ['Confirmed', 'En Route'] &&
+                existing().appointmentId == incoming().appointmentId &&
                 getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.customerUid == request.auth.uid)
             ))
         );
@@ -836,7 +889,7 @@ service cloud.firestore {
         incoming().history.size() == 0 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        !existsAfter(/databases/$(database)/documents/deactivatedAccounts/$(memberId)) &&
+        !exists(/databases/$(database)/documents/deactivatedAccounts/$(memberId)) &&
         existsAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)) &&
         getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.ownerUid == memberId &&
         getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.active == true;
@@ -990,7 +1043,7 @@ service cloud.firestore {
       allow delete: if isValidId(messageId) && isAdmin();
     }
 
-    // 9. Deactivated Accounts Tombstones (Admin-Written, Cleared Only by Admin or Atomic Re-Signup)
+    // 9. Deactivated Accounts Tombstones (Admin-Written; Only Admins May Remove Existing Tombstones)
     match /deactivatedAccounts/{accountId} {
       allow get: if isValidId(accountId) && (
         (isSignedIn() && request.auth.uid == accountId) || isAdmin()
@@ -1006,8 +1059,14 @@ service cloud.firestore {
         isAdmin() ||
         (isSignedIn() &&
           request.auth.uid == accountId &&
+          resource == null &&
           existsAfter(/databases/$(database)/documents/loyaltyMembers/$(accountId)))
       );
+    }
+
+    // 10. Server-Only Private Configuration (Encrypted Stripe / Email / Gemini API Keys — Admin SDK Only)
+    match /privateConfig/{document=**} {
+      allow read, write: if false;
     }
   }
 }

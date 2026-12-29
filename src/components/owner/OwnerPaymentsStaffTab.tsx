@@ -19,6 +19,7 @@ import { OWNER_EMAIL } from '../../utils/constants';
 import { sanitizePaymentSettingsInput } from '../../utils/depositLogic';
 import type { EmailServiceStatus } from '../../utils/emailDeliveryClient';
 import type { StripeCheckoutClientStatus } from '../../utils/paymentClient';
+import { OwnerIntegrationsPanel } from './OwnerIntegrationsPanel';
 
 interface OwnerPaymentsStaffTabProps {
   currentUserEmail: string;
@@ -26,6 +27,8 @@ interface OwnerPaymentsStaffTabProps {
   stripeStatus: StripeCheckoutClientStatus;
   emailServiceStatus: EmailServiceStatus;
   authorizedAdmins: AuthorizedAdminEmail[];
+  getFirebaseIdToken: (forceRefresh?: boolean) => Promise<string | undefined>;
+  onIntegrationsUpdated: () => Promise<void>;
   onSavePaymentSettings: (settings: SitePaymentSettings) => Promise<void>;
   onAddAdminEmail: (params: {
     email: string;
@@ -46,6 +49,8 @@ export function OwnerPaymentsStaffTab({
   stripeStatus,
   emailServiceStatus,
   authorizedAdmins,
+  getFirebaseIdToken,
+  onIntegrationsUpdated,
   onSavePaymentSettings,
   onAddAdminEmail,
   onRemoveAdminEmail,
@@ -221,31 +226,30 @@ export function OwnerPaymentsStaffTab({
           ) : (
             <div className="rounded-xl bg-offwhite border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1.5">
               <p className="font-extrabold text-navy">
-                Add these environment variables in your hosting dashboard to turn on instant Stripe
-                Checkout deposits:
+                Paste your Stripe Secret Key in the API Keys &amp; Integrations section below (or in
+                your server environment variables) to activate instant Stripe Checkout deposits:
               </p>
               <ul className="list-disc pl-4 space-y-1 text-[11px]">
                 <li>
                   <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                    STRIPE_SECRET_KEY
+                    Stripe Secret Key
                   </code>{' '}
-                  — Your Stripe secret key (<code className="font-mono">sk_live_...</code> or{' '}
-                  <code className="font-mono">sk_test_...</code>)
+                  — <code className="font-mono">sk_live_...</code> or{' '}
+                  <code className="font-mono">sk_test_...</code>
                 </li>
                 <li>
                   <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                    STRIPE_WEBHOOK_SECRET
+                    Stripe Webhook Secret
                   </code>{' '}
-                  — Webhook signing secret (<code className="font-mono">whsec_...</code>) pointing
-                  to <code className="font-mono">/api/stripe-webhook</code>
+                  — <code className="font-mono">whsec_...</code> pointing to{' '}
+                  <code className="font-mono">/api/stripe-webhook</code>
                 </li>
                 {stripeStatus.adminWriteReady === false && (
                   <li>
                     <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
                       FIREBASE_SERVICE_ACCOUNT_JSON
                     </code>{' '}
-                    — Service account JSON string (needed on Vercel so the server can mark paid
-                    deposits confirmed automatically; pre-configured automatically on Cloud Run).
+                    — One-time host env var needed on Vercel (automatic on Google Cloud Run).
                   </li>
                 )}
               </ul>
@@ -295,34 +299,29 @@ export function OwnerPaymentsStaffTab({
           ) : (
             <div className="rounded-xl bg-offwhite border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1.5">
               <p className="font-extrabold text-navy">
-                Configure either Resend or Gmail SMTP in your server environment variables:
+                Enter your Resend API Key or Gmail App Password in the API Keys &amp; Integrations
+                section below to turn on automatic emails:
               </p>
               <ul className="list-disc pl-4 space-y-1 text-[11px]">
                 <li>
-                  <strong>Option A (Resend):</strong>{' '}
-                  <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                    RESEND_API_KEY
-                  </code>{' '}
-                  +{' '}
-                  <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                    EMAIL_FROM
-                  </code>
+                  <strong>Option A (Resend):</strong> Resend API Key (<code className="font-mono">re_...</code>) + From Address
                 </li>
                 <li>
-                  <strong>Option B (Gmail App Password):</strong>{' '}
-                  <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                    SMTP_USER
-                  </code>{' '}
-                  +{' '}
-                  <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                    SMTP_PASS
-                  </code>
+                  <strong>Option B (Gmail SMTP):</strong> Gmail Address + 16-Char Google App Password
                 </li>
               </ul>
             </div>
           )}
         </div>
       </div>
+
+      {/* 1b. Owner-Managed API Keys & Integrations (Stripe, Email, Gemini AI) */}
+      <OwnerIntegrationsPanel
+        currentUserEmail={currentUserEmail}
+        getFirebaseIdToken={getFirebaseIdToken}
+        onIntegrationsUpdated={onIntegrationsUpdated}
+        onShowToast={onShowToast}
+      />
 
       {/* 2. Deposit Rules & Peer-to-Peer Payment Options */}
       <form

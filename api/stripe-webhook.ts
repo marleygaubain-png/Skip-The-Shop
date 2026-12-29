@@ -4,6 +4,7 @@ import {
   getAdminFirestoreDb,
   hasLikelyAdminWriteCredentials,
 } from '../src/server/firebaseAdmin.ts';
+import { resolveEffectiveServerEnv } from '../src/server/integrationsStore.ts';
 import {
   fulfillStripeDepositInFirestore,
   getStripeConfig,
@@ -31,7 +32,7 @@ export async function executeStripeWebhookPost(params: {
   nowSec?: number;
   transports?: SendEmailTransports;
 }): Promise<StripeWebhookExecutionResult> {
-  const env = params.env ?? process.env;
+  const env = await resolveEffectiveServerEnv(params.env);
   const stripeCfg = getStripeConfig(env);
   if (!stripeCfg.webhookSecret) {
     return {

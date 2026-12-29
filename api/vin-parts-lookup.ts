@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { resolveEffectiveServerEnv } from '../src/server/integrationsStore.ts';
 
 // Lightweight in-memory per-IP rate limiter (per serverless instance / Express process)
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -242,13 +243,17 @@ export async function executeVinPartsLookup(params: {
     };
   }
 
-  const apiKey = (params.apiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
+  let apiKey = (params.apiKey ?? '').trim();
+  if (params.apiKey === undefined) {
+    const effectiveEnv = await resolveEffectiveServerEnv();
+    apiKey = (effectiveEnv.GEMINI_API_KEY ?? '').trim();
+  }
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return {
       status: 503,
       body: {
         error:
-          'Live OEM parts lookup is missing GEMINI_API_KEY on this server. Add GEMINI_API_KEY in your hosting/Vercel Environment Variables and redeploy.',
+          'Live OEM parts lookup is missing GEMINI_API_KEY. Add your Gemini API key inside Owner Portal -> Payments & Staff -> API Keys & Integrations (or in your server Environment Variables).',
         vehicle: resolvedVehicle,
       },
     };

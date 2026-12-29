@@ -194,3 +194,159 @@ export async function sendBookingLifecycleNotification(params: {
     // Non-blocking background notification
   }
 }
+
+export type IntegrationKeySource = 'portal' | 'env' | 'none';
+
+export interface MaskedSecretFieldSummary {
+  configured: boolean;
+  source: IntegrationKeySource;
+  masked: string;
+  hasPortalOverride: boolean;
+  hasEnvFallback: boolean;
+  decryptionError?: boolean;
+}
+
+export interface OwnerIntegrationsClientSummary {
+  adminWriteReady: boolean;
+  encryptionMode: 'aes-256-gcm' | 'firestore-iam-only';
+  updatedAt: number | null;
+  updatedByEmail: string;
+  stripe: {
+    configured: boolean;
+    mode: 'live' | 'test' | 'unconfigured';
+    secretKey: MaskedSecretFieldSummary;
+    webhookSecret: MaskedSecretFieldSummary;
+  };
+  email: {
+    configured: boolean;
+    activeProvider: 'resend' | 'smtp' | null;
+    resendApiKey: MaskedSecretFieldSummary;
+    emailFrom: string;
+    emailFromSource: IntegrationKeySource;
+    emailReplyTo: string;
+    emailReplyToSource: IntegrationKeySource;
+    smtpHost: string;
+    smtpHostSource: IntegrationKeySource;
+    smtpPort: string;
+    smtpPortSource: IntegrationKeySource;
+    smtpUser: string;
+    smtpUserSource: IntegrationKeySource;
+    smtpPass: MaskedSecretFieldSummary;
+  };
+  gemini: {
+    configured: boolean;
+    apiKey: MaskedSecretFieldSummary;
+  };
+}
+
+export type OwnerIntegrationFieldKey =
+  | 'stripeSecretKey'
+  | 'stripeWebhookSecret'
+  | 'resendApiKey'
+  | 'emailFrom'
+  | 'emailReplyTo'
+  | 'smtpHost'
+  | 'smtpPort'
+  | 'smtpUser'
+  | 'smtpPass'
+  | 'geminiApiKey';
+
+export async function fetchOwnerIntegrations(
+  firebaseIdToken: string
+): Promise<{ ok: true; summary: OwnerIntegrationsClientSummary } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/owner-integrations', {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${firebaseIdToken}`,
+      },
+    });
+    const data = (await res.json().catch(() => ({}))) as OwnerIntegrationsClientSummary & {
+      error?: string;
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data.error || `Could not load API keys status (HTTP ${res.status}).`,
+      };
+    }
+    return { ok: true, summary: data };
+  } catch {
+    return {
+      ok: false,
+      error: 'Network error while loading API keys & integrations status.',
+    };
+  }
+}
+
+export async function saveOwnerIntegrations(params: {
+  firebaseIdToken: string;
+  updates: Partial<Record<OwnerIntegrationFieldKey, string>>;
+  clearFields?: OwnerIntegrationFieldKey[];
+}): Promise<{ ok: true; summary: OwnerIntegrationsClientSummary } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/owner-integrations', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.firebaseIdToken}`,
+      },
+      body: JSON.stringify({
+        action: 'save',
+        updates: params.updates,
+        clearFields: params.clearFields || [],
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      summary?: OwnerIntegrationsClientSummary;
+      error?: string;
+    };
+    if (!res.ok || !data.ok || !data.summary) {
+      return {
+        ok: false,
+        error: data.error || `Could not save API keys (HTTP ${res.status}).`,
+      };
+    }
+    return { ok: true, summary: data.summary };
+  } catch {
+    return {
+      ok: false,
+      error: 'Network error while saving API keys.',
+    };
+  }
+}
+
+export async function testOwnerIntegration(params: {
+  firebaseIdToken: string;
+  action: 'test_stripe' | 'test_email' | 'test_gemini';
+}): Promise<{ ok: boolean; message?: string; error?: string }> {
+  try {
+    const res = await fetch('/api/owner-integrations', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.firebaseIdToken}`,
+      },
+      body: JSON.stringify({ action: params.action }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      message?: string;
+      error?: string;
+    };
+    return {
+      ok: Boolean(res.ok && data.ok),
+      message: data.message,
+      error: data.error || (!res.ok ? `Connection test failed (HTTP ${res.status}).` : undefined),
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Network error while running connection test.',
+    };
+  }
+}

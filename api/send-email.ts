@@ -4,6 +4,7 @@ import {
   isAuthorizedAdminCaller,
   verifyCallerFirebaseIdToken,
 } from '../src/server/firebaseAdmin.ts';
+import { resolveEffectiveServerEnv } from '../src/server/integrationsStore.ts';
 
 /**
  * Server-side Automatic Customer Email Delivery API (/api/send-email)
@@ -355,7 +356,8 @@ export async function executeSendEmailStatus(params: {
     };
   }
 
-  const config = resolveEmailProviderConfig(params.env);
+  const effectiveEnv = await resolveEffectiveServerEnv(params.env);
+  const config = resolveEmailProviderConfig(effectiveEnv);
   return {
     status: 200,
     body: {
@@ -445,13 +447,14 @@ export async function executeSendEmailPost(params: {
     };
   }
 
+  const effectiveEnv = await resolveEffectiveServerEnv(params.env);
   const delivered = await deliverServerEmail({
     to,
     subject,
     html,
     plainText: plainText || subject,
     replyTo: requestedReplyTo || undefined,
-    env: params.env,
+    env: effectiveEnv,
     transports: params.transports,
   });
 

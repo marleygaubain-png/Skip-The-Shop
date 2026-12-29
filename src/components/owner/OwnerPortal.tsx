@@ -143,6 +143,7 @@ interface OwnerPortalProps {
     receiveAlerts: boolean;
   }) => Promise<void>;
   onRemoveAdminEmail: (email: string) => Promise<void>;
+  onRefreshStripeStatus: () => Promise<void>;
   onPublishBranding: (branding: SiteBranding) => Promise<void>;
   onResetDatabase: (options?: {
     includeLoyalty?: boolean;
@@ -219,6 +220,7 @@ export function OwnerPortal({
   onSavePaymentSettings,
   onAddAdminEmail,
   onRemoveAdminEmail,
+  onRefreshStripeStatus,
   onPublishBranding,
   onResetDatabase,
   onShowToast,
@@ -272,29 +274,29 @@ export function OwnerPortal({
     [user]
   );
 
-  useEffect(() => {
+  const refreshEmailServiceStatus = useCallback(async () => {
     if (!isVerifiedOwner || (!user && !auth.currentUser)) {
       setEmailServiceStatus({ checked: false, configured: false, provider: null });
       return;
     }
-    let cancelled = false;
-    void (async () => {
-      const firebaseIdToken = await getFirebaseIdToken(false);
-      let status = await fetchEmailServiceStatus(firebaseIdToken);
-      if (!status.configured && (user || auth.currentUser)) {
-        const freshToken = await getFirebaseIdToken(true);
-        if (freshToken && freshToken !== firebaseIdToken) {
-          status = await fetchEmailServiceStatus(freshToken);
-        }
+    const firebaseIdToken = await getFirebaseIdToken(false);
+    let status = await fetchEmailServiceStatus(firebaseIdToken);
+    if (!status.configured && (user || auth.currentUser)) {
+      const freshToken = await getFirebaseIdToken(true);
+      if (freshToken && freshToken !== firebaseIdToken) {
+        status = await fetchEmailServiceStatus(freshToken);
       }
-      if (!cancelled) {
-        setEmailServiceStatus(status);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    }
+    setEmailServiceStatus(status);
   }, [isVerifiedOwner, user, getFirebaseIdToken]);
+
+  useEffect(() => {
+    void refreshEmailServiceStatus();
+  }, [refreshEmailServiceStatus]);
+
+  const refreshAllIntegrationStatuses = useCallback(async () => {
+    await Promise.all([onRefreshStripeStatus(), refreshEmailServiceStatus()]);
+  }, [onRefreshStripeStatus, refreshEmailServiceStatus]);
 
   const handleSelectOwnerTab = useCallback((tab: OwnerTabKey) => {
     setActiveTab(tab);
@@ -873,6 +875,8 @@ export function OwnerPortal({
             stripeStatus={stripeStatus}
             emailServiceStatus={emailServiceStatus}
             authorizedAdmins={authorizedAdmins}
+            getFirebaseIdToken={getFirebaseIdToken}
+            onIntegrationsUpdated={refreshAllIntegrationStatuses}
             onSavePaymentSettings={onSavePaymentSettings}
             onAddAdminEmail={onAddAdminEmail}
             onRemoveAdminEmail={onRemoveAdminEmail}

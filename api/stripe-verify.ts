@@ -8,6 +8,7 @@ import {
   isAuthorizedAdminCaller,
   verifyCallerFirebaseIdToken,
 } from '../src/server/firebaseAdmin.ts';
+import { resolveEffectiveServerEnv } from '../src/server/integrationsStore.ts';
 import {
   fulfillStripeDepositInFirestore,
   getStripeConfig,
@@ -141,7 +142,7 @@ export async function executeStripeVerifyPost(params: {
   fetchFn?: typeof fetch;
   transports?: SendEmailTransports;
 }): Promise<StripeVerifyExecutionResult> {
-  const env = params.env ?? process.env;
+  const env = await resolveEffectiveServerEnv(params.env);
   const stripeCfg = getStripeConfig(env);
   if (!stripeCfg.configured) {
     return {

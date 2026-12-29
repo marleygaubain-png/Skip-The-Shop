@@ -12,6 +12,10 @@ import {
 } from './api/stripe-checkout.ts';
 import { executeStripeVerifyPost } from './api/stripe-verify.ts';
 import { executeStripeWebhookPost } from './api/stripe-webhook.ts';
+import {
+  executeOwnerIntegrationsGet,
+  executeOwnerIntegrationsPost,
+} from './api/owner-integrations.ts';
 import { executeVinPartsLookup } from './api/vin-parts-lookup.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -129,9 +133,9 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
-  app.get('/api/stripe-checkout', (_req: Request, res: Response) => {
+  app.get('/api/stripe-checkout', async (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    const result = executeStripeCheckoutStatus();
+    const result = await executeStripeCheckoutStatus();
     res.status(result.status).json(result.body);
   });
 
@@ -172,6 +176,25 @@ async function startServer() {
       authorizationHeader: req.headers.authorization,
       firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
       clientIp,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.get('/api/owner-integrations', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await executeOwnerIntegrationsGet({
+      authorizationHeader: req.headers.authorization,
+      firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/owner-integrations', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await executeOwnerIntegrationsPost({
+      body: req.body,
+      authorizationHeader: req.headers.authorization,
+      firebaseIdTokenHeader: req.headers['x-firebase-id-token'],
     });
     res.status(result.status).json(result.body);
   });

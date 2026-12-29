@@ -16,6 +16,7 @@ import {
   readFirestoreDocumentWithUserToken,
   verifyCallerFirebaseIdToken,
 } from '../src/server/firebaseAdmin.ts';
+import { resolveEffectiveServerEnv } from '../src/server/integrationsStore.ts';
 import {
   createStripeDepositCheckoutSession,
   getStripeConfig,
@@ -43,10 +44,10 @@ function checkCheckoutRateLimit(clientIp: string, now: number): boolean {
   return true;
 }
 
-export function executeStripeCheckoutStatus(params?: {
+export async function executeStripeCheckoutStatus(params?: {
   env?: Record<string, string | undefined>;
-}): StripeCheckoutExecutionResult {
-  const env = params?.env ?? process.env;
+}): Promise<StripeCheckoutExecutionResult> {
+  const env = await resolveEffectiveServerEnv(params?.env);
   const stripeCfg = getStripeConfig(env);
   return {
     status: 200,
@@ -70,7 +71,7 @@ export async function executeStripeCheckoutPost(params: {
   fetchFn?: typeof fetch;
 }): Promise<StripeCheckoutExecutionResult> {
   const now = params.now ?? Date.now();
-  const env = params.env ?? process.env;
+  const env = await resolveEffectiveServerEnv(params.env);
 
   if (!checkCheckoutRateLimit(params.clientIp, now)) {
     return {
@@ -313,7 +314,7 @@ export default async function handler(req: ServerlessRequest, res: ServerlessRes
   }
 
   if (req.method === 'GET') {
-    const result = executeStripeCheckoutStatus();
+    const result = await executeStripeCheckoutStatus();
     res.status(result.status).json(result.body);
     return;
   }

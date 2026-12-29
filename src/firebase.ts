@@ -451,9 +451,11 @@ export async function createLoyaltyProfileCloud(
   const name = `${firstName} ${lastName}`.trim().slice(0, 120);
   const email = params.email.trim().toLowerCase().slice(0, 160);
   const phone = params.phone.trim().slice(0, 30);
-  const referredBy = normalizeReferralCodeInput(params.referredBy || '');
+  const rawReferredBy = normalizeReferralCodeInput(params.referredBy || '');
 
   const referralCode = await findAvailableReferralCodeCloud(firstName, lastName, phone);
+  const referredBy =
+    /^[A-Z0-9]{5,16}$/.test(rawReferredBy) && rawReferredBy !== referralCode ? rawReferredBy : '';
   const batch = writeBatch(db);
   const memberRef = doc(db, 'loyaltyMembers', uid);
   const codeRef = doc(db, 'referralCodes', referralCode);

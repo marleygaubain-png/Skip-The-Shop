@@ -9,6 +9,7 @@ import {
   readFirestoreDocumentWithUserToken,
   verifyCallerFirebaseIdToken,
 } from '../src/server/firebaseAdmin.ts';
+import { resolveEffectiveServerEnv } from '../src/server/integrationsStore.ts';
 import { deliverServerEmail, type SendEmailTransports } from './send-email.ts';
 
 export type BookingAlertEventType =
@@ -50,7 +51,7 @@ export async function executeNotifyBookingPost(params: {
   transports?: SendEmailTransports;
 }): Promise<NotifyBookingExecutionResult> {
   const now = params.now ?? Date.now();
-  const env = params.env ?? process.env;
+  const env = await resolveEffectiveServerEnv(params.env);
 
   if (!checkNotifyRateLimit(params.clientIp, now)) {
     return {
