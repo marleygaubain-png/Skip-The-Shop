@@ -1,4 +1,13 @@
-import { ArrowRight, CheckCircle2, MapPin } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  Clock,
+  FileText,
+  MapPin,
+  Recycle,
+  ShieldCheck,
+} from 'lucide-react';
 import type { PackageName, TabKey } from '../types/booking';
 import { TRAVEL_ZONES } from '../config/siteConfig';
 
@@ -109,7 +118,7 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
             <div className="flex flex-wrap items-baseline justify-between gap-2 pb-5 border-b border-slate-200">
               <div>
                 <p className="font-condensed uppercase tracking-[0.16em] text-xs font-bold text-crimson">
-                  Most Popular
+                  Most Popular · ~35–45 Min Service
                 </p>
                 <h3 className="font-slab text-2xl font-extrabold text-navy mt-1">
                   Full Service Package
@@ -169,7 +178,7 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
             <div className="flex flex-wrap items-baseline justify-between gap-2 pb-5 border-b border-slate-200">
               <div>
                 <p className="font-condensed uppercase tracking-[0.16em] text-xs font-bold text-slate-500">
-                  Quick &amp; Essential
+                  Quick &amp; Essential · ~30–35 Min Service
                 </p>
                 <h3 className="font-slab text-2xl font-extrabold text-navy mt-1">Basic Service</h3>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -222,8 +231,67 @@ export function PackagesTab({ onSelectPackage, onSwitchTab }: PackagesTabProps) 
         </article>
       </div>
 
+      {/* Included Standard on Every Visit + Oil & Multi-Car Transparency */}
+      <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+          <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+            <ShieldCheck className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+            <span>Factory Warranty Safe</span>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Magnuson-Moss Warranty Act compliant using API SP / ILSAC GF-6A / OEM-spec full
+            synthetic, high-mileage, or diesel oils.
+          </p>
+        </div>
+
+        <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+          <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+            <FileText className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+            <span>Digital PDF Service Records</span>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Every completed oil change includes a downloadable itemized invoice with VIN, mileage,
+            oil viscosity, and filter part brand.
+          </p>
+        </div>
+
+        <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+          <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+            <Building2 className="w-4 h-4 text-navy shrink-0" aria-hidden="true" />
+            <span>Multi-Car &amp; Fleet Savings</span>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Servicing 2+ household cars or small-business vans at the same address? Pay{' '}
+            <strong>one</strong> flat zone travel fee and earn 1 Rewards stamp per vehicle.
+          </p>
+        </div>
+
+        <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+          <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+            <Recycle className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+            <span>Zero-Mess &amp; EPA Recycled</span>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Heavy-duty driveway spill mats, torqued drain plug + fresh washer, oil-life monitor
+            reset, and 100% used oil &amp; filter haul-away.
+          </p>
+        </div>
+      </div>
+
+      {/* Service Time & Scope Note */}
+      <div className="mt-4 rounded-2xl bg-offwhite border border-chrome px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+          <span>
+            <strong>Average visit time: 30–45 minutes</strong> (contactless key drop welcome).
+            Parts pricing varies by engine oil capacity (e.g., 4–5 qt sedan vs. 8–10 qt truck/Euro
+            engine) and is always sent for your approval first.
+          </span>
+        </div>
+      </div>
+
       {/* Flat Service Zones Quick Reference */}
-      <div className="mt-10 card-chrome-enamel rounded-2xl p-6">
+      <div className="mt-8 card-chrome-enamel rounded-2xl p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
           <div className="flex items-center gap-2">
             <MapPin className="w-5 h-5 text-crimson shrink-0" aria-hidden="true" />

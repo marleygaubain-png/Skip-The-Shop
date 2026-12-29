@@ -1362,7 +1362,7 @@ export function BookNowTab({
             <button
               type="button"
               onClick={() => onSwitchTab('contact')}
-              className="btn-chrome-outline inline-flex items-center justify-center font-bold text-sm px-4 py-3 rounded-xl"
+              className="btn-chrome-light inline-flex items-center justify-center font-bold text-sm px-4 py-3 rounded-xl"
             >
               Contact Form
             </button>

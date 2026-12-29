@@ -255,6 +255,54 @@ export function ServiceAreaTab({ onBookWithAddress }: ServiceAreaTabProps) {
             );
           })}
         </div>
+
+        {/* Driveway, Apartment & Workplace Parking Guide */}
+        <div className="mt-10 rounded-2xl bg-navy-dark/70 border border-chrome/30 p-6 sm:p-7">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-5 border-b border-white/10">
+            <div>
+              <p className="font-condensed text-xs font-bold uppercase tracking-[0.16em] text-crimson-light">
+                Where We Can Safely Service Your Vehicle
+              </p>
+              <h3 className="font-slab text-xl font-black text-white mt-0.5">
+                Driveway, Apartment &amp; Workplace Parking Guide
+              </h3>
+            </div>
+            <span className="badge-navy-chrome px-3 py-1 rounded-full text-[11px] self-start sm:self-auto">
+              Mon – Sat · 8:00 AM – 5:00 PM
+            </span>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6 text-xs text-chrome-light leading-relaxed">
+            <div className="space-y-1.5">
+              <p className="font-bold text-white text-sm">Home Driveways &amp; Garages</p>
+              <p>
+                A level paved, concrete, or compacted gravel driveway with roughly{' '}
+                <strong className="text-white">3 feet of front clearance</strong> is all we need.
+                For safety, we cannot perform oil changes on public streets, narrow curbsides, or
+                steeply sloped driveways.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-bold text-white text-sm">Workplaces, Offices &amp; Apartments</p>
+              <p>
+                Private employer parking lots and apartment complexes that permit mobile maintenance
+                work great. Use <strong className="text-white">contactless key drop</strong> while
+                you stay at your desk — we message you on arrival and when finished.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-bold text-white text-sm">
+                Multi-Car &amp; Weather Rescheduling
+              </p>
+              <p>
+                Booking 2+ vehicles at the same home or office? Pay{' '}
+                <strong className="text-white">only one flat zone travel fee</strong> for the whole
+                stop. If Utah snow, ice, or lightning hits, we reschedule free and transfer your $25
+                deposit automatically.
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

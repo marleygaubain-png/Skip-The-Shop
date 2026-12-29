@@ -1,4 +1,4 @@
-import { HelpCircle, Mail, ShieldCheck, Wrench } from 'lucide-react';
+import { Clock, CreditCard, HelpCircle, Mail, Recycle, ShieldCheck, Wrench } from 'lucide-react';
 import type { SiteBranding, TabKey } from '../types/booking';
 import { BrandLogo } from './BrandLogo';
 import type { NavigateOptions } from './Header';
@@ -7,6 +7,16 @@ interface FooterProps {
   siteBranding: SiteBranding;
   onNavigate: (tab: TabKey, options?: NavigateOptions) => void;
 }
+
+const PAYMENT_METHODS = [
+  'Visa / Mastercard / Amex',
+  'Apple Pay',
+  'Google Pay',
+  'Cash App Pay',
+  'Venmo',
+  'Zelle',
+  'Cash',
+] as const;
 
 export function Footer({ siteBranding, onNavigate }: FooterProps) {
   return (
@@ -42,11 +52,36 @@ export function Footer({ siteBranding, onNavigate }: FooterProps) {
               Extended Valley is a flat +$20, and out-of-area cities receive a custom flat quote.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="badge-navy-chrome inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px]">
-                <ShieldCheck className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
-                Hourly slots 8:00 AM – 5:00 PM
+                <Clock className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
+                Mon – Sat · 8:00 AM – 5:00 PM
               </span>
+              <span className="badge-navy-chrome inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px]">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                Factory Warranty Safe
+              </span>
+              <span className="badge-navy-chrome inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px]">
+                <Recycle className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                EPA Oil Recycling
+              </span>
+            </div>
+
+            <div className="pt-2">
+              <p className="font-condensed text-[11px] font-bold uppercase tracking-[0.14em] text-chrome flex items-center gap-1.5 mb-2">
+                <CreditCard className="w-3.5 h-3.5 text-crimson-light" aria-hidden="true" />
+                <span>Accepted Payments ($25 Deposit + Balance on Completion)</span>
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {PAYMENT_METHODS.map((method) => (
+                  <span
+                    key={method}
+                    className="px-2.5 py-1 rounded-md bg-white/10 border border-white/15 text-[11px] font-semibold text-white/90"
+                  >
+                    {method}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
 

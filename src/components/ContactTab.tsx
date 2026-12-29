@@ -491,7 +491,7 @@ export function ContactTab({ onSubmitMessage, onBookNow, onGoToFaq }: ContactTab
               <button
                 type="button"
                 onClick={onGoToFaq}
-                className="btn-chrome-outline w-full py-2.5 px-4 rounded-xl font-bold text-xs"
+                className="btn-chrome-light w-full py-2.5 px-4 rounded-xl font-bold text-xs"
               >
                 Browse Frequently Asked Questions
               </button>

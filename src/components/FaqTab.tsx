@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Mail } from 'lucide-react';
 import type { TabKey } from '../types/booking';
 import { FAQ_ITEMS } from '../utils/constants';
 
@@ -20,6 +20,10 @@ export function FaqTab({ onSwitchTab }: FaqTabProps) {
           <h2 className="font-slab text-3xl font-extrabold heading-embossed-navy mt-1">
             Common Questions
           </h2>
+          <p className="text-sm text-slate-600 mt-2 max-w-2xl mx-auto leading-relaxed">
+            Clear answers on upfront quotes, $25 slot deposits, factory warranty protection,
+            driveway prep, Utah weather rescheduling, and multi-car visits.
+          </p>
         </div>
 
         <div className="space-y-3">
@@ -43,7 +47,7 @@ export function FaqTab({ onSwitchTab }: FaqTabProps) {
           ))}
         </div>
 
-        <div className="mt-9 text-center">
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => onSwitchTab('book-now')}
@@ -51,6 +55,14 @@ export function FaqTab({ onSwitchTab }: FaqTabProps) {
           >
             <span>Book Your Driveway Oil Change</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onSwitchTab('contact')}
+            className="btn-chrome-light inline-flex items-center justify-center gap-2 font-bold text-sm px-5 py-3.5 rounded-xl"
+          >
+            <Mail className="w-4 h-4 text-crimson" aria-hidden="true" />
+            <span>Still Have a Question? Contact Us</span>
           </button>
         </div>
       </div>

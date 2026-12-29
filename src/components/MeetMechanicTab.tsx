@@ -111,10 +111,24 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
                     <MapPin className="w-4 h-4 text-navy shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
                       <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Home Base
+                        Home Base &amp; Flat Zones
                       </dt>
                       <dd className="font-semibold text-navy mt-0.5">
-                        Herriman, Utah · 20-Mile Driving Distance
+                        Herriman, UT · Zone 1 ($0) · Zone 2 (+$20) · Zone 3 Quote
+                      </dd>
+                    </div>
+                  </div>
+                  <div className="py-3 flex items-start gap-3">
+                    <CheckCircle2
+                      className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Warranty &amp; Eco Standard
+                      </dt>
+                      <dd className="font-semibold text-navy mt-0.5">
+                        Magnuson-Moss Warranty Safe · 100% EPA Oil Recycling
                       </dd>
                     </div>
                   </div>
@@ -132,7 +146,7 @@ export function MeetMechanicTab({ siteBranding, onSwitchTab }: MeetMechanicTabPr
                   <button
                     type="button"
                     onClick={() => onSwitchTab('contact')}
-                    className="btn-chrome-outline w-full inline-flex items-center justify-center gap-2 font-bold text-sm px-5 py-3 rounded-xl"
+                    className="btn-chrome-light w-full inline-flex items-center justify-center gap-2 font-bold text-sm px-5 py-3 rounded-xl"
                   >
                     <Mail className="w-4 h-4 text-crimson" aria-hidden="true" />
                     <span>Send a Message via Contact Form</span>

@@ -3,13 +3,19 @@ import {
   AlertCircle,
   ArrowRight,
   Award,
+  Building2,
   CalendarCheck,
   Car,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
+  CreditCard,
   Droplets,
+  FileText,
   Gift,
+  KeyRound,
   MapPin,
+  Recycle,
   ScanLine,
   ShieldCheck,
   Sparkles,
@@ -20,7 +26,9 @@ import {
 import type { SiteBranding, TabKey, WebsiteReview } from '../types/booking';
 import { getTravelZoneById } from '../config/siteConfig';
 import {
+  DEFAULT_HERO_HEADLINE,
   DEFAULT_HERO_PHOTO_URL,
+  DEFAULT_HERO_SUBHEADLINE,
   OTHER_VEHICLE_MAKE,
 } from '../utils/constants';
 import { isValidVin, sanitizeVin } from '../utils/bookingLogic';
@@ -79,6 +87,16 @@ export function HomeTab({
   const [widgetError, setWidgetError] = useState<string | null>(null);
 
   const heroImageUrl = siteBranding.bannerDataUrl || DEFAULT_HERO_PHOTO_URL;
+  const customHeadline =
+    siteBranding.heroHeadline?.trim() &&
+    siteBranding.heroHeadline.trim() !== DEFAULT_HERO_HEADLINE
+      ? siteBranding.heroHeadline.trim()
+      : null;
+  const customSubheadline =
+    siteBranding.heroSubheadline?.trim() &&
+    siteBranding.heroSubheadline.trim() !== DEFAULT_HERO_SUBHEADLINE
+      ? siteBranding.heroSubheadline.trim()
+      : null;
 
   const handleWidgetSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -160,20 +178,25 @@ export function HomeTab({
                     </span>
                   </div>
                   <p className="font-condensed text-xs sm:text-sm font-semibold uppercase tracking-[0.14em] text-chrome-light">
-                    Northern Utah · Salt Lake Valley &amp; North Utah County
+                    Northern Utah · Salt Lake Valley &amp; North Utah County · Mon–Sat 8 AM – 5 PM
                   </p>
                 </div>
               </div>
 
               <h1 className="font-slab text-3xl sm:text-5xl lg:text-[50px] font-black tracking-tight leading-[1.08] text-white text-balance drop-shadow-[0_2px_6px_rgba(5,12,26,0.65)]">
-                Skip the Waiting Room.{' '}
-                <span className="text-crimson-light">We Service Your Car at Home.</span>
+                {customHeadline ? (
+                  customHeadline
+                ) : (
+                  <>
+                    Skip the Waiting Room.{' '}
+                    <span className="text-crimson-light">We Service Your Car at Home.</span>
+                  </>
+                )}
               </h1>
 
               <p className="text-base sm:text-lg text-chrome-light max-w-2xl leading-relaxed">
-                Full-service driveway &amp; workplace oil changes backed by 10+ years of automotive
-                experience and 50,000+ oil changes completed. Transparent upfront quotes — zero
-                surprise upsells.
+                {customSubheadline ||
+                  'Full-service driveway & workplace oil changes backed by 10+ years of automotive experience and 50,000+ oil changes completed. Factory-warranty safe, transparent upfront quotes — zero surprise upsells.'}
               </p>
 
               {/* Glossy 3D Candy-Apple Red Enamel Primary CTA + Chrome Secondary */}
@@ -181,7 +204,7 @@ export function HomeTab({
                 <button
                   type="button"
                   onClick={() => onNavigate('book-now', { bookIntent: 'schedule' })}
-                  className="inline-flex items-center justify-center gap-2 btn-enamel-red uppercase text-sm sm:text-base px-6 py-3.5 rounded-xl"
+                  className="inline-flex items-center justify-center gap-2 btn-enamel-red btn-enamel-shimmer uppercase text-sm sm:text-base px-6 py-3.5 rounded-xl"
                 >
                   <CalendarCheck className="w-5 h-5" aria-hidden="true" />
                   <span>Book Online Now</span>
@@ -197,7 +220,7 @@ export function HomeTab({
               </div>
 
               {/* Clean Proof Strip */}
-              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-chrome/25 max-w-xl">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-chrome/25 max-w-2xl">
                 <div>
                   <p className="font-slab text-xl sm:text-2xl font-black text-white tabular-nums">
                     50,000+
@@ -211,7 +234,7 @@ export function HomeTab({
                     $35 – $50
                   </p>
                   <p className="font-condensed text-xs uppercase tracking-wider text-chrome-light mt-0.5">
-                    Transparent Base Labor
+                    Flat Base Labor
                   </p>
                 </div>
                 <div>
@@ -219,7 +242,15 @@ export function HomeTab({
                     $0 Zone 1
                   </p>
                   <p className="font-condensed text-xs uppercase tracking-wider text-chrome-light mt-0.5">
-                    Core Valley Travel Included
+                    Core Valley Travel
+                  </p>
+                </div>
+                <div>
+                  <p className="font-slab text-xl sm:text-2xl font-black text-white tabular-nums">
+                    30 – 45 Min
+                  </p>
+                  <p className="font-condensed text-xs uppercase tracking-wider text-chrome-light mt-0.5">
+                    Avg. Driveway Service
                   </p>
                 </div>
               </div>
@@ -494,6 +525,98 @@ export function HomeTab({
         <div className="chrome-divider" />
       </section>
 
+      {/* ==================== 1B. HOW IT WORKS IN 4 STEPS ==================== */}
+      <section
+        aria-label="How mobile oil change service works"
+        className="bg-offwhite/90 border-b border-chrome/80"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
+            <div>
+              <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-crimson">
+                Simple 4-Step Process
+              </p>
+              <h2 className="font-slab text-xl sm:text-2xl font-black heading-embossed-navy mt-0.5">
+                How Driveway Oil Service Works
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 font-medium">
+              No waiting room. No surprise shop bills. Done in ~30–45 minutes.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="card-chrome-enamel p-4 sm:p-5 flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl navy-enamel-bar text-white border border-chrome flex items-center justify-center shrink-0 shadow-sm">
+                <ScanLine className="w-5 h-5 text-crimson-light" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-condensed text-[11px] font-bold uppercase tracking-[0.14em] text-crimson">
+                  Step 01 · $0 Today
+                </p>
+                <h3 className="font-slab text-sm font-extrabold text-navy">
+                  Request Quote in 60 Sec
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Enter your 17-digit VIN, package, and preferred hourly arrival window.
+                </p>
+              </div>
+            </div>
+
+            <div className="card-chrome-enamel p-4 sm:p-5 flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl navy-enamel-bar text-white border border-chrome flex items-center justify-center shrink-0 shadow-sm">
+                <ClipboardCheck className="w-5 h-5 text-crimson-light" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-condensed text-[11px] font-bold uppercase tracking-[0.14em] text-crimson">
+                  Step 02 · Exact Pricing
+                </p>
+                <h3 className="font-slab text-sm font-extrabold text-navy">
+                  Review Itemized Quote
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  We verify OEM oil capacity &amp; filter fitment and send exact Labor + Parts + Zone pricing.
+                </p>
+              </div>
+            </div>
+
+            <div className="card-chrome-enamel p-4 sm:p-5 flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl navy-enamel-bar text-white border border-chrome flex items-center justify-center shrink-0 shadow-sm">
+                <CreditCard className="w-5 h-5 text-crimson-light" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-condensed text-[11px] font-bold uppercase tracking-[0.14em] text-crimson">
+                  Step 03 · 100% Credited
+                </p>
+                <h3 className="font-slab text-sm font-extrabold text-navy">
+                  Lock Slot ($25 Deposit)
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Approve with a $25 refundable slot deposit (credited 100% toward your bill; free 24-hr cancel).
+                </p>
+              </div>
+            </div>
+
+            <div className="card-chrome-enamel p-4 sm:p-5 flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl navy-enamel-bar text-white border border-chrome flex items-center justify-center shrink-0 shadow-sm">
+                <Wrench className="w-5 h-5 text-crimson-light" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-condensed text-[11px] font-bold uppercase tracking-[0.14em] text-crimson">
+                  Step 04 · Zero Mess
+                </p>
+                <h3 className="font-slab text-sm font-extrabold text-navy">
+                  30–45 Min At Your Door
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  We service your car on spill mats, reset your oil monitor, and haul away all used oil.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ==================== 2. SERVICES & PRICING GRID ==================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
@@ -716,6 +839,50 @@ export function HomeTab({
             </div>
           </article>
         </div>
+
+        {/* Warranty-Safe + Multi-Car Household & Small Business Fleet Callout */}
+        <div className="mt-6 card-chrome-enamel p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="grid sm:grid-cols-3 gap-4 flex-1 text-xs">
+            <div className="flex items-start gap-2.5">
+              <FileText className="w-4 h-4 text-crimson shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-extrabold text-navy">Factory New-Car Warranty Safe</p>
+                <p className="text-slate-600 mt-0.5 leading-snug">
+                  Magnuson-Moss Act compliant OEM-spec oils &amp; downloadable itemized PDF
+                  maintenance receipts.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Building2 className="w-4 h-4 text-navy shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-extrabold text-navy">Multi-Car &amp; Small Fleet Visits</p>
+                <p className="text-slate-600 mt-0.5 leading-snug">
+                  Service 2+ family cars or work vans at one address — only <strong>one</strong>{' '}
+                  flat zone travel fee and 1 Rewards stamp per vehicle.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Recycle className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-extrabold text-navy">100% EPA Oil &amp; Filter Recycling</p>
+                <p className="text-slate-600 mt-0.5 leading-snug">
+                  Commercial catch pans &amp; ground mats protect your driveway; all used oil is
+                  hauled away &amp; recycled.
+                </p>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('contact')}
+            className="btn-chrome-light shrink-0 inline-flex items-center justify-center gap-1.5 text-xs px-4 py-2.5 rounded-xl"
+          >
+            <span>Ask About Multi-Car / Fleet</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </section>
 
       {/* ==================== 3. WHY CHOOSE US (#why-choose-us) ==================== */}
@@ -785,6 +952,72 @@ export function HomeTab({
             </div>
           </div>
 
+          {/* Before We Arrive: Driveway Prep, Vehicles Serviced & Guarantees */}
+          <div className="mt-8 rounded-2xl bg-navy-dark/65 border border-chrome/30 p-6 sm:p-7">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5 pb-4 border-b border-white/10">
+              <div>
+                <p className="font-condensed text-xs font-bold uppercase tracking-[0.16em] text-crimson-light">
+                  Know Before We Arrive
+                </p>
+                <h3 className="font-slab text-lg sm:text-xl font-black text-white mt-0.5">
+                  Driveway Prep, Vehicles Serviced &amp; Utah Weather Policy
+                </h3>
+              </div>
+              <span className="badge-navy-chrome inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] self-start sm:self-auto">
+                <KeyRound className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                Contactless Service Available
+              </span>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-6 text-xs text-chrome-light leading-relaxed">
+              <div className="space-y-2">
+                <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-white flex items-center gap-1.5">
+                  <KeyRound className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+                  Driveway &amp; Contactless Setup
+                </p>
+                <p>
+                  We just need a <strong className="text-white">level paved or compacted driveway</strong>{' '}
+                  or private workplace parking lot with ~3 ft of clearance around the front (no
+                  public streets or steep hills for safety). Working from home or in meetings? Use
+                  our <strong className="text-white">contactless key drop</strong> — we notify you
+                  on arrival and when finished.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-white flex items-center gap-1.5">
+                  <Car className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+                  Vehicles &amp; Oil Specs Supported
+                </p>
+                <p>
+                  We service Domestic, Asian &amp; European gas cars, hybrids, SUVs, pickup trucks,
+                  high-mileage 75k+ engines, and light-duty diesels using{' '}
+                  <strong className="text-white">API SP / ILSAC GF-6A / OEM-spec</strong> full
+                  synthetic, blend &amp; conventional oils.{' '}
+                  <span className="text-chrome">
+                    (No commercial semi-trucks; please mention lowered cars or heavy skid plates in
+                    your booking notes.)
+                  </span>
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-white flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                  Warranty, Weather &amp; Deposit Policy
+                </p>
+                <p>
+                  Protected under the{' '}
+                  <strong className="text-white">Magnuson-Moss Warranty Act</strong> — mobile oil
+                  changes will not void your factory new-car warranty, and every visit generates a
+                  VIN-stamped PDF receipt. Heavy Utah snow or lightning? We reschedule free of
+                  charge and your <strong className="text-white">$25 deposit</strong> transfers or
+                  refunds cleanly (24-hr notice).
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <button
               type="button"
@@ -811,13 +1044,27 @@ export function HomeTab({
         id="current-specials"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 scroll-mt-20"
       >
-        <div className="mb-8">
-          <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-crimson">
-            Current Specials &amp; Rewards
-          </p>
-          <h2 className="font-slab text-2xl sm:text-3xl font-black heading-embossed-navy mt-1">
-            Save Every Time You Skip the Shop
-          </h2>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+          <div>
+            <p className="font-condensed text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-crimson">
+              Driveway Rewards Club &amp; Specials
+            </p>
+            <h2 className="font-slab text-2xl sm:text-3xl font-black heading-embossed-navy mt-1">
+              Save Every Time You Skip the Shop
+            </h2>
+            <p className="text-sm text-slate-600 mt-1.5 max-w-2xl">
+              Stamps never expire, stack across every vehicle in your household, and multiply with
+              unlimited neighbor referrals.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('account', { accountIntent: 'rewards' })}
+            className="btn-enamel-navy inline-flex items-center gap-2 text-xs sm:text-sm px-5 py-2.5 rounded-xl self-start md:self-auto"
+          >
+            <Gift className="w-4 h-4 text-crimson-light" aria-hidden="true" />
+            <span>Open Driveway Rewards</span>
+          </button>
         </div>
 
         <div className="grid md:grid-cols-3 gap-6">
@@ -827,14 +1074,16 @@ export function HomeTab({
                 <Gift className="w-6 h-6" aria-hidden="true" />
               </div>
               <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-crimson">
-                Driveway Rewards
+                Driveway Rewards · Never Expires
               </p>
               <h3 className="font-slab text-xl font-extrabold text-navy">
                 $35 OFF Every 5th Oil Change
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Create a free account to automatically earn 1 stamp per completed oil change. After
-                4 stamps, unlock a $35 credit automatically on your 5th visit.
+                Earn 1 digital stamp per vehicle serviced — even across a 2- or 3-car family
+                garage. Collect 4 stamps to automatically unlock a <strong>$35 labor credit</strong>{' '}
+                (covers 100% of a Basic Service labor fee, or knocks Full Service labor down to
+                $15).
               </p>
             </div>
             <button
@@ -842,7 +1091,7 @@ export function HomeTab({
               onClick={() => onNavigate('account', { accountIntent: 'rewards' })}
               className="inline-flex items-center gap-1.5 text-sm font-extrabold text-crimson hover:text-crimson-dark"
             >
-              <span>Join Driveway Rewards</span>
+              <span>Join Driveway Rewards Free</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
@@ -853,14 +1102,16 @@ export function HomeTab({
                 <Users className="w-6 h-6" aria-hidden="true" />
               </div>
               <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">
-                Neighbor Referral Bonus
+                Neighbor Referral Bonus · Unlimited
               </p>
               <h3 className="font-slab text-xl font-extrabold text-navy">
-                Give $5, Get $5 Credit
+                Give $5 OFF, Earn +1 Bonus Stamp
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Share your personal referral code from My Account. Your neighbor saves $5 on their
-                first mobile oil change and you earn a $5 credit toward your next service.
+                Share your personal referral code from My Account. Your neighbor or coworker saves{' '}
+                <strong>$5 OFF</strong> their first oil change, and you automatically earn{' '}
+                <strong>+1 Bonus Stamp ($8.75 value)</strong> toward your next $35 Labor Credit.
+                Refer 4 friends and unlock $35 OFF!
               </p>
             </div>
             <button
@@ -879,15 +1130,15 @@ export function HomeTab({
                 <Sparkles className="w-6 h-6" aria-hidden="true" />
               </div>
               <p className="font-condensed text-xs font-bold uppercase tracking-[0.14em] text-navy">
-                Bundled Add-On Offer
+                Bundled &amp; Multi-Car Value
               </p>
               <h3 className="font-slab text-xl font-extrabold text-navy">
-                $0 Install Labor on Filters &amp; Wipers
+                $0 Install Labor &amp; 1 Travel Fee
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Available as optional add-ons when booking either of our 2 main oil change packages
-                (Full Service or Basic) — pay zero extra labor whether you supply the parts or have
-                us bring them.
+                Add an engine air filter or wiper blades to either oil change package for{' '}
+                <strong>$0 extra install labor</strong>. Booking 2+ vehicles at the same driveway
+                or office? Pay just <strong>one flat zone travel fee</strong> for the entire visit.
               </p>
             </div>
             <button

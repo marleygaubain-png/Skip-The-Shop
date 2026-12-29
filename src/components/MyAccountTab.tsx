@@ -260,7 +260,7 @@ export function MyAccountTab({
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="btn-chrome-outline inline-flex items-center gap-1.5 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl"
+            className="btn-chrome-light inline-flex items-center gap-1.5 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Sign Out</span>

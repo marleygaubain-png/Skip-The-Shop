@@ -146,7 +146,7 @@ export function OwnerLoginGate({
                     type="button"
                     disabled={busy}
                     onClick={() => void onSignOut()}
-                    className="btn-chrome-outline inline-flex items-center justify-center gap-1.5 font-bold text-xs py-2.5 px-3 rounded-xl"
+                    className="btn-chrome-light inline-flex items-center justify-center gap-1.5 font-bold text-xs py-2.5 px-3 rounded-xl"
                   >
                     <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Sign Out</span>

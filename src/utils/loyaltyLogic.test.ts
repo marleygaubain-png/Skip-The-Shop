@@ -11,10 +11,12 @@ import {
   findMemberForAppointment,
   findReferrerForAppointment,
   generateBaseReferralCode,
+  getLoyaltyMemberTier,
   normalizeReferralCodeInput,
   planCompletionLoyaltyFulfillment,
   redeemLoyaltyReward,
   resolveUniqueReferralCode,
+  STAMP_EFFECTIVE_VALUE_DOLLARS,
   validateReferralUsageEligibility,
 } from './loyaltyLogic';
 
@@ -356,4 +358,33 @@ test('applyOwnerMemberEdit updates profile and balances, clamps bounds, and reco
     now: 1715000005000,
   });
   assert.equal(unchanged.history.length, 1);
+});
+
+test('getLoyaltyMemberTier resolves Member, Silver Driveway Club, and Gold Pit Crew tiers', () => {
+  assert.equal(STAMP_EFFECTIVE_VALUE_DOLLARS, 8.75);
+
+  const brandNew = getLoyaltyMemberTier(0);
+  assert.equal(brandNew.id, 'member');
+  assert.equal(brandNew.label, 'Driveway Member');
+  assert.equal(brandNew.nextTierLabel, 'Silver Driveway Club');
+  assert.equal(brandNew.servicesToNextTier, 4);
+
+  const almostSilver = getLoyaltyMemberTier(3);
+  assert.equal(almostSilver.id, 'member');
+  assert.equal(almostSilver.servicesToNextTier, 1);
+
+  const silver = getLoyaltyMemberTier(4);
+  assert.equal(silver.id, 'silver');
+  assert.equal(silver.label, 'Silver Driveway Club');
+  assert.equal(silver.nextTierLabel, 'Gold Pit Crew');
+  assert.equal(silver.servicesToNextTier, 6);
+
+  const gold = getLoyaltyMemberTier(10);
+  assert.equal(gold.id, 'gold');
+  assert.equal(gold.label, 'Gold Pit Crew');
+  assert.equal(gold.nextTierLabel, null);
+  assert.equal(gold.servicesToNextTier, 0);
+
+  // Negative/invalid counts clamp cleanly to 0
+  assert.equal(getLoyaltyMemberTier(-5).id, 'member');
 });

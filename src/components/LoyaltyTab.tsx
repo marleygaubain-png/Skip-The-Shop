@@ -9,7 +9,9 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  Crown,
   ExternalLink,
+  FileText,
   Gift,
   History,
   Lock,
@@ -19,6 +21,7 @@ import {
   MessageSquare,
   ShieldCheck,
   Sparkles,
+  Users,
   Wrench,
 } from 'lucide-react';
 import { isEmbeddedPreviewIframe } from '../firebase';
@@ -27,8 +30,10 @@ import {
   buildReferralEmailCopy,
   buildReferralSmsCopy,
   generateBaseReferralCode,
+  getLoyaltyMemberTier,
   LOYALTY_REWARD_CREDIT_DOLLARS,
   LOYALTY_STAMPS_PER_REWARD,
+  STAMP_EFFECTIVE_VALUE_DOLLARS,
 } from '../utils/loyaltyLogic';
 import { PRIVACY_ACCOUNT_NOTICE } from '../utils/garageLogic';
 
@@ -171,6 +176,8 @@ export function LoyaltyTab({
     const filledStamps = Math.max(0, Math.min(LOYALTY_STAMPS_PER_REWARD, member.stamps));
     const stampsRemaining = Math.max(0, LOYALTY_STAMPS_PER_REWARD - filledStamps);
     const hasRewardUnlocked = member.availableRewards > 0;
+    const memberTier = getLoyaltyMemberTier(member.lifetimeServices);
+    const stampValueDisplay = STAMP_EFFECTIVE_VALUE_DOLLARS.toFixed(2);
 
     return (
       <section
@@ -185,7 +192,7 @@ export function LoyaltyTab({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-crimson">
-                Driveway Rewards Member
+                Driveway Rewards · {memberTier.label}
               </p>
               <h1 className="font-slab text-3xl sm:text-4xl font-black text-navy mt-1">
                 Welcome back, {member.firstName || member.name}
@@ -204,7 +211,7 @@ export function LoyaltyTab({
                   type="button"
                   data-testid="header-return-booking-btn"
                   onClick={onReturnToBooking}
-                  className="inline-flex items-center gap-1.5 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition-colors"
+                  className="btn-enamel-red inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl"
                 >
                   <span>Back to Saved Booking</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -215,14 +222,14 @@ export function LoyaltyTab({
                 onClick={() =>
                   onSelectSubTab ? onSelectSubTab('appointments') : onSwitchTab('account')
                 }
-                className="bg-white hover:bg-slate-50 border border-slate-300 text-navy font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
+                className="btn-chrome-light font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl"
               >
                 My Appointments
               </button>
               <button
                 type="button"
                 onClick={() => void onSignOut()}
-                className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-red-50 hover:text-crimson text-slate-700 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition-colors"
+                className="btn-chrome-light inline-flex items-center gap-1.5 font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
                 <span>Sign Out</span>
@@ -297,7 +304,8 @@ export function LoyaltyTab({
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                   Friends get <strong>$5 off</strong> their first oil change when they apply your
-                  code, and you immediately earn <strong>+1 bonus stamp</strong> when they finish.
+                  code, and you immediately earn <strong>+1 bonus stamp (${stampValueDisplay} value)</strong>{' '}
+                  when they finish.
                 </p>
               </div>
             </div>
@@ -315,7 +323,7 @@ export function LoyaltyTab({
                     <button
                       type="button"
                       onClick={onDismissTutorial}
-                      className="bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
+                      className="btn-chrome-light font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl"
                     >
                       Stay on My Rewards
                     </button>
@@ -323,7 +331,7 @@ export function LoyaltyTab({
                       type="button"
                       data-testid="tutorial-return-booking-btn"
                       onClick={onReturnToBooking}
-                      className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-md transition-colors"
+                      className="btn-enamel-red inline-flex items-center justify-center gap-2 font-extrabold text-xs sm:text-sm px-5 py-3 rounded-xl"
                     >
                       <span>Continue to My Saved Booking</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -339,7 +347,7 @@ export function LoyaltyTab({
                     <button
                       type="button"
                       onClick={onDismissTutorial}
-                      className="bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
+                      className="btn-chrome-light font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl"
                     >
                       Got It
                     </button>
@@ -349,7 +357,7 @@ export function LoyaltyTab({
                         onDismissTutorial();
                         onSwitchTab('book-now');
                       }}
-                      className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-xs sm:text-sm px-5 py-3 rounded-xl shadow-md transition-colors"
+                      className="btn-enamel-red inline-flex items-center justify-center gap-2 font-extrabold text-xs sm:text-sm px-5 py-3 rounded-xl"
                     >
                       <span>Book an Oil Change</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -364,17 +372,32 @@ export function LoyaltyTab({
         {/* Visual 5-Slot Digital Stamp Card */}
         <div
           data-testid="loyalty-stamp-card"
-          className="bg-navy text-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-700 relative overflow-hidden"
+          className="card-navy-enamel text-white rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden"
         >
           <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-crimson via-amber-400 to-crimson" />
 
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
             <div>
-              <div className="inline-flex items-center gap-2 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
-                <Award className="w-4 h-4" aria-hidden="true" />
-                <span>Driveway Rewards Digital Stamp Card</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
+                  <Award className="w-4 h-4" aria-hidden="true" />
+                  <span>Driveway Rewards Digital Stamp Card</span>
+                </span>
+                <span
+                  data-testid="loyalty-member-tier-badge"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider border ${
+                    memberTier.id === 'gold'
+                      ? 'bg-amber-400/20 text-amber-200 border-amber-300/70'
+                      : memberTier.id === 'silver'
+                        ? 'bg-slate-200/15 text-white border-chrome-light/60'
+                        : 'bg-white/10 text-chrome-light border-white/25'
+                  }`}
+                >
+                  <Crown className="w-3 h-3" aria-hidden="true" />
+                  <span>{memberTier.label}</span>
+                </span>
               </div>
-              <h2 className="font-slab text-2xl sm:text-3xl font-black text-white mt-1">
+              <h2 className="font-slab text-2xl sm:text-3xl font-black text-white mt-1.5">
                 {hasRewardUnlocked
                   ? `$${LOYALTY_REWARD_CREDIT_DOLLARS} Labor Credit Unlocked!`
                   : `${filledStamps} of ${LOYALTY_STAMPS_PER_REWARD} Stamps Earned`}
@@ -384,6 +407,17 @@ export function LoyaltyTab({
                   ? `You have ${member.availableRewards} available $${LOYALTY_REWARD_CREDIT_DOLLARS} reward${member.availableRewards === 1 ? '' : 's'} — Free Basic Service Labor (pay only for oil/filter) or $${LOYALTY_REWARD_CREDIT_DOLLARS} off Full Service.`
                   : `Earn ${stampsRemaining} more stamp${stampsRemaining === 1 ? '' : 's'} to unlock a $${LOYALTY_REWARD_CREDIT_DOLLARS} Labor Credit on your 5th oil change. Stamps never expire.`}
               </p>
+              {memberTier.nextTierLabel ? (
+                <p className="text-[11px] text-amber-200/90 mt-1.5 font-semibold">
+                  Club Status: {memberTier.servicesToNextTier} more completed service
+                  {memberTier.servicesToNextTier === 1 ? '' : 's'} to unlock{' '}
+                  <strong className="text-white">{memberTier.nextTierLabel}</strong>.
+                </p>
+              ) : (
+                <p className="text-[11px] text-amber-300 mt-1.5 font-semibold">
+                  Top VIP Club Status Unlocked — {memberTier.perkSummary}
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
@@ -499,7 +533,7 @@ export function LoyaltyTab({
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
               <span>
                 Multi-car households earn 1 stamp per vehicle serviced. Stamps are verified &amp;
-                awarded by Ryan after each completed visit.
+                awarded automatically after each completed visit.
               </span>
             </p>
 
@@ -507,7 +541,7 @@ export function LoyaltyTab({
               <button
                 type="button"
                 onClick={onBookWithReward}
-                className="inline-flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-navy font-black text-sm px-6 py-3.5 rounded-xl shadow-lg transition-colors whitespace-nowrap shrink-0"
+                className="btn-enamel-red btn-enamel-shimmer inline-flex items-center justify-center gap-2 font-black text-sm px-6 py-3.5 rounded-xl whitespace-nowrap shrink-0"
               >
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
                 <span>Book Now &amp; Apply $35 Reward</span>
@@ -517,7 +551,7 @@ export function LoyaltyTab({
               <button
                 type="button"
                 onClick={() => onSwitchTab('book-now')}
-                className="inline-flex items-center justify-center gap-2 bg-crimson hover:bg-crimson-dark text-white font-extrabold text-sm px-5 py-3 rounded-xl shadow transition-colors whitespace-nowrap shrink-0"
+                className="btn-enamel-red inline-flex items-center justify-center gap-2 font-extrabold text-sm px-5 py-3 rounded-xl whitespace-nowrap shrink-0"
               >
                 <span>Book Next Oil Change</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -526,19 +560,69 @@ export function LoyaltyTab({
           </div>
         </div>
 
+        {/* Driveway Rewards Club Perks & Fast-Track Ways to Earn */}
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+              <Car className="w-4 h-4 text-crimson shrink-0" aria-hidden="true" />
+              <span>Multi-Car Stacking</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Have 2+ household cars? Earn <strong>1 stamp per vehicle</strong> — a 2-car driveway
+              visit earns 2 stamps in a single day and unlocks $35 OFF twice as fast.
+            </p>
+          </div>
+
+          <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+              <Users className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <span>${stampValueDisplay} Per Referral</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Every friend who uses your code saves <strong>$5 OFF</strong> and earns you{' '}
+              <strong>+1 Bonus Stamp</strong> (effective ${stampValueDisplay} value). Refer 4
+              neighbors for a full $35 labor credit!
+            </p>
+          </div>
+
+          <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+              <FileText className="w-4 h-4 text-navy shrink-0" aria-hidden="true" />
+              <span>Warranty PDF Archive</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Stamps never expire, and every completed visit saves a downloadable VIN-stamped PDF
+              receipt inside <strong>My Appointments</strong> for factory warranty records.
+            </p>
+          </div>
+
+          <div className="card-chrome-enamel p-4 sm:p-5 space-y-1.5">
+            <div className="flex items-center gap-2 text-navy font-extrabold text-sm">
+              <Crown className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+              <span>Club Recognition Tiers</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Progress automatically from <strong>Member</strong> (0–3 visits) →{' '}
+              <strong>Silver Driveway Club</strong> (4–9) → <strong>Gold Pit Crew</strong> (10+
+              lifetime services).
+            </p>
+          </div>
+        </div>
+
         {/* Referral Share Box + Recent Activity Grid */}
         <div className="grid lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-7 chrome-border space-y-5">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-crimson">
-                Refer Friends &amp; Family
+                Refer Friends &amp; Family · Unlimited Bonus Stamps
               </p>
               <h3 className="font-slab text-2xl font-black text-navy mt-0.5">
                 Share Your Referral Code
               </h3>
               <p className="text-sm text-slate-600 mt-1.5">
-                Give friends &amp; family <strong>$5 off</strong> their first oil change, and earn{' '}
-                <strong>+1 bonus stamp</strong> when they complete it.
+                Give friends, neighbors &amp; coworkers <strong>$5 off</strong> their first oil
+                change, and earn <strong>+1 bonus stamp (${stampValueDisplay} value)</strong> as
+                soon as they complete service.
               </p>
             </div>
 
@@ -564,7 +648,7 @@ export function LoyaltyTab({
                     `Copied referral code ${member.referralCode}!`
                   )
                 }
-                className="inline-flex items-center justify-center gap-2 bg-navy hover:bg-navy-light text-white font-bold text-sm px-5 py-3 rounded-xl transition-colors whitespace-nowrap"
+                className="btn-enamel-navy inline-flex items-center justify-center gap-2 font-bold text-sm px-5 py-3 rounded-xl whitespace-nowrap"
               >
                 {copiedState === 'code' ? (
                   <>
@@ -766,8 +850,9 @@ export function LoyaltyTab({
                   Driveway Rewards: 4 Stamps = $35 Labor Credit
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                  Earn 1 stamp per completed oil change (stamps never expire) and share your
-                  personal referral code to give new customers $5 off and earn +1 bonus stamp.
+                  Earn 1 non-expiring stamp per vehicle serviced (multi-car stacking supported),
+                  unlock Silver &amp; Gold Pit Crew club tiers, and share your referral code to give
+                  friends $5 off while earning +1 bonus stamp ($8.75 value) each time.
                 </p>
               </div>
             </div>

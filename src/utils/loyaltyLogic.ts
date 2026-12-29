@@ -7,8 +7,60 @@ import { normalizePhone } from './bookingLogic';
 
 export const LOYALTY_STAMPS_PER_REWARD = 4;
 export const LOYALTY_REWARD_CREDIT_DOLLARS = 35;
+export const STAMP_EFFECTIVE_VALUE_DOLLARS =
+  LOYALTY_REWARD_CREDIT_DOLLARS / LOYALTY_STAMPS_PER_REWARD;
 export const REFERRAL_FIRST_VISIT_DISCOUNT_DOLLARS = 5;
 export const MAX_LOYALTY_HISTORY_ENTRIES = 60;
+
+export type LoyaltyTierId = 'member' | 'silver' | 'gold';
+
+export interface LoyaltyMemberTierInfo {
+  id: LoyaltyTierId;
+  label: string;
+  minServices: number;
+  nextTierLabel: string | null;
+  servicesToNextTier: number;
+  perkSummary: string;
+}
+
+/**
+ * Computes a Driveway Rewards Club recognition tier purely from lifetime completed services
+ * without altering Firestore schema or stamp/reward math.
+ */
+export function getLoyaltyMemberTier(lifetimeServices: number): LoyaltyMemberTierInfo {
+  const count = Math.max(0, Math.floor(Number(lifetimeServices) || 0));
+  if (count >= 10) {
+    return {
+      id: 'gold',
+      label: 'Gold Pit Crew',
+      minServices: 10,
+      nextTierLabel: null,
+      servicesToNextTier: 0,
+      perkSummary:
+        'Top VIP driveway status · Priority slot consideration, saved household garage & lifetime non-expiring stamps',
+    };
+  }
+  if (count >= 4) {
+    return {
+      id: 'silver',
+      label: 'Silver Driveway Club',
+      minServices: 4,
+      nextTierLabel: 'Gold Pit Crew',
+      servicesToNextTier: 10 - count,
+      perkSummary:
+        'Trusted repeat driver · Saved multi-car specs, digital warranty receipts & unlimited referral stamps',
+    };
+  }
+  return {
+    id: 'member',
+    label: 'Driveway Member',
+    minServices: 0,
+    nextTierLabel: 'Silver Driveway Club',
+    servicesToNextTier: 4 - count,
+    perkSummary:
+      'Earn 1 stamp per vehicle serviced (never expires) + $35 labor credit after every 4 stamps',
+  };
+}
 
 /**
  * Strips non-alphanumeric characters and uppercases a referral code input.

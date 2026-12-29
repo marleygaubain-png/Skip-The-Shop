@@ -15,7 +15,7 @@ export const GOOGLE_REVIEWS_URL =
   'https://www.google.com/maps/search/?api=1&query=Skip+The+Shop+LLC+Herriman+UT';
 
 export const DEFAULT_HERO_PHOTO_URL =
-  '/src/assets/images/hero_mobile_oil_service_1797220638013.jpg';
+  '/assets/images/hero_mobile_oil_service_1797220638013.jpg';
 
 // Links to the Owner Portal route (or external Owner Site URL if configured via env)
 export const OWNER_PORTAL_URL =
@@ -53,7 +53,7 @@ export const DEFAULT_HERO_SUBHEADLINE =
   'Clean, convenient oil changes at your home or workplace—flat-rate labor ($35 Basic or $50 Full Service), upfront itemized quotes before you confirm, no hidden fees.';
 
 export const DEFAULT_MECHANIC_PHOTO_URL =
-  '/src/assets/images/mechanic_portrait_1797147278087.jpg';
+  '/assets/images/mechanic_portrait_1797147278087.jpg';
 
 export const DEFAULT_MECHANIC_NAME = 'Ryan Greaux';
 
@@ -270,6 +270,31 @@ export const FAQ_ITEMS = [
     question: 'Do you back your mobile oil changes and parts with a workmanship guarantee?',
     answer:
       'Yes. Every service performed by Skip The Shop L.L.C. is backed by our driveway workmanship guarantee—drain plugs are torqued to factory specification, oil levels are double-checked after warm-up, and all mechanic-supplied filters and oils meet or exceed OEM specifications. If you ever notice a drip or have a follow-up question after your appointment, reach out via our Contact Form right away and we will make it right.',
+  },
+  {
+    question: 'Will a mobile oil change void my factory new-car warranty?',
+    answer:
+      'No! Under the federal Magnuson-Moss Warranty Act, you are legally protected to have routine maintenance performed by an independent mobile mechanic without voiding your manufacturer warranty. We use API SP / ILSAC GF-6A / OEM-spec motor oils and quality filters, and every completed visit generates an itemized downloadable PDF maintenance receipt inside My Appointments listing your VIN, mileage, oil viscosity, and filter brand for your service records.',
+  },
+  {
+    question: 'What kind of driveway or parking spot is needed, and do I have to be outside?',
+    answer:
+      'We only need a reasonably level concrete, asphalt, or compacted gravel driveway (or private workplace/apartment lot that allows mobile service) with about 3 feet of clearance around the front of your vehicle. For safety, we cannot service vehicles parked on public streets or steep hills. Most oil changes take 30–45 minutes, and contactless service is welcome—just leave your keys in a safe spot or hand them off quickly, and we will notify you when we arrive and finish.',
+  },
+  {
+    question: 'Can you service multiple family cars or small business fleet vehicles in one visit?',
+    answer:
+      'Yes! Multi-car households, coworkers at the same office, and small local fleets love booking back-to-back vehicles at the same location. You pay only ONE flat zone travel fee for the entire address visit (Zone 1 is $0, Zone 2 is a single +$20 fee), and Driveway Rewards members earn 1 digital stamp for every vehicle serviced—meaning a 2-car visit earns 2 stamps at once.',
+  },
+  {
+    question: 'What happens if Utah snow, heavy rain, or bad weather hits on my appointment day?',
+    answer:
+      'If unsafe weather such as heavy snow, ice, high winds, or lightning prevents safe outdoor service (and there is no covered garage or carport available), we will reach out promptly to reschedule your appointment for free—and your $25.00 slot deposit transfers cleanly to your new time or can be refunded in full.',
+  },
+  {
+    question: 'What vehicles and oil types do you service (including hybrids, European cars & diesels)?',
+    answer:
+      'We service virtually all Domestic, Asian, and European passenger cars, SUVs, hybrids, minivans, pickup trucks, high-mileage 75k+ vehicles, and light-duty diesel trucks using full synthetic, high-mileage synthetic, synthetic blend, conventional, or heavy-duty diesel oils. We do not service commercial semi-trucks/heavy rigs; if your car is heavily lowered or has an aftermarket skid plate or stripped drain plug, please note it when booking so we come prepared.',
   },
 ] as const;
 
